@@ -1,0 +1,170 @@
+[
+  {
+    "file": "00-twinkle-twinkle.skl",
+    "name": "Twinkle Twinkle",
+    "symbol": "PRACTICE_TWINKLE"
+  },
+  {
+    "file": "01-mary-had-a-little-lamb.skl",
+    "name": "Mary Had a Little Lamb",
+    "symbol": "PRACTICE_MARY"
+  },
+  {
+    "file": "02-hot-cross-buns.skl",
+    "name": "Hot Cross Buns",
+    "symbol": "PRACTICE_BUNS"
+  },
+  {
+    "file": "03-ode-to-joy.skl",
+    "name": "Ode to Joy",
+    "symbol": "PRACTICE_ODE"
+  },
+  {
+    "file": "04-jingle-bells.skl",
+    "name": "Jingle Bells",
+    "symbol": "PRACTICE_JINGLE"
+  },
+  {
+    "file": "05-silent-night.skl",
+    "name": "Silent Night",
+    "symbol": "PRACTICE_SILENT"
+  },
+  {
+    "file": "06-we-wish-you-a-merry-christmas.skl",
+    "name": "We Wish You a Merry Christmas",
+    "symbol": "PRACTICE_WISH"
+  },
+  {
+    "file": "07-deck-the-halls.skl",
+    "name": "Deck the Halls",
+    "symbol": "PRACTICE_DECK"
+  },
+  {
+    "file": "08-joy-to-the-world.skl",
+    "name": "Joy to the World",
+    "symbol": "PRACTICE_JOY"
+  },
+  {
+    "file": "09-happy-birthday.skl",
+    "name": "Happy Birthday",
+    "symbol": "PRACTICE_BIRTHDAY"
+  },
+  {
+    "file": "10-frere-jacques.skl",
+    "name": "Frere Jacques",
+    "symbol": "PRACTICE_FRERE"
+  },
+  {
+    "file": "11-london-bridge.skl",
+    "name": "London Bridge",
+    "symbol": "PRACTICE_LONDON"
+  },
+  {
+    "file": "12-amazing-grace.skl",
+    "name": "Amazing Grace",
+    "symbol": "PRACTICE_GRACE"
+  },
+  {
+    "file": "13-when-the-saints-go-marching-in.skl",
+    "name": "When the Saints Go Marching In",
+    "symbol": "PRACTICE_SAINTS"
+  },
+  {
+    "file": "14-auld-lang-syne.skl",
+    "name": "Auld Lang Syne",
+    "symbol": "PRACTICE_AULD"
+  },
+  {
+    "file": "15-oh-susanna.skl",
+    "name": "Oh! Susanna",
+    "symbol": "PRACTICE_SUSANNA"
+  },
+  {
+    "file": "16-scarborough-fair.skl",
+    "name": "Scarborough Fair",
+    "symbol": "PRACTICE_SCARBOROUGH"
+  },
+  {
+    "file": "17-greensleeves.skl",
+    "name": "Greensleeves",
+    "symbol": "PRACTICE_GREENSLEEVES"
+  },
+  {
+    "file": "18-o-christmas-tree.skl",
+    "name": "O Christmas Tree",
+    "symbol": "PRACTICE_TREE"
+  },
+  {
+    "file": "19-the-first-noel.skl",
+    "name": "The First Noel",
+    "symbol": "PRACTICE_NOEL"
+  },
+  {
+    "file": "20-singin-in-the-rain.skl",
+    "name": "Singin' in the Rain",
+    "symbol": "PRACTICE_RAIN"
+  },
+  {
+    "file": "21-ain-t-misbehavin.skl",
+    "name": "Ain't Misbehavin'",
+    "symbol": "PRACTICE_MISBEHAVIN"
+  },
+  {
+    "file": "22-a-team-theme.skl",
+    "name": "A-Team (Theme)"
+  },
+  {
+    "file": "23-axel-f-theme.skl",
+    "name": "Axel F (Theme)"
+  },
+  {
+    "file": "24-can-t-help-falling-in-love.skl",
+    "name": "Can't Help Falling in Love"
+  },
+  {
+    "file": "25-hallelujah.skl",
+    "name": "Hallelujah"
+  },
+  {
+    "file": "26-imagine.skl",
+    "name": "Imagine"
+  },
+  {
+    "file": "27-let-it-be.skl",
+    "name": "Let It Be"
+  },
+  {
+    "file": "28-perfect.skl",
+    "name": "Perfect"
+  },
+  {
+    "file": "29-someone-like-you.skl",
+    "name": "Someone Like You"
+  },
+  {
+    "file": "30-stand-by-me.skl",
+    "name": "Stand by Me"
+  },
+  {
+    "file": "31-star-trek-theme.skl",
+    "name": "Star Trek (Theme)"
+  },
+  {
+    "file": "32-star-wars-theme.skl",
+    "name": "Star Wars (Theme)"
+  },
+  {
+    "file": "33-yesterday.skl",
+    "name": "Yesterday"
+  },
+  {
+    "file": "34-advance-australia-fair.skl",
+    "name": "Advance Australia Fair",
+    "symbol": "PRACTICE_AUSTRALIA"
+  },
+  {
+    "file": "35-waltzing-matilda.skl",
+    "name": "Waltzing Matilda",
+    "symbol": "PRACTICE_MATILDA"
+  }
+]

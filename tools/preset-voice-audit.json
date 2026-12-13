@@ -1,0 +1,3018 @@
+[
+  {
+    "engine": "PHASE",
+    "preset": "PD BRASS",
+    "index": 0,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "PD ORGAN",
+    "index": 1,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "PD STRINGS",
+    "index": 2,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "RESO",
+    "index": 3,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "PD BELL",
+    "index": 4,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "WIRE",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "NEUTRINO",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "PD BASS",
+    "index": 7,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHASE",
+    "preset": "SOFT KEYS",
+    "index": 8,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "PULSE LD",
+    "index": 0,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "WAVE BASS",
+    "index": 1,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "ARP 8BIT",
+    "index": 2,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "WAVE LEAD",
+    "index": 3,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "STEP LEAD",
+    "index": 4,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "PHOTON",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "TRI BASS",
+    "index": 6,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "LOFI",
+    "preset": "CHIP BELL",
+    "index": 7,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "CHOIR AAH",
+    "index": 0,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "VOX LEAD",
+    "index": 1,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "WOW BASS",
+    "index": 2,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "WHISPER",
+    "index": 3,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "CRYPT CHOIR",
+    "index": 4,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "MONK CHANT",
+    "index": 5,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "DREAM CHOIR",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "VOICE",
+    "preset": "ROBOT TALK",
+    "index": 7,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "CLOUD PAD",
+    "index": 0,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "GLITCH",
+    "index": 1,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "FROZEN",
+    "index": 2,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "SHIMMER",
+    "index": 3,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "QUARK CLOUD",
+    "index": 4,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "FLUTE HAZE",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "SAX DRONE",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "GRAIN",
+    "preset": "SCATTER",
+    "index": 7,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "BELL TREE",
+    "index": 0,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "MARIMBA",
+    "index": 1,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "PLUCK",
+    "index": 2,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "BOWED METAL",
+    "index": 3,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "KALIMBA",
+    "index": 4,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "HAND DRUM",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "TOMS",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "DRONE STRING",
+    "index": 7,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "HARP",
+    "index": 8,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "HARPSICHORD",
+    "index": 9,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "PHYS",
+    "preset": "UPRIGHT",
+    "index": 10,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "TINE EP",
+    "index": 0,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "GLASS BELL",
+    "index": 1,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "FM BASS",
+    "index": 2,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "FM BRASS",
+    "index": 3,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "PAD",
+    "index": 4,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "FM MARIMBA",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "FM ORGAN",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "NYLON PICK",
+    "index": 7,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "GRAVE BELL",
+    "index": 8,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "GLASS KEYS",
+    "index": 9,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "ISOTOPE",
+    "index": 10,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "DARK MATTER",
+    "index": 11,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "PICK BASS",
+    "index": 12,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FM6",
+    "preset": "GROWL BASS",
+    "index": 13,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "INIT SYNTH",
+    "index": 0,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OB BRASS",
+    "index": 1,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OB STRINGS",
+    "index": 2,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "LADDER BASS",
+    "index": 3,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ACID LINE",
+    "index": 4,
+    "before": 2,
+    "after": 2,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "WAVE SCAN",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "VOX PAD",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DIGI BELL",
+    "index": 7,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ORGAN WT",
+    "index": 8,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ADD GLASS",
+    "index": 9,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ADD CLARINET",
+    "index": 10,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SK SCREAM",
+    "index": 11,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OB24 POLY",
+    "index": 12,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "COMB WIND",
+    "index": 13,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY PIANO",
+    "index": 14,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY LOFI PNO",
+    "index": 15,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY FLUTE",
+    "index": 16,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY FLUTE PAD",
+    "index": 17,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY SAX",
+    "index": 18,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY DARK SAX",
+    "index": 19,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY MUSICBOX",
+    "index": 20,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SY KOTO",
+    "index": 21,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SAW LEAD",
+    "index": 22,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SOFT PAD",
+    "index": 23,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SQR BASS",
+    "index": 24,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PWM STR",
+    "index": 25,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SUB BASS",
+    "index": 26,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYNTH PLUCK",
+    "index": 27,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYNTH BRASS",
+    "index": 28,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "REESE",
+    "index": 29,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "HARD SYNC",
+    "index": 30,
+    "before": 2,
+    "after": 0,
+    "glide": 20
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SUB SAW",
+    "index": 31,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SINE KEY",
+    "index": 32,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYN TOM",
+    "index": 33,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYNC LEAD",
+    "index": 34,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "RING BELL",
+    "index": 35,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "CHIP CHOIR",
+    "index": 36,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "FAT BASS",
+    "index": 37,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DIRTY BASS",
+    "index": 38,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "COLLIDER",
+    "index": 39,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "WIND",
+    "index": 40,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "RAIN",
+    "index": 41,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ARCADE",
+    "index": 42,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OCEAN",
+    "index": 43,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "METAL",
+    "index": 44,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "FULL ORGAN",
+    "index": 45,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "JAZZ PERC",
+    "index": 46,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "GOSPEL",
+    "index": 47,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SOFT FLUTE",
+    "index": 48,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ROCK DRIVE",
+    "index": 49,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "CATHEDRAL",
+    "index": 50,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PEDAL BASS",
+    "index": 51,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DEVIL ACID",
+    "index": 52,
+    "before": 2,
+    "after": 2,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "STRUCK BAR",
+    "index": 53,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "MODAL BELL",
+    "index": 54,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PLUCK STRING",
+    "index": 55,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "XMOD BELL",
+    "index": 56,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "VINTAGE POLY",
+    "index": 57,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SUPERSAW",
+    "index": 58,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SWARM PAD",
+    "index": 59,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "STRING MACH",
+    "index": 60,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "MINOR STAB",
+    "index": 61,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "WEST FOLD",
+    "index": 62,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "FOLD BASS",
+    "index": 63,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DARK ARP",
+    "index": 64,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "POLY BRASS",
+    "index": 65,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV SYNC LEAD",
+    "index": 66,
+    "before": 2,
+    "after": 0,
+    "glide": 20
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "UNISON LD",
+    "index": 67,
+    "before": 2,
+    "after": 0,
+    "glide": 25
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PWM STRING",
+    "index": 68,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "BELL XMOD",
+    "index": 69,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV FAT BASS",
+    "index": 70,
+    "before": 2,
+    "after": 0,
+    "glide": 10
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ARP SEQ",
+    "index": 71,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV SWEEP PAD",
+    "index": 72,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "BP QUACK",
+    "index": 73,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DUAL SAW",
+    "index": 74,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "RESO ZAP",
+    "index": 75,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "BRASS STAB 2",
+    "index": 76,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "NOISE WASH",
+    "index": 77,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "HOLLOW PAD",
+    "index": 78,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SQUARE LD",
+    "index": 79,
+    "before": 2,
+    "after": 0,
+    "glide": 30
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV SUB BASS",
+    "index": 80,
+    "before": 2,
+    "after": 0,
+    "glide": 5
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV SOFT KEYS",
+    "index": 81,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYNC BRASS",
+    "index": 82,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DRONE UNI",
+    "index": 83,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "CLAV PLUCK",
+    "index": 84,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "WOBBLE BS",
+    "index": 85,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ARP PLUCK",
+    "index": 86,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ARP CHORD",
+    "index": 87,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "RANDOM ARP",
+    "index": 88,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "UPSIDE ARP",
+    "index": 89,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "FIFTHS LD",
+    "index": 90,
+    "before": 2,
+    "after": 0,
+    "glide": 15
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "VINTAGE PD",
+    "index": 91,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "NEON PAD",
+    "index": 92,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "XMOD GROWL",
+    "index": 93,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PERC HIT",
+    "index": 94,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "NIGHTDRIVE",
+    "index": 95,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "MINOR FALL",
+    "index": 96,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SHADOW ARP",
+    "index": 97,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV GLASS ARP",
+    "index": 98,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PULSE ARP",
+    "index": 99,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ARP BASS",
+    "index": 100,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DREAM ARP",
+    "index": 101,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "STAB CHORD",
+    "index": 102,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV BIG BRASS",
+    "index": 103,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV HORN SECT",
+    "index": 104,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV WARM PAD",
+    "index": 105,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DARK PAD",
+    "index": 106,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "AIR CHOIR",
+    "index": 107,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SLOW SWEEP",
+    "index": 108,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "GHOST PAD",
+    "index": 109,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ENSEMBLE",
+    "index": 110,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYNC PAD",
+    "index": 111,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "ICE BELLS",
+    "index": 112,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SOFT EP",
+    "index": 113,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PULSE ORGN",
+    "index": 114,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "TAPE KEYS",
+    "index": 115,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "OV ACID LINE",
+    "index": 116,
+    "before": 2,
+    "after": 2,
+    "glide": 25
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PLUCK BASS 2",
+    "index": 117,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "DEEP BASS",
+    "index": 118,
+    "before": 2,
+    "after": 0,
+    "glide": 8
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SYNC BASS",
+    "index": 119,
+    "before": 2,
+    "after": 0,
+    "glide": 10
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SOLO LEAD",
+    "index": 120,
+    "before": 2,
+    "after": 2,
+    "glide": 35
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "PWM LEAD",
+    "index": 121,
+    "before": 2,
+    "after": 0,
+    "glide": 25
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SCREAM LD",
+    "index": 122,
+    "before": 2,
+    "after": 0,
+    "glide": 20
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SOFT FLUTE 2",
+    "index": 123,
+    "before": 2,
+    "after": 0,
+    "glide": 15
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "LASER",
+    "index": 124,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "WIND RISE",
+    "index": 125,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "SYNTH",
+    "preset": "SPACEDRONE",
+    "index": 126,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI LEAD",
+    "index": 0,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MOOG BASS",
+    "index": 1,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PLUCK ARP",
+    "index": 2,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PAD SWELL",
+    "index": 3,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SINE SOLO",
+    "index": 4,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SPACE DRONE",
+    "index": 5,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CS-80 BRASS",
+    "index": 6,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "LUSH STRINGS",
+    "index": 7,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "AURA ATMOS",
+    "index": 8,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "UFO",
+    "index": 9,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "EMERSON",
+    "index": 10,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "NUMAN",
+    "index": 11,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HAMMER",
+    "index": 12,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FIFTHS",
+    "index": 13,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "RAVE ARP",
+    "index": 14,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ACID LEAD",
+    "index": 15,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PULSE HERO",
+    "index": 16,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TITAN",
+    "index": 17,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FUZZ LEAD",
+    "index": 18,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "GROWL",
+    "index": 19,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MOOG FLUTE",
+    "index": 20,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "G-FUNK",
+    "index": 21,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MEGA LEAD",
+    "index": 22,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BANKS",
+    "index": 23,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "OBOE",
+    "index": 24,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SOLO VIOLIN",
+    "index": 25,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "DREAMER",
+    "index": 26,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WHISTLE",
+    "index": 27,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MELLOW PULSE",
+    "index": 28,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SAX LEAD",
+    "index": 29,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI BASS",
+    "index": 30,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CHAMELEON",
+    "index": 31,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI SUB",
+    "index": 32,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WOBBLE BASS",
+    "index": 33,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "OCTAVE PUMP",
+    "index": 34,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SEQ BASS",
+    "index": 35,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI REESE",
+    "index": 36,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "RUBBER",
+    "index": 37,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FUZZ BASS",
+    "index": 38,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WONDER BASS",
+    "index": 39,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SOLINA",
+    "index": 40,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WARM PAD",
+    "index": 41,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "JUNO PWM",
+    "index": 42,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CHOIR",
+    "index": 43,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SWEEP PAD",
+    "index": 44,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ANGELS",
+    "index": 45,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ECLIPSE",
+    "index": 46,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PULSE PAD",
+    "index": 47,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CELLOS",
+    "index": 48,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "AIR PAD",
+    "index": 49,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MOOG BRASS",
+    "index": 50,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "JUMP BRASS",
+    "index": 51,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TRUMPET",
+    "index": 52,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FRENCH HORN",
+    "index": 53,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BRASS STAB",
+    "index": 54,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BRASS SWELL",
+    "index": 55,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HORN RIFF",
+    "index": 56,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TROMBONE",
+    "index": 57,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FLUGEL",
+    "index": 58,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FANFARE",
+    "index": 59,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PLUCK SAW",
+    "index": 60,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI MARIMBA",
+    "index": 61,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI KALIMBA",
+    "index": 62,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FUNK ARP",
+    "index": 63,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "NYLON",
+    "index": 64,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STEELDRUM",
+    "index": 65,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "8-BIT ARP",
+    "index": 66,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PIZZICATO",
+    "index": 67,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "POP PLUCK",
+    "index": 68,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI HARP",
+    "index": 69,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CLAVINET",
+    "index": 70,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PIPE ORGAN",
+    "index": 71,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SYNTH PIANO",
+    "index": 72,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI HARPSI",
+    "index": 73,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "VIBES",
+    "index": 74,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WURLY",
+    "index": 75,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TUBULAR",
+    "index": 76,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TOY BOX",
+    "index": 77,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ACCORDION",
+    "index": 78,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FARFISA",
+    "index": 79,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "DARK DRONE",
+    "index": 80,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STAR DUST",
+    "index": 81,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ALIEN CHOIR",
+    "index": 82,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "GLASS HARP",
+    "index": 83,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "NORTHERN SKY",
+    "index": 84,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PULSAR",
+    "index": 85,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "IRON DRONE",
+    "index": 86,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "GHOST SEQ",
+    "index": 87,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HORROR",
+    "index": 88,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SINGING BOWL",
+    "index": 89,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "JET SWEEP",
+    "index": 90,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "THUNDER",
+    "index": 91,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI WIND",
+    "index": 92,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SIREN",
+    "index": 93,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TELEPHONE",
+    "index": 94,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "POWER UP",
+    "index": 95,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "LASER ZAP",
+    "index": 96,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HELICOPTER",
+    "index": 97,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ROBOT",
+    "index": 98,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CALM SEA",
+    "index": 99,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SUNRISE",
+    "index": 100,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "NIGHT SWIM",
+    "index": 101,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "GLASS ARP",
+    "index": 102,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "I FEEL ARP",
+    "index": 103,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "VELVET EP",
+    "index": 104,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TIN WHISTLE",
+    "index": 105,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BRASS RISE",
+    "index": 106,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STACCATO",
+    "index": 107,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MONO SYNC",
+    "index": 108,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SOUL KEYS",
+    "index": 109,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "OVERDRIVE",
+    "index": 110,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MACHINE",
+    "index": 111,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SAW WALL",
+    "index": 112,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STRIKE",
+    "index": 113,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BIG HOOK",
+    "index": 114,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ANGRY BUZZ",
+    "index": 115,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CRUNCH",
+    "index": 116,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CONTROL",
+    "index": 117,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SIREN LEAD",
+    "index": 118,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MOSQUITO",
+    "index": 119,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MELLOW MAN",
+    "index": 120,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FLUTE SOFT",
+    "index": 121,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HONEY LEAD",
+    "index": 122,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MOONLIGHT",
+    "index": 123,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SOFT CLAR",
+    "index": 124,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "VOICE OOH",
+    "index": 125,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WARM SQR",
+    "index": 126,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SILK PAD LD",
+    "index": 127,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BELL LEAD",
+    "index": 128,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "DREAM FLUTE",
+    "index": 129,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SUB SINE",
+    "index": 130,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ROUND 808",
+    "index": 131,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "RUBBER SUB",
+    "index": 132,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "OCTAVE PLK",
+    "index": 133,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WOBBLE",
+    "index": 134,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STEP BASS",
+    "index": 135,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "REED BASS",
+    "index": 136,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TUBE BASS",
+    "index": 137,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "DOUBLE SAW",
+    "index": 138,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PLUCK BASS",
+    "index": 139,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "VELVET PAD",
+    "index": 140,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "AURORA",
+    "index": 141,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MIST STR",
+    "index": 142,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SWELL PAD",
+    "index": 143,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "OBOE PAD",
+    "index": 144,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CHOIR SOFT",
+    "index": 145,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HEAVEN",
+    "index": 146,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "GLOW PAD",
+    "index": 147,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MIDNIGHT ST",
+    "index": 148,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BREATHE",
+    "index": 149,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BIG BRASS",
+    "index": 150,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MUTE TRP",
+    "index": 151,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SAX BRASS",
+    "index": 152,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STAB 2",
+    "index": 153,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HORN SECT",
+    "index": 154,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "SYNTH HORN",
+    "index": 155,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "POWER BRS",
+    "index": 156,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MUTED HRN",
+    "index": 157,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "OCT BRASS",
+    "index": 158,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BRASS DRONE",
+    "index": 159,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HARP 2",
+    "index": 160,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI KOTO",
+    "index": 161,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MARIMBA 2",
+    "index": 162,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CLAV FUNK",
+    "index": 163,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STEEL PLUCK",
+    "index": 164,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ACOUSTIC",
+    "index": 165,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TICK PLK",
+    "index": 166,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "BANJO",
+    "index": 167,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PLUCK ARP 2",
+    "index": 168,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CHIME BOX",
+    "index": 169,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CLAV SOFT",
+    "index": 170,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "WURLI 2",
+    "index": 171,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HARPSI 2",
+    "index": 172,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "DRAWBAR",
+    "index": 173,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "E.PIANO",
+    "index": 174,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "ELEC PIANO",
+    "index": 175,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MELLOTRON",
+    "index": 176,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MALLET KEY",
+    "index": 177,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "CHORUS EP",
+    "index": 178,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "HAMMOND",
+    "index": 179,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "DEEP SWELL 2",
+    "index": 180,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "GHOST CHOIR",
+    "index": 181,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "PULSE DRONE",
+    "index": 182,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MINI OCEAN",
+    "index": 183,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "STARFIELD",
+    "index": 184,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MOTHER",
+    "index": 185,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "FOG BELLS",
+    "index": 186,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "MACHINE HUM",
+    "index": 187,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "VOID",
+    "index": 188,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "TIDAL",
+    "index": 189,
+    "before": 0,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "RISER",
+    "index": 190,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  },
+  {
+    "engine": "FMINI",
+    "preset": "IMPACT",
+    "index": 191,
+    "before": 2,
+    "after": 0,
+    "glide": 0
+  }
+]

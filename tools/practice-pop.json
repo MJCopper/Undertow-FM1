@@ -1,0 +1,368 @@
+[
+  {
+    "title": "Can't Help Falling in Love",
+    "file": "Elvis Presley - Can't Help Falling In Love (Piano Cover).mid",
+    "track": 0,
+    "minPitch": 72,
+    "maxPitch": 95,
+    "transpose": -19,
+    "scale": 0.6666666666666666,
+    "meter": [
+      6,
+      8
+    ],
+    "key": 1,
+    "grid": 12,
+    "mode": "highest",
+    "status": "converted",
+    "notes": "Complete supplied right-hand piano cover, reduced to its highest sounding voice. Compound-time notation; transposed D to G to fit the keyboard. Piano introductions and fills remain."
+  },
+  {
+    "title": "Hallelujah",
+    "file": "Hallelujah (BEST VERSION).mid",
+    "track": 1,
+    "startBeat": 12,
+    "endBeat": 82.5,
+    "scale": 1,
+    "meter": [
+      6,
+      8
+    ],
+    "key": 1,
+    "grid": 24,
+    "pickup": 0.5,
+    "mode": "highest",
+    "status": "converted",
+    "notes": "Full supplied verse and four Hallelujah phrases from the replacement file. Accompaniment introduction and instrumental ending omitted; the piano part doubles the refrain in octaves, reduced to its lower melody register after beat 61. Twelve out-of-range velocity bytes are clamped in memory; source pitches, timestamps and original file are untouched. One complete melody cycle, without identical extra lyric verses.",
+    "minPitch": 59,
+    "maxPitch": 88,
+    "foldAfterBeat": 61,
+    "foldCeiling": 69,
+    "repairHash": "ad72434f6e4d2401ac095b13d6eaf05a93240f0d935a082551fd73b7625be0f5",
+    "foldBeforeCeiling": 74,
+    "dataByteRepairs": [
+      [
+        2067,
+        129
+      ],
+      [
+        2071,
+        129
+      ],
+      [
+        2075,
+        129
+      ],
+      [
+        2079,
+        129
+      ],
+      [
+        2083,
+        129
+      ],
+      [
+        2496,
+        129
+      ],
+      [
+        2544,
+        139
+      ],
+      [
+        2548,
+        129
+      ],
+      [
+        2552,
+        139
+      ],
+      [
+        2556,
+        139
+      ],
+      [
+        2560,
+        139
+      ],
+      [
+        2564,
+        139
+      ]
+    ]
+  },
+  {
+    "title": "Perfect",
+    "file": "Ed Sheeran - Perfect.mid",
+    "track": 0,
+    "minPitch": 72,
+    "maxPitch": 92,
+    "startBeat": 6,
+    "transpose": -17,
+    "meter": [
+      6,
+      8
+    ],
+    "key": -3,
+    "grid": 24,
+    "mode": "onsets",
+    "status": "converted",
+    "notes": "Complete supplied upper piano line, transposed Ab to Eb. Lower accompaniment and count-in removed. Long overlapping release times are cut at the next upper-line attack; performance timing quantised to sixteenths. Review the supplied arrangement in the preview before upload."
+  },
+  {
+    "title": "Someone Like You",
+    "file": "Someone like you by adele.mid",
+    "track": 0,
+    "minPitch": 68,
+    "maxPitch": 88,
+    "startBeat": 23,
+    "transpose": -12,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 3,
+    "grid": 24,
+    "pickup": 1,
+    "mode": "highest",
+    "status": "converted",
+    "notes": "Full supplied upper melody after the accompaniment-only introduction; transposed down an octave. A-major accompaniment arpeggios below Ab4 are excluded. One-beat opening pickup; piano fills in the supplied upper register remain."
+  },
+  {
+    "title": "Yesterday",
+    "file": "The Beatles - Yesterday.mid",
+    "track": 0,
+    "minPitch": 65,
+    "maxPitch": 77,
+    "meter": [
+      4,
+      4
+    ],
+    "key": -1,
+    "grid": 24,
+    "mode": "onsets",
+    "excludeBeats": [
+      3,
+      4,
+      12
+    ],
+    "phrases": [
+      [
+        0,
+        28
+      ],
+      [
+        0,
+        28
+      ],
+      [
+        28,
+        60
+      ],
+      [
+        0,
+        28
+      ],
+      [
+        28,
+        60
+      ],
+      [
+        0,
+        28
+      ]
+    ],
+    "status": "converted",
+    "notes": "Reuses the supplied seven-bar verse and eight-bar bridge in A A B A B A order. All selected melody material comes from this file. Constant 6.25-beat note-off overlaps are repaired from the next melody onset; three isolated accompaniment chord attacks at beats 3, 4 and 12 are excluded. This source is a piano arrangement, including its phrase-ending variations."
+  },
+  {
+    "title": "Let It Be",
+    "file": "Let It Be - The Beatles.mid",
+    "track": 1,
+    "minPitch": 64,
+    "maxPitch": 81,
+    "startBeat": 16,
+    "transpose": -5,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 1,
+    "grid": 24,
+    "mode": "highest",
+    "status": "converted",
+    "notes": "Replacement MIDI has a distinct French Horn lead (zero-based track 1) containing the supplied verse/refrain repetitions. Piano/drums and the four-bar introduction are excluded. Transposed C to G for the FM-1 keyboard. A single invalid percussion program byte is clamped in memory; pitches, timings and original file are unchanged.",
+    "dataByteRepairs": [
+      [
+        9200,
+        255
+      ]
+    ],
+    "repairHash": "a5762fa305c85fcf6c2f069a9680083e486dbac25f22910502fead3378a2d3c6"
+  },
+  {
+    "title": "Imagine",
+    "file": "Imagine - John Lennon.mid",
+    "track": 0,
+    "channel": 1,
+    "startBeat": 16,
+    "transpose": 0,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 0,
+    "grid": 24,
+    "mode": "highest",
+    "status": "converted",
+    "notes": "Updated full-length MIDI has a separate English Horn melody on MIDI channel 2 (zero-based channel 1) in its single track. Complete lead part through the final C, including verse/refrain repetitions; four-bar piano introduction and other instrument channels excluded. C major, original E4-G5 register; performed timing quantised to sixteenths. The SVG opening was used as a phrase-contour reference; the lesson follows the updated MIDI arrangement."
+  },
+  {
+    "title": "Stand by Me",
+    "file": "Ben_E_King_-_Stand_By_Me.mid",
+    "status": "converted",
+    "notes": "Replacement full-length MIDI, guitar melody on track 6 (zero-based index 5), including verse and refrain repetitions. Bass, percussion, chord tracks and instrumental count-in excluded; performed timing quantised to sixteenths. Original A-major vocal register fits the keyboard.",
+    "track": 5,
+    "minPitch": 57,
+    "maxPitch": 69,
+    "startBeat": 34,
+    "transpose": 0,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 3,
+    "grid": 24,
+    "pickup": 1.5,
+    "mode": "highest"
+  },
+  {
+    "title": "A-Team (Theme)",
+    "file": "a-team.mid",
+    "category": "theme",
+    "mode": "multipart",
+    "status": "converted",
+    "originBeat": 4,
+    "transpose": -14,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 4,
+    "grid": 12,
+    "parts": [
+      {
+        "track": 7,
+        "fromBeat": 3.75,
+        "toBeat": 51.9
+      },
+      {
+        "track": 8,
+        "fromBeat": 51.9,
+        "toBeat": 83.35,
+        "transpose": 24
+      },
+      {
+        "track": 9,
+        "fromBeat": 83.35,
+        "toBeat": 113.95
+      },
+      {
+        "track": 7,
+        "fromBeat": 113.95,
+        "toBeat": 150
+      }
+    ],
+    "notes": "Complete supplied theme lead: flute, middle electric-guitar riff, strings, then returning flute. Gunshot/percussion count-in and backing parts omitted. Transposed F# to E, with the low guitar riff raised two octaves before the common transposition. Source 4/4 and 2/4 changes retained; performed boundaries quantised to 32nds."
+  },
+  {
+    "title": "Star Trek (Theme)",
+    "file": "StarTrek.mid",
+    "category": "theme",
+    "mode": "multipart",
+    "status": "converted",
+    "originBeat": 4,
+    "transpose": -3,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 5,
+    "keyChanges": [
+      [
+        43,
+        1
+      ]
+    ],
+    "grid": 4,
+    "parts": [
+      {
+        "track": 1,
+        "fromBeat": 4,
+        "toBeat": 12,
+        "excludePitches": [
+          81
+        ]
+      },
+      {
+        "track": 2,
+        "fromBeat": 12,
+        "toBeat": 22
+      },
+      {
+        "track": 5,
+        "fromBeat": 22,
+        "toBeat": 35,
+        "excludePitches": [
+          75
+        ]
+      },
+      {
+        "track": 1,
+        "fromBeat": 35,
+        "toBeat": 43
+      },
+      {
+        "track": 6,
+        "fromBeat": 43,
+        "toBeat": 107
+      }
+    ],
+    "notes": "Complete supplied original-series theme: opening pad motif, horn and trumpet calls, transition, then the full choir melody through the final held tonic. Sustained pad/counterpoint tones, piccolo trill and percussion excluded. Down three semitones to fit F#3-G5. Source 2/4 and 1/4 bars retained; continuous tempo automation averaged within each bar, preserving bar duration."
+  },
+  {
+    "title": "Star Wars (Theme)",
+    "file": "Star Wars Theme.mid",
+    "category": "theme",
+    "track": 0,
+    "channel": 0,
+    "mode": "direct",
+    "status": "converted",
+    "transpose": 0,
+    "meter": [
+      4,
+      4
+    ],
+    "key": 1,
+    "grid": 4,
+    "pickup": 1,
+    "notes": "Your manually cleaned single melody is used directly: all 124 played notes, rests, held values and ending retained, without extraction or rearrangement. One-quarter triplet pickup; G major, original D4-G5 register. SKL2 timing requires minimal quantisation (maximum 1.6 ticks at PPQN 96)."
+  },
+  {
+    "title": "Axel F (Theme)",
+    "file": "Axel F.mid",
+    "category": "theme",
+    "track": 0,
+    "channel": 0,
+    "mode": "direct",
+    "status": "converted",
+    "transpose": 0,
+    "meter": [
+      4,
+      4
+    ],
+    "key": -4,
+    "grid": 24,
+    "notes": "Your manually cleaned single melody is used directly: all 191 played notes and the supplied staccato gates, rests and ending retained, without extraction or rearrangement. F minor, original Ab3-F5 register. Note-off rounding to the notation grid is at most 0.25 ticks at PPQN 96."
+  }
+]

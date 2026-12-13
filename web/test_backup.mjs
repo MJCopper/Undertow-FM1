@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import assert from 'node:assert/strict';
+import {captureBackup,readBackup,restoreBackup,BACKUP_IDS,bkU32,bkCrc,bkPack} from './fm1backup.js';
+import {pack7,unpack7,crc32} from './fm1binary.js';
+const bytes=Uint8Array.from({length:1024},(_,i)=>i&255);
+assert.deepEqual(unpack7(pack7(bytes)),bytes);
+const calls=[];
+const manifest=ids=>[1,0,ids.length,...ids.flatMap(id=>[id,...bkU32(id<2||id===44?1:0),...bkU32(id<2||id===44?bkCrc(Uint8Array.of(id)):0)])];
+const request=async ([cmd,args])=>{
+ calls.push([cmd,args]);
+ if(cmd===65)return manifest(BACKUP_IDS);
+ if(cmd===66)return [args[0],0,...bkU32(0),1,0,...bkPack(Uint8Array.of(args[0]))];
+ if(cmd===67)return [args[0],args[1],0];
+ throw Error(`Unexpected command ${cmd}`);
+};
+const archive=await captureBackup(request,'TEST');
+assert.equal(archive.format,'undertow-backup');
+assert.equal(readBackup({...archive,format:'felucca-backup'}).objects.length,archive.objects.length);
+assert.equal(archive.objects.length,93);assert.equal(archive.objects.find(o=>o.id===44).size,1);
+assert(!('sharedStorage' in archive));readBackup(archive);
+await restoreBackup(request,archive);
+assert(calls.some(([cmd,a])=>cmd===67&&a[0]===0&&a[1]===44));
+assert(calls.every(([cmd])=>[65,66,67].includes(cmd)));
+const legacyPractice={...archive,sharedStorage:{format:'undertow-shared-storage',files:[{id:0,data:[1,2,3]}]}};
+assert(!('sharedStorage' in readBackup(legacyPractice)));
+calls.length=0;await restoreBackup(request,legacyPractice);assert(calls.every(([cmd])=>cmd!==89));
+const corrupt=structuredClone(archive);corrupt.objects[0].crc=(corrupt.objects[0].crc^1)>>>0;
+calls.length=0;await assert.rejects(()=>restoreBackup(request,corrupt),/checksum/);assert.equal(calls.length,0);
+const sample=structuredClone(archive),o=sample.objects.find(o=>o.id===32);o.size=1;o.data='AA==';o.crc=crc32(Uint8Array.of(0));
+assert.throws(()=>readBackup(sample),/user samples/);
+const legacy={...archive,objects:archive.objects.slice(0,29)};
+calls.length=0;await restoreBackup(request,legacy);
+assert(calls.some(([cmd,a])=>cmd===67&&a[0]===0&&a[1]===44&&a.slice(2,7).every(v=>v===0)));
+let writes=0;await assert.rejects(()=>restoreBackup(async ([cmd,args])=>{if(cmd===65)return manifest(BACKUP_IDS.slice(0,29));writes++;throw Error('write');},archive),/20 project slots/);assert.equal(writes,0);
+assert(calls.every(([cmd,a])=>cmd!==67||a[1]<45));
+console.log('Backup: project-owned pattern records, all 20 slots, obsolete Practice data ignored, no Practice transport, checksums and four-slot compatibility passed');

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Current editor protocol and library round trips. Hardware transport is covered by C tests.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import * as UndertowBinary from './fm1binary.js';
+import { logicalImage, productOf } from './fm1pkg.js';
+const html = readFileSync(new URL('./editor.html', import.meta.url), 'utf8');
+assert.ok(!html.includes('data-tab="samples"'));
+assert.ok(!html.includes('getUserMedia'));
+assert.ok(!html.includes('data-tab="practice"'));
+assert.ok(!html.includes('PracticeDevice'));
+assert.ok(!html.includes('mountPractice'));
+const proto = html.slice(html.indexOf('/*PROTO-BEGIN*/'), html.indexOf('/*PROTO-END*/'));
+const E = vm.runInNewContext(proto + '\n;({makeMockDevice,Link,req,parse,CMD,paramKeys,libraryFile,readLibraryFile,FM6,frame,unframe})',
+  {UndertowBinary,setTimeout,clearTimeout,setInterval,clearInterval,console});
+const mock = E.makeMockDevice();
+const inp = [...mock.access.inputs.values()][0], out = [...mock.access.outputs.values()][0];
+const link = new E.Link(d => out.send(d), {timeout:300});
+inp.onmidimessage = e => link.receive(e.data);
+const request = async r => link.request(r);
+const read = async (cmd,r) => E.parse[cmd](await request(r));
+const info = await read(E.CMD.INFO,E.req.info());
+assert.equal(info.uiCaps & 17,0);
+assert.equal(info.ntrk,6); assert.equal(info.practiceVersion,undefined); assert.equal(info.practice,undefined);
+assert.equal(info.projectSlots,20);
+await request(E.req.projName(1,19,'TWENTIETH'));
+const projectNames=await read(E.CMD.PROJ_NAME,E.req.projName());
+assert.equal(projectNames.slots.length,20);assert.equal(projectNames.slots[19].name,'TWENTIETH');
+assert.equal((await read(E.CMD.PROJECT,E.req.project(2,19))).used,1);
+await request(E.req.projName(2,19,'RENAMED T'));
+assert.equal((await read(E.CMD.PROJ_NAME,E.req.projName())).slots[19].name,'RENAMED T');
+assert.equal((await read(E.CMD.PROJECT,E.req.project(2,3))).used,0);
+assert.equal(info.projectClear,true);
+assert.deepEqual(Array.from(E.req.projName(3,19)[1]),[3,19]);
+const currentBeforeClear=E.parse[E.CMD.DUMP](await request(E.req.dump()),info);
+const cleared=await read(E.CMD.PROJ_NAME,E.req.projName(3,19));
+assert.equal(cleared.rc,0);assert.equal(cleared.slots[19].used,false);assert.equal(cleared.cur,-1);
+assert.equal(JSON.stringify(E.parse[E.CMD.DUMP](await request(E.req.dump()),info)),JSON.stringify(currentBeforeClear));
+assert.equal((await read(E.CMD.PROJ_NAME,E.req.projName(3,19))).rc,1);
+const desc = [];
+for(let i=0;i<info.pcount;i++) { const d=await read(E.CMD.DESC,E.req.desc(0,i));assert.ok(d.label);desc.push(d); }
+const before=await read(E.CMD.GET,E.req.get(0,info.pe0));
+await request(E.req.set(0,info.pe0,10));
+assert.equal((await read(E.CMD.GET,E.req.get(0,info.pe0))).value,10);
+await request(E.req.set(0,info.pe0,before.value));
+const dump=E.parse[E.CMD.DUMP](await request(E.req.dump()),info);
+const ctx={keys:E.paramKeys(desc,info.pe0,info.pcount),engines:info.engines,pe0:info.pe0};
+const patch={name:'Synthetic',engine:dump.engine,engineName:info.engines[dump.engine],p:dump.p,tags:[]};
+const file=E.libraryFile('library',[patch],ctx);
+assert.equal(file.format,'undertow-library');
+const legacyLibrary=E.readLibraryFile({...file,format:'felucca-library'},ctx);
+assert.equal(legacyLibrary.patches.length,1);
+assert.equal(E.readLibraryFile({...patch,format:'felucca-patch',version:1},ctx).patches.length,1);
+const loaded=E.readLibraryFile(JSON.parse(JSON.stringify(file)),ctx);
+assert.equal(loaded.patches.length,1);assert.equal(JSON.stringify(loaded.patches[0].p),JSON.stringify(dump.p));
+assert.throws(()=>E.readLibraryFile({...file,paramLabels:['OLD']},ctx),/Incompatible/);
+const voice=E.FM6.init();assert.equal(JSON.stringify(E.FM6.unpack(E.FM6.pack(voice))),JSON.stringify(voice));
+const pkg=readFileSync(new URL('../build/undertow.fwsc',import.meta.url));
+assert.match(productOf(pkg),/^FM-1_/);assert.ok(logicalImage(pkg).length>0);
+// Exercise the actual Clear button handler: cancel, failure, success and old firmware.
+await request(E.req.projName(1,0,'KEEP ME'));
+await request(E.req.projName(1,19,'CLEAR ME'));
+const uiNames=await read(E.CMD.PROJ_NAME,E.req.projName());
+const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},value:'',classList:{toggle(){}},children:[],replaceChildren(){this.children=[];},append(...xs){this.children.push(...xs);}});return nodes.get(id);};
+const messages=[],clearRequests=[];
+const ui=vm.createContext({dev:{info,proj:uiNames,slotUsed:uiNames.slots.map(s=>s.used)},busy:0,
+  $:node,el:(tag,attrs,...children)=>({tag,attrs,children}),renderBackup(){},renderProjectFiles(){},
+  t:key=>key,confirm:()=>false,req:E.req,parse:E.parse,CMD:E.CMD,
+  sessionRequest:async(d,r)=>{clearRequests.push(r);return request(r);},
+  beginBusy:()=>{ui.busy++;return()=>ui.busy--;},sayK:(...a)=>messages.push(a),report:e=>messages.push(e.message)});
+const uiCode=html.slice(html.indexOf('function setProj(d, p)'),html.indexOf('$("projname").addEventListener("input"'));
+vm.runInContext(uiCode,ui);ui.renderSlots();
+assert.equal(node('slots').children[19*6+5].attrs.disabled,false);
+assert.equal(node('slots').children[3*6+5].attrs.disabled,true);
+await ui.clearProject(19);assert.equal(clearRequests.length,0);
+ui.confirm=()=>true;
+const actualRequest=ui.sessionRequest;
+const refused=await request(E.req.projName());refused[0]=3;refused[1]=2;
+ui.sessionRequest=async()=>refused;
+await ui.clearProject(19);assert.equal(ui.dev.proj.slots[19].used,true);assert.equal(ui.busy,0);
+assert.equal(node('slots').children[19*6+5].attrs.disabled,false);
+assert.ok(messages.includes('projectClearFailed'));
+ui.sessionRequest=actualRequest;
+await ui.clearProject(19);assert.equal(clearRequests.length,1);assert.equal(ui.dev.proj.slots[19].used,false);assert.equal(ui.busy,0);
+assert.equal(ui.dev.proj.slots[0].used,true);
+ui.dev.info={...info,projectClear:false};ui.renderSlots();
+assert.equal(node('slots').children[5].attrs.disabled,true);
+await ui.clearProject(0);assert.equal(clearRequests.length,1);
+console.log('Web project Clear: confirmation, failure recovery, selected slot refresh and firmware capability gating passed');
+
+link.close();
+console.log('Web: current INFO, parameter descriptors, wide IDs, library and FM6 round trips, incompatible layouts and firmware package passed');
+
+
+
+process.exit(0);

@@ -1,0 +1,200 @@
+[
+  {
+    "symbol": "PRACTICE_TWINKLE",
+    "file": "00-twinkle-twinkle.skl",
+    "baseBars": 12,
+    "verses": 5,
+    "edition": "Five stanzas of Jane Taylor's The Star; the familiar opening couplet closes each sung stanza.",
+    "source": "https://poets.org/poem/star/print",
+    "baseSha256": "97b2e6e4941fc14a7068469715e0f2a15399af9441bb99b7eda1225e1a903338"
+  },
+  {
+    "symbol": "PRACTICE_MARY",
+    "file": "01-mary-had-a-little-lamb.skl",
+    "baseBars": 8,
+    "verses": 12,
+    "edition": "All six quatrains of Sarah Hale's 1830 poem: two familiar eight-bar sung verses per quatrain.",
+    "source": "https://en.wikisource.org/wiki/Page:Poems_For_Our_Children_(1830).djvu/12",
+    "baseSha256": "7998db3bac3b0a9a3d690c1572df5108cc1c6d36bc4d016e670fc81087e41a4e"
+  },
+  {
+    "symbol": "PRACTICE_BUNS",
+    "file": "02-hot-cross-buns.skl",
+    "baseBars": 4,
+    "verses": 1,
+    "edition": "One complete traditional vendor's rhyme.",
+    "source": "https://en.wikipedia.org/wiki/Hot_Cross_Buns",
+    "baseSha256": "be74b3f5a82b673b77512bc453fe5869ea98bd94cdabe732f4828a2ce7bcb321"
+  },
+  {
+    "symbol": "PRACTICE_ODE",
+    "file": "03-ode-to-joy.skl",
+    "baseBars": 16,
+    "verses": 1,
+    "edition": "One complete instrumental theme, including the contrasting middle.",
+    "source": "https://en.wikipedia.org/wiki/Ode_to_Joy",
+    "baseSha256": "e564740d8647b9d73fbbc92005a34965d20fdeb0dd571644cdb20e0820f478fc"
+  },
+  {
+    "symbol": "PRACTICE_JINGLE",
+    "file": "04-jingle-bells.skl",
+    "baseBars": 32,
+    "verses": 4,
+    "edition": "Four original lyric verses, each followed by the familiar modern chorus.",
+    "source": "https://en.wikipedia.org/wiki/Jingle_Bells",
+    "baseSha256": "34509f1bfa6e8023b59c66adbb8bc6db8b5541cd9939e99d9c20b5a6a8bd40dc"
+  },
+  {
+    "symbol": "PRACTICE_SILENT",
+    "file": "05-silent-night.skl",
+    "baseBars": 12,
+    "verses": 3,
+    "edition": "Three standard English stanzas; not all six original German stanzas.",
+    "source": "https://hymnary.org/text/silent_night_holy_night_all_is_calm_all_is",
+    "baseSha256": "fd8b3cac49decc7b52538930d477117de2cab5cbe5f501edb967a5f25f1efc0e"
+  },
+  {
+    "symbol": "PRACTICE_WISH",
+    "file": "06-we-wish-you-a-merry-christmas.skl",
+    "baseBars": 25,
+    "verses": 4,
+    "edition": "Four caroling rounds: greeting, bring pudding, we like pudding, and refusal to leave. Each round uses verse, good tidings, and closing verse.",
+    "source": "https://en.wikipedia.org/wiki/We_Wish_You_a_Merry_Christmas",
+    "baseSha256": "34612d81714b08473f19d8b575d644d8e3ae1432e48e5216b715fcaf46ff8abf"
+  },
+  {
+    "symbol": "PRACTICE_DECK",
+    "file": "07-deck-the-halls.skl",
+    "baseBars": 16,
+    "verses": 3,
+    "edition": "Three traditional stanzas.",
+    "source": "https://en.wikipedia.org/wiki/Deck_the_Halls",
+    "baseSha256": "76aa06bbdd5b5a56059ee727beb93dba0d773ba50a4b0f54e8c6ea307fac8237"
+  },
+  {
+    "symbol": "PRACTICE_JOY",
+    "file": "08-joy-to-the-world.skl",
+    "baseBars": 19,
+    "verses": 4,
+    "edition": "Four hymn stanzas.",
+    "source": "https://hymnary.org/text/joy_to_the_world_the_lord_is_come",
+    "baseSha256": "e041b03c478721f1acb43e7ed6f6498d87446a5aa741bdc324c207e2656ae142"
+  },
+  {
+    "symbol": "PRACTICE_BIRTHDAY",
+    "file": "09-happy-birthday.skl",
+    "baseBars": 9,
+    "verses": 1,
+    "edition": "One complete birthday verse.",
+    "source": "https://www.themorgan.org/music-manuscripts-and-printed-music/113636",
+    "baseSha256": "9f8f977ab53076dd451e92ea2cf31e40927942faad9b05c1e1a8c937e8576433"
+  },
+  {
+    "symbol": "PRACTICE_FRERE",
+    "file": "10-frere-jacques.skl",
+    "baseBars": 8,
+    "verses": 1,
+    "edition": "One complete French round; do not add arbitrary canon repetitions.",
+    "source": "https://en.wikipedia.org/wiki/Fr%C3%A8re_Jacques",
+    "baseSha256": "32430a2fd0c23a9d377ee4a32b0cd9b31ec8fda3bb7bba740a1f2d27609f4d3b"
+  },
+  {
+    "symbol": "PRACTICE_LONDON",
+    "file": "11-london-bridge.skl",
+    "baseBars": 8,
+    "verses": 9,
+    "edition": "Nine-verse rebuilding/watchman version from The Everyday Song Book (1927).",
+    "source": "https://whistlefolk.com/tabs/london-bridge",
+    "baseSha256": "f4bcfb3731cf3b38ffc403854f3153b34b067907de84c27d8d010b5e4a73b47a"
+  },
+  {
+    "symbol": "PRACTICE_GRACE",
+    "file": "12-amazing-grace.skl",
+    "baseBars": 17,
+    "verses": 6,
+    "edition": "All six original Newton stanzas (1779), without the later ten-thousand-years substitute.",
+    "source": "https://hymnary.org/text/amazing_grace_how_sweet_the_sound",
+    "baseSha256": "b0f80b6432206e4025ee93c82d4209b581cca7e271774e757e4301c2a4eac4d1"
+  },
+  {
+    "symbol": "PRACTICE_SAINTS",
+    "file": "13-when-the-saints-go-marching-in.skl",
+    "baseBars": 17,
+    "verses": 4,
+    "edition": "Four selected traditional verses: saints, sun, moon, and trumpet; this open-ended spiritual has no definitive complete verse list.",
+    "source": "https://en.wikipedia.org/wiki/When_the_Saints_Go_Marching_In",
+    "baseSha256": "efcf577eaae363b3990cc351cb0355d261fdbc55eaf52627be7dce76ab898ed7"
+  },
+  {
+    "symbol": "PRACTICE_AULD",
+    "file": "14-auld-lang-syne.skl",
+    "baseBars": 17,
+    "verses": 5,
+    "edition": "Five Burns stanzas, each with chorus.",
+    "source": "https://en.wikisource.org/wiki/Auld_Lang_Syne",
+    "baseSha256": "7aa40bb63b9b222afd123a109d303fbb9ff96f60f4cd08229d504655adc6ae08"
+  },
+  {
+    "symbol": "PRACTICE_SUSANNA",
+    "file": "15-oh-susanna.skl",
+    "baseBars": 25,
+    "verses": 3,
+    "edition": "Three Foster stanzas, each with chorus; notation only.",
+    "source": "https://en.wikipedia.org/wiki/Oh!_Susanna",
+    "baseSha256": "43cba83b5a45cdb73d5ef92c2bebeee145273b97b072fcb37643ac30e795fdf1"
+  },
+  {
+    "symbol": "PRACTICE_SCARBOROUGH",
+    "file": "16-scarborough-fair.skl",
+    "baseBars": 19,
+    "verses": 8,
+    "edition": "Eight stanzas of the Kidson (1891) dialogue, using the existing traditional lesson melody.",
+    "source": "https://en.wikipedia.org/wiki/Scarborough_Fair_(ballad)",
+    "baseSha256": "aed913ec02752e7500e2e318807895ba7a13b744f1773dbd580627d9d8ac40f0"
+  },
+  {
+    "symbol": "PRACTICE_GREENSLEEVES",
+    "file": "17-greensleeves.skl",
+    "baseBars": 17,
+    "verses": 18,
+    "edition": "All eighteen stanzas of A new Courtly Sonet (1584), with refrain after each.",
+    "source": "https://en.wikisource.org/wiki/A_Handful_of_Pleasant_Delights/A_new_Courtly_Sonet,_of_the_Lady_Greensleeues",
+    "baseSha256": "df9786f3cb04521c739fb53532f7af3c1b362ccf7e212e1ce4512796c9f6052b"
+  },
+  {
+    "symbol": "PRACTICE_TREE",
+    "file": "18-o-christmas-tree.skl",
+    "baseBars": 17,
+    "verses": 3,
+    "edition": "Three traditional O Tannenbaum stanzas.",
+    "source": "https://en.wikipedia.org/wiki/O_Tannenbaum",
+    "baseSha256": "adf2076059160aacd52241b456e2a4dc1ad5d4b3304b39eaab5d7d3caa3da135"
+  },
+  {
+    "symbol": "PRACTICE_NOEL",
+    "file": "19-the-first-noel.skl",
+    "baseBars": 25,
+    "verses": 6,
+    "edition": "Six traditional stanzas, each with Noel refrain.",
+    "source": "https://hymnary.org/text/the_first_noel_the_angel_did_say",
+    "baseSha256": "13b09c7ba05d3d9d812c08a107ee87917c8af221263008c8b33c88da00e06dec"
+  },
+  {
+    "symbol": "PRACTICE_AUSTRALIA",
+    "file": "34-advance-australia-fair.skl",
+    "baseBars": 21,
+    "verses": 2,
+    "edition": "Both official anthem verses; melody-only G major setting, with pickup and shortened final bar.",
+    "source": "https://www.pmc.gov.au/honours-and-symbols/australian-national-symbols/australian-national-anthem",
+    "baseSha256": "b6c8583fedc88f003e481415230e982dcbf5c42c49aa94cfcf0841ceb3d63140"
+  },
+  {
+    "symbol": "PRACTICE_MATILDA",
+    "file": "35-waltzing-matilda.skl",
+    "baseBars": 16,
+    "verses": 4,
+    "edition": "Four Cowan-version verses, each followed by the chorus; C major, without instrumental introduction.",
+    "source": "https://www.vfmc.org.au/FiresideFiddlers/WaltzingMatildaCowanC.pdf",
+    "baseSha256": "692352cac01aca3eb20c90ca3af6a23891ecd01172bf8bcdca7bbe8304c7f1cd"
+  }
+]
