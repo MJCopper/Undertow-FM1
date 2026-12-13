@@ -56,7 +56,8 @@ const loaded=E.readLibraryFile(JSON.parse(JSON.stringify(file)),ctx);
 assert.equal(loaded.patches.length,1);assert.equal(JSON.stringify(loaded.patches[0].p),JSON.stringify(dump.p));
 assert.throws(()=>E.readLibraryFile({...file,paramLabels:['OLD']},ctx),/Incompatible/);
 const voice=E.FM6.init();assert.equal(JSON.stringify(E.FM6.unpack(E.FM6.pack(voice))),JSON.stringify(voice));
-const pkg=readFileSync(new URL('../build/undertow.fwsc',import.meta.url));
+const firmwareVersion=readFileSync(new URL('../firmware/src/undertow.c',import.meta.url),'utf8').match(/^#define UNDERTOW_VERSION "v([^"]+)"/m)[1];
+const pkg=readFileSync(new URL(`../build/undertow.${firmwareVersion}.fwsc`,import.meta.url));
 assert.match(productOf(pkg),/^FM-1_/);assert.ok(logicalImage(pkg).length>0);
 // Exercise the actual Clear button handler: cancel, failure, success and old firmware.
 await request(E.req.projName(1,0,'KEEP ME'));

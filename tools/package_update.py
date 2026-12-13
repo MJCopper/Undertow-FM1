@@ -15,7 +15,7 @@ def main(version):
     if not re.fullmatch(r'\d+\.\d+(?:\.\d+)?', version):
         raise SystemExit('Use a numeric release version.')
     release = ROOT / 'build' / f'release-{version}'
-    if not (release / f'undertow-{version}.fwsc').is_file():
+    if not (release / f'undertow.{version}.fwsc').is_file():
         raise SystemExit('Build this release first with ./build.sh --release VERSION.')
     web = release / 'web'
     web.mkdir(exist_ok=True)
@@ -42,7 +42,7 @@ def main(version):
     (release / 'README.txt').write_text(f'''UNDERTOW {version} — Software/Firmware by MCopper
 Based on upstream firmware by LIkst4: https://github.com/LIkst4/skiff-atlatl
 
-Install undertow-{version}.fwsc with M-Flasher for the first move from 1.1.
+Install undertow.{version}.fwsc with M-Flasher for the first move from 1.1.
 The smaller application partition requires this initial install route.
 FIRST BOOT CLEARS ALL PREVIOUS SHARED STORAGE. No migration is attempted.
 Subsequent boots preserve data; 1.2-layout updates preserve samples.

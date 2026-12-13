@@ -1,13 +1,13 @@
 {
   "format": "undertow-project",
   "version": 1,
-  "firmware": "v2.7.2",
+  "firmware": "v1.2",
   "engines": [
     "-",
     "-",
     "PHASE",
     "LOFI",
-    "-",
+    "SAMPLE",
     "VOICE",
     "-",
     "-",
@@ -30,12 +30,12 @@
     47,
     1,
     5,
-    0,
-    28,
-    101,
-    103,
-    47,
-    2
+    1,
+    25,
+    29,
+    12,
+    76,
+    9
   ],
   "created": "2026-12-11T23:02:40.959Z",
   "project": {

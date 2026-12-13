@@ -67,7 +67,7 @@ def package(path, version):
     if b"FELUCCA-LOADER-1" not in raw:              # Undertow loader marker: never publish a package with vendor files
         raise SystemExit(f"{path}: no Undertow loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")
-    return product, raw, f"undertow-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}{MODELS[model]}.fwsc"
+    return product, raw, f"undertow.{re.sub(r'[^A-Za-z0-9.-]', '-', version)}{MODELS[model]}.fwsc"
 
 
 def main(pkg, version, out, *more):

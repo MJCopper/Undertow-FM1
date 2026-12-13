@@ -1129,12 +1129,22 @@ function allocateLocal(items){
   }
   return {map,writes:[...writes].map(([id,data])=>({id,data}))};
 }
+// Shipped grooves predate the 1.2 sampler restoration. Their stored sound and
+// pattern layouts are identical; only the unused retired SAMPLE engine changed.
+const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
+const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
+function compatibleProject(bundle, device, engines) {
+  if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
+  if(!eq(bundle.compat,SHIPPED_COMPAT)||!eq(device.compat,COMPAT_1_2)||bundle.samples.size)return false;
+  if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
+  return !bundle.graph.enginesByTrack.some(used=>used.has(4));
+}
 async function prepareProjectImport(request,info,input,slot) {
   const bundle=readProjectFile(input);if(!Number.isInteger(slot)||slot<0||slot>=(info.projectSlots||4))fail('Choose an available project slot.');
   const d=new ProjectDevice(request);
   try {
     await d.begin();
-    if(!eq(bundle.compat,d.compat)||!eq(bundle.engines,info.engines))fail('Project requires matching firmware sounds and stored layouts. Update both devices to the same firmware.');
+    if(!compatibleProject(bundle,d,info.engines))fail('Project requires matching firmware sounds and stored layouts. Update both devices to the same firmware.');
     for(const [key,data] of bundle.factories) {const [e,p]=key.split(':').map(Number);if(!eq(data,await d.factory(e,p)))fail('Factory sounds differ from the exported project.');}
     const sampleWrites=[];
     for(const [id,data] of bundle.samples) {
@@ -4335,7 +4345,7 @@ const TEXT = {
     fm6NoFw: "このファームウェアには 6-OP FM（FM6）がありません。ファームウェアを更新すると使えます。",
     motion: "オートメーション", motionOn: "再生", motionClear: "オートメーションを消去", motionConfirm: "選択トラックのオートメーションを消しますか？", chance: "確率 %", ratchet: "ラチェット", flam: "フラム", cond: "条件", nudge: "ナッジ", motionStep: "ステップ", motionParam: "パラメーター", motionValue: "値", motionKind: "種類", motionLock: "ロック", motionAuto: "オート", motionRemoveConfirm: "%s を削除しますか？",
     projectFileTitle: "プロジェクトファイル", projectFileHelp: "現在の曲（未保存の編集を含む）または A〜T を、パターン・音色・サンプルと一緒に保存。読み込み先は A〜T。ほかの曲は変更しません。再生を停止してください。ファイルはこのコンピューターに保存されます。",
-    projectFileSource: "書き出す曲", projectFileDestination: "読み込み先", projectFileExport: "プロジェクトを書き出す", projectFileImport: "ファイルを読み込む", projectFileConfirm: "このスロットへ読み込む", projectFileOld: "プロジェクトファイル対応版へ更新してください。", projectFileWorking: "転送中…", projectFileExported: "プロジェクトを書き出しました", projectFileImported: "読み込み完了。LOAD で再生できます。", projectFilePreview: "{name} → {slot}。新しいパターン: {patterns}、音色: {sounds}、サンプル: {samples}。", projectFileOverwrite: "{slot} の保存済みプロジェクトを置き換えます。現在の曲は変わりません。", projectFileEmpty: "読み込み先は空です。",
+    projectFileSource: "書き出す曲", projectFileDestination: "読み込み先", projectFileExport: "プロジェクトを書き出す", projectFileImport: "ファイルを読み込む", projectFileConfirm: "このスロットへ読み込む", projectFileOld: "プロジェクトファイル対応版へ更新してください。", projectFileChecking: "プロジェクトを確認中…", projectFileWorking: "転送中…", projectFileExported: "プロジェクトを書き出しました", projectFileImported: "読み込み完了。LOAD で再生できます。", projectFilePreview: "{name} → {slot}。新しいパターン: {patterns}、音色: {sounds}、サンプル: {samples}。", projectFileOverwrite: "{slot} の保存済みプロジェクトを置き換えます。現在の曲は変わりません。", projectFileEmpty: "読み込み先は空です。",
     backupTitle: "全体バックアップ", backupExport: "バックアップ保存", backupImport: "バックアップ復元", backupHelp: "現在の曲・A〜T・音色バンク・ユーザーサンプル・設定を、このパソコンへ保存。", backupOld: "全体バックアップには対応版への更新が必要です。", backupConfirm: "全体バックアップを復元しますか？ 現在の曲、保存データとサンプルを置き換えます。USBを抜かないでください。", backupWorking: "バックアップ処理中 ", backupDone: "バックアップを保存しました", backupRestored: "全体バックアップを復元しました",
     backupNote: "注記: ",
     deviceDisplay: "本体の画面",
@@ -4504,7 +4514,7 @@ const TEXT = {
     fm6NoFw: "This firmware has no 6-OP FM (FM6). Update the firmware to use it.",
     motion: "Automation", motionOn: "Play automation", motionClear: "Clear automation", motionConfirm: "Clear this track's automation?", chance: "Chance %", ratchet: "Ratchet", flam: "Flam", cond: "Cond", nudge: "Nudge", motionStep: "Step", motionParam: "Parameter", motionValue: "Value", motionKind: "Kind", motionLock: "LOCK", motionAuto: "AUTO", motionRemoveConfirm: "Remove %s?",
     projectFileTitle: "Project files", projectFileHelp: "Export current music (including unsaved edits) or A–T with its patterns and user sounds. Import into A–T without loading it or replacing unrelated music. Stop playback first. Files stay on this computer.",
-    projectFileSource: "Export", projectFileDestination: "Import into", projectFileExport: "Export project", projectFileImport: "Import project file", projectFileConfirm: "Import into this slot", projectFileOld: "Update firmware to use portable project files.", projectFileWorking: "Transferring project…", projectFileExported: "Project file exported", projectFileImported: "Project imported. Use Load to play it.", projectFilePreview: "{name} → {slot}. New patterns: {patterns}; user sounds: {sounds}.", projectFileOverwrite: "This replaces the saved project in {slot}. The current music stays as it is.", projectFileEmpty: "The destination project slot is empty.",
+    projectFileSource: "Export", projectFileDestination: "Import into", projectFileExport: "Export project", projectFileImport: "Import project file", projectFileConfirm: "Import into this slot", projectFileOld: "Update firmware to use portable project files.", projectFileChecking: "Checking project…", projectFileWorking: "Transferring project…", projectFileExported: "Project file exported", projectFileImported: "Project imported. Use Load to play it.", projectFilePreview: "{name} → {slot}. New patterns: {patterns}; user sounds: {sounds}.", projectFileOverwrite: "This replaces the saved project in {slot}. The current music stays as it is.", projectFileEmpty: "The destination project slot is empty.",
     backupTitle: "Complete backup", backupExport: "Save backup", backupImport: "Restore backup", backupHelp: "Save the current music, A–T, sound banks and settings to this computer.", backupOld: "Complete backups need firmware with archive support.", backupConfirm: "Restore this complete backup? Current music, saved data will be replaced. Keep USB connected.", backupWorking: "Backing up / restoring ", backupDone: "Backup saved", backupRestored: "Complete backup restored",
     backupNote: "noted: ",
     deviceDisplay: "Device display",
@@ -5930,6 +5940,9 @@ function renderProjectFiles() {
   $("project-file-preview").hidden = !projectFilePlan;
   if (!supported) $("project-file-status").textContent = t("projectFileOld");
 }
+function projectFileError(error) {
+  $("project-file-status").textContent = error?.message === "closed" ? t("disconnected") : (error?.message || String(error));
+}
 function projectFileProgress(f) { $("project-file-status").textContent = `${t("projectFileWorking")} ${Math.round(f * 100)}%`; }
 async function releaseProjectFile() {
   const plan = projectFilePlan; projectFilePlan = null;
@@ -5952,11 +5965,12 @@ $("project-file-input").addEventListener("change", () => {
   const file = $("project-file-input").files[0], d = dev; $("project-file-input").value = "";
   if (!file || !d?.info?.projectFiles || projectFileRelease) return;
   op(async () => {
-    if (file.size > 2 * 1024 * 1024) throw new Error("Project file exceeds 2 MiB");
-    const input = await file.text(); UndertowProject.readProjectFile(input); assertSession(d);
-    const slot = +$("project-file-slot").value;
-    projectFileRelease = beginBusy(); renderProjectFiles(); projectFileProgress(0);
+    $("project-file-status").textContent = t("projectFileChecking");
     try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("Project file exceeds 2 MiB");
+      const input = await file.text(); UndertowProject.readProjectFile(input); assertSession(d);
+      const slot = +$("project-file-slot").value;
+      projectFileRelease = beginBusy(); renderProjectFiles();
       projectFilePlan = await UndertowProject.prepareProjectImport((r,o) => sessionRequest(d,r,o), d.info, input, slot);
       assertSession(d);
       let summary = t("projectFilePreview");
@@ -5964,17 +5978,18 @@ $("project-file-input").addEventListener("change", () => {
       summary += " " + (d.slotUsed[slot] ? t("projectFileOverwrite").replace("{slot}", slotL(slot)) : t("projectFileEmpty"));
       $("project-file-summary").textContent = summary;
       $("project-file-status").textContent = ""; renderProjectFiles();
-    } catch (error) { await releaseProjectFile(); throw error; }
+    } catch (error) { projectFileError(error); await releaseProjectFile(); throw error; }
   });
 });
 $("project-file-cancel").addEventListener("click", () => op(releaseProjectFile));
 $("project-file-confirm").addEventListener("click", () => op(async () => {
   const plan = projectFilePlan, d = dev; if (!plan) return;
   $("project-file-confirm").disabled = true;
+  projectFileProgress(0);
   try {
     await plan.commit(projectFileProgress); assertSession(d);
     await readProj(d); $("project-file-status").textContent = t("projectFileImported");
-  } finally { $("project-file-confirm").disabled = false; await releaseProjectFile(); }
+  } catch (error) { projectFileError(error); throw error; } finally { $("project-file-confirm").disabled = false; await releaseProjectFile(); }
 }));
 
 /* Complete archives remain on this computer; no project or sample is uploaded to a server. */
@@ -7685,7 +7700,7 @@ function renderLive() {
 let rewatch = false;
 async function keepAlive() {
   const d = dev;
-  if (!d || !d.watch || !d.dump || document.hidden) return;
+  if (!d || busy || !d.watch || !d.dump || document.hidden) return;
   const gap = Date.now() - d.link.lastSent;
   if (rewatch || gap > 2500) {
     if (keepAlive.run) return;

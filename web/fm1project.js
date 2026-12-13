@@ -258,12 +258,22 @@ function allocateLocal(items){
   }
   return {map,writes:[...writes].map(([id,data])=>({id,data}))};
 }
+// Shipped grooves predate the 1.2 sampler restoration. Their stored sound and
+// pattern layouts are identical; only the unused retired SAMPLE engine changed.
+const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
+const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
+function compatibleProject(bundle, device, engines) {
+  if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
+  if(!eq(bundle.compat,SHIPPED_COMPAT)||!eq(device.compat,COMPAT_1_2)||bundle.samples.size)return false;
+  if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
+  return !bundle.graph.enginesByTrack.some(used=>used.has(4));
+}
 export async function prepareProjectImport(request,info,input,slot) {
   const bundle=readProjectFile(input);if(!Number.isInteger(slot)||slot<0||slot>=(info.projectSlots||4))fail('Choose an available project slot.');
   const d=new ProjectDevice(request);
   try {
     await d.begin();
-    if(!eq(bundle.compat,d.compat)||!eq(bundle.engines,info.engines))fail('Project requires matching firmware sounds and stored layouts. Update both devices to the same firmware.');
+    if(!compatibleProject(bundle,d,info.engines))fail('Project requires matching firmware sounds and stored layouts. Update both devices to the same firmware.');
     for(const [key,data] of bundle.factories) {const [e,p]=key.split(':').map(Number);if(!eq(data,await d.factory(e,p)))fail('Factory sounds differ from the exported project.');}
     const sampleWrites=[];
     for(const [id,data] of bundle.samples) {

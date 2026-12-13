@@ -3,8 +3,8 @@
 # (custom) undertow's installer page for its GitHub Pages site, from Undertow's web/index_pkg.html: the same installer
 # (package, USB transfer and current backup modules inlined, as web/make_site.py does) with the fork's package, name and
 # links. The site's layout is flat (installer/, editor/, firmware/), not make_site.py's webapp/installer/.
-#   web/make_installer.py build/undertow.fwsc "v1.1" site
-#     -> site/installer/index.html, site/firmware/undertow.fwsc (+ LICENSE, LICENSING.md, LICENSES/)
+#   web/make_installer.py build/undertow.1.2.fwsc "v1.2" site
+#     -> site/installer/index.html, site/firmware/undertow.1.2.fwsc (+ LICENSE, LICENSING.md, LICENSES/)
 import html as H
 import json
 import re
@@ -17,7 +17,6 @@ sys.path.insert(0, str(HERE))
 from make_site import product_of, installer_bundle  # noqa: E402
 
 REPO = "https://github.com/MJCopper/Undertow-FM1"
-NAME = "undertow.fwsc"
 
 
 # (custom) UNDERTOW's logo in the page's own colours (as web/editor.html wears it)
@@ -28,6 +27,7 @@ BRAND_CSS = """  h1.brand { display: flex; align-items: center; flex-wrap: wrap;
 
 
 def main(pkg, version, out):
+    name = "undertow." + re.sub(r"[^A-Za-z0-9.-]", "-", version.removeprefix("v")) + ".fwsc"
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(HERE.parent / "docs/logo/undertow-favicon-32.png", out / "favicon.png")
@@ -40,8 +40,8 @@ def main(pkg, version, out):
     page = (HERE / "index_pkg.html").read_text(encoding="utf-8")
     logo = (HERE.parent / "docs" / "logo" / "undertow-logo.svg").read_text(encoding="utf-8").strip()   # (make_logo.py)
     lib = installer_bundle()
-    meta = json.dumps({"version": version, "product": product, "pkg": "../firmware/" + NAME,
-                       "packages": [{"product": product, "pkg": "../firmware/" + NAME}]})
+    meta = json.dumps({"version": version, "product": product, "pkg": "../firmware/" + name,
+                       "packages": [{"product": product, "pkg": "../firmware/" + name}]})
     swaps = [
         ("/*LIB*/", lib), ("/*META*/", meta),
         ("</style>", BRAND_CSS + "</style>"),
@@ -64,7 +64,7 @@ def main(pkg, version, out):
     for d in (inst, fw / "LICENSES"):
         d.mkdir(parents=True, exist_ok=True)
     (inst / "index.html").write_text(page, encoding="utf-8")
-    (fw / NAME).write_bytes(raw)
+    (fw / name).write_bytes(raw)
     names = sorted(f.name for f in (HERE.parent / "LICENSES").glob("*.txt"))
     for n in names:
         shutil.copy(HERE.parent / "LICENSES" / n, fw / "LICENSES" / n)
@@ -75,7 +75,7 @@ def main(pkg, version, out):
         encoding="utf-8")
     for doc in ("LICENSE", "LICENSING.md"):
         shutil.copy(HERE.parent / doc, fw / doc)
-    print(f"installer: {inst / 'index.html'} ({len(page)} B), firmware/{NAME} ({len(raw)} B, {product})")
+    print(f"installer: {inst / 'index.html'} ({len(page)} B), firmware/{name} ({len(raw)} B, {product})")
 
 
 if __name__ == "__main__":

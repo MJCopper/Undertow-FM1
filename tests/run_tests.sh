@@ -32,6 +32,7 @@ node web/test_project.mjs "$OUT/project-file-fixture.json"
 echo "== uac"
 $CC -DHALF_FRAMES=128 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
 "$OUT/uac_test"
+node web/test_project_import.mjs
 node web/test_web.mjs
 node web/test_backup.mjs
 python3 tests/target_budget.py build/undertow.dis tests/target_budget.txt
@@ -41,7 +42,7 @@ python3 tests/noinit_check.py build/undertow.dis
 python3 tests/install_test.py
 echo "== loader"
 $CC -o "$OUT/ldr_test" tests/ldr_test.c
-"$OUT/ldr_test" build/undertow.fwsc
+"$OUT/ldr_test" "$(python3 tools/current_firmware.py)"
 if [ "${EXTENDED:-0}" = 1 ]; then
     FV=$(sed -n 's/^#define UNDERTOW_VERSION "\([^"]*\)".*/\1/p' firmware/src/undertow.c)
     $CC "-DUNDERTOW_VERSION=\"$FV\"" '-D__DATE__="Jan  1 2026"' -o "$OUT/ui_render" tests/ui_render.c -lm

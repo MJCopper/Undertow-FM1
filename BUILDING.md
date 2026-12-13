@@ -44,12 +44,12 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
 `./build.sh --release 1.2` makes a release build: the package identity becomes `FM-1_74212`
-(the product's 742XY identity) and the version string `v1.2`; the package is `build/undertow-1.2.fwsc`, and
+(the product's 742XY identity) and the version string `v1.2`; the package is `build/undertow.1.2.fwsc`, and
 `build/release-1.2/` holds what a release ships: the package, the app
 (`undertow-1.2-app.bin`), `SHA256SUMS`, the samples' attributions (`ATTRIBUTION.txt` for the CC0 sets,
 `ATTRIBUTION-BREAKS.txt` for SLICE's BREAK and FUNK), `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
-`web/make_site.py build/undertow-1.2.fwsc 1.2 OUT` makes the GitHub Pages site from it: the browser installer, the
+`web/make_site.py build/undertow.1.2.fwsc 1.2 OUT` makes the GitHub Pages site from it: the browser installer, the
 editor and the package with its licences.
 
 No build has the USB serial console (MENU > SYSTEM > USB SERIAL), a developer tool: the unit is a plain audio + MIDI
@@ -141,7 +141,7 @@ Use the web installer in Chrome or Edge:
 From the command line (needs `pip3 install mido python-rtmidi`):
 
 ```
-python3 tools/fm1_install.py build/undertow.fwsc
+python3 tools/fm1_install.py build/undertow.1.2.fwsc
 python3 tools/fm1_install.py --info          # identity of the connected FM-1
 ```
 
@@ -149,7 +149,7 @@ Or, to install your own build from the web installer, make a local copy of the s
 (Web MIDI needs a secure context):
 
 ```
-python3 web/make_site.py build/undertow.fwsc dev /tmp/undertow-site
+python3 web/make_site.py build/undertow.1.2.fwsc dev /tmp/undertow-site
 cd /tmp/undertow-site && python3 -m http.server 8000
 # open http://localhost:8000/webapp/installer/
 ```
