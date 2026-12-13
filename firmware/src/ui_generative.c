@@ -82,7 +82,7 @@ static __attribute__((noinline,minsize)) void gen_view(unsigned show){
 static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  uint32_t play=1u<<panel.btn[B_PLAY],buttons=fm1_in.buttons;
  if(!gn.on)gn_ui.nav=0;
- if(BOARD_SMK37||!layer_allowed()||project_transfer_busy||practice_active()) {
+ if(BOARD_SMK37||!layer_allowed()||project_transfer_busy) {
   gn_ui.play_at=0;gn_ui.track_down=gn_ui.track_long=0;gn_ui.held_keys|=fm1_in.notes;return 0;
  }
  /* Let normal handlers finish their tap/hold before revealing the destination. */

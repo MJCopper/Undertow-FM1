@@ -27,7 +27,7 @@ int main(void)
         if(gates(&trk[0])){fprintf(stderr,"stuck note: %s %s\n",ENGINES[e]->name,name);bad++;}
         checked++;exceptions+=mono;
     }
-    bad+=check("all factory melodic presets audited; four explicit legato exceptions",checked==377&&exceptions==4);
+    bad+=check("all factory melodic presets audited; four explicit legato exceptions",checked==387&&exceptions==4);
     reset();host_preset(&trk[0],ENGI_SYNTH,0);trk[0].p[P_VOICE]=V_MONO;
     if(up_store(0,"MY MONO")!=0)bad++;
     trk[0].p[P_VOICE]=V_POLY;up_load(0);

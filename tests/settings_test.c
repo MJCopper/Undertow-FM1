@@ -32,8 +32,6 @@ int main(void)
 {
     sks_t saved = {0}, copy = {0};
     settings_init(); panel = PANEL_DEFAULT;
-    assert(!practice_key_guide_off);
-    practice_key_guide_off = 1;
     favorites.factory[8][0] = 1;
     favorites.user = 1u << 31; favorites.filter = 1;
     settings.palette = UI_NEON_INDEX; settings.lowcut = 2;
@@ -42,7 +40,6 @@ int main(void)
     memset(&favorites, 0, sizeof favorites);
     memset(&settings, 0, sizeof settings);
     assert(settings_import(&saved, sizeof saved));
-    assert(practice_key_guide_off == 1);
     settings_export(&copy);
     assert(!memcmp(&saved, &copy, sizeof saved));
     sks_t invalid = saved; invalid.panel.btn[1] = invalid.panel.btn[0];

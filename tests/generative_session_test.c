@@ -73,9 +73,9 @@ int main(void){
   settings_leds=LEDS_OFF;ui_leds();unsigned q=panel.btn[button[i]];led_pos[q]=(uint8_t)q;ui_leds();
   bad+=check("PANEL: normal page indicator does not remain active in Performance",!(fm1_led[q>>3]&(1u<<(q&7)))&&!(fm1_led_breath[q>>3]&(1u<<(q&7))));
  }
- /* Repeat HOME from different retained pages; it must land on Tracks, never cycle to Practice. */
+ /* Repeat HOME from different retained pages; it must land on Tracks, without cycling to another Home view. */
  for(unsigned i=0;i<8;i++){
-  setup();if(i&1)open_family(FAM_FX);else ui.home_scope=HOME_VIEW_PRACTICE;
+  setup();if(i&1)open_family(FAM_FX);else ui.home_scope=HOME_VIEW_SCOPE;
   press(B_HOME);bad+=check("PANEL: HOME reliably leaves Performance for Home Tracks",!gn.visible&&ui.home&&ui.home_scope==HOME_VIEW_TRACKS&&song.playing);
   press(B_PLAY);bad+=check("PANEL: HOME return leaves no pending gesture",gn.visible&&!ui.home_t0&&!gn_ui.nav&&!gn_ui.enter&&song.playing);
  }
@@ -83,7 +83,7 @@ int main(void){
  bad+=check("PANEL: Performance can retain a deliberately locked underlying FX layer",gn.visible&&ui.lock==LAYER_FX);
  btn_down(B_HOME);frame();bad+=check("PANEL: hidden locked FX layer cannot cause a HOME down flash",gn.visible);
  btn_up(B_HOME);frame();bad+=check("PANEL: HOME commits after unlocking FX without a stale layer frame",!gn.visible&&ui.home&&!ui.layer&&!ui.lock&&song.playing);
- setup();settings_hold=3;ui.home_scope=HOME_VIEW_PRACTICE;btn_down(B_HOME);frame();frames(320);btn_up(B_HOME);frame();
+ setup();settings_hold=3;ui.home_scope=HOME_VIEW_SCOPE;btn_down(B_HOME);frame();frames(320);btn_up(B_HOME);frame();
  bad+=check("PANEL: HOME released after the shift preview still lands on Tracks",!gn.visible&&ui.home&&ui.home_scope==HOME_VIEW_TRACKS&&!ui.menu);
  setup();btn_down(B_FX);frame();btn_up(B_FX);btn_down(B_PLAY);frame();
  bad+=check("PANEL: simultaneous page release and PLAY commits the page before returning",gn.visible&&cur_fam()==FAM_FX&&!ui.ly&&!ui.layer&&!gn_ui.nav&&!transport_req&&song.playing);

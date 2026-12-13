@@ -112,6 +112,9 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
         return slc_get(si) ? 0 : N_SLC_SRC[si];
     }
 #endif
+    if (e == &ENG_DRUM && drum_user(t->p)) {
+        *code = 96u; return usr_nz[0] ? 0 : "USR1";
+    }
     if (e != &ENG_SAMPLE && e != &ENG_GRAIN)
         return 0;
     *code = (e == &ENG_GRAIN ? 32u : 1u) + si % 32u;

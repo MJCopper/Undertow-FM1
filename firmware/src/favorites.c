@@ -7,9 +7,6 @@ typedef struct {
     uint32_t user, filter;
 } favorites_t;
 static favorites_t favorites;
-/* Saved preference in the retired DRUM-X row, immediately after custom colours [8..29].
- * Zero means the default KEY GUIDE ON; retained by the current settings record and backups. */
-#define practice_key_guide_off (favorites.factory[14][30])
 /* (custom) the row of engine e's presets: SYNTH's and FMINI's (past 15: row 15 holds the settings) the rows of ANALOG and
  * TRIO (retired: retire.c), a retired engine's none (-1) */
 static int32_t fav_row(uint32_t e)

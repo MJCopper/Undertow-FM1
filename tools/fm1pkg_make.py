@@ -30,13 +30,13 @@ import os
 import struct
 from pathlib import Path
 
-APP_SLOT = 0x91FBC
-FLASH_SIZE = 0x97000
+APP_SLOT = 0x8DFBC
+FLASH_SIZE = 0x93000
 BOARD = "fm1"
 # the region descriptors after app.bin / cfg_tool.bin: (offset, size, flags, resvd, index, name16 or name). The
 # offsets are ABSOLUTE flash offsets; the 16 name bytes after the names are SDK packer fields.
 REGIONS = {
-    "fm1": [(0x97000, 335872, 0x12, 0x80, 0, bytes.fromhex("564d00ffffffffffffffffff00800000")),     # VM
+    "fm1": [(0x93000, 352256, 0x12, 0x80, 0, bytes.fromhex("564d00ffffffffffffffffff00800000")),     # VM
             (0, None, 0x92, 0x82, 0, bytes.fromhex("5052435400ffffffffffffff434f4445")),         # PRCT = FLASH_SIZE
             (0xE9000, 0x1000, 0x92, 0x80, 0, bytes.fromhex("4254494600ffffffffffffff4155544f")),  # BTIF
             (0xEA000, 0x12000, 0x92, 0x81, 1, "USR")],
@@ -49,7 +49,7 @@ REGIONS = {
               (0xF4000, 0xA000, 0x92, 0x81, 1, "USR")],
 }
 # per board: (FLASH_SIZE = PRCT = the end of what the update loader writes, APP_SLOT)
-BOARDS = {"fm1": (0x97000, 0x91FBC),
+BOARDS = {"fm1": (0x93000, 0x8DFBC),
           "smk37": (0x9D000, 0x97400)}   # SMK: the stock app is 0x974B8; build.py sets app.ld's XIP length
 
 

@@ -13,6 +13,8 @@ static const uint8_t ED_BK_IDS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 19
 #define ED_BK_PROJECT(id) (((id) >= 2u && (id) <= 5u) || (PROJECT_SLOTS > 4u && (((id) >= 10u && (id) <= 15u) || ((id) >= 35u && (id) <= 44u))))
 static uint32_t ed_bk_slot(uint32_t id) { return id <= 5u ? id - 2u : id <= 15u ? id - 6u : id - 25u; }
 #define ED_BK_PATTERN_STORE(id) (PS_ENABLED && (id)>=45u && (id)<93u)
+#define ED_BK_SAMPLE(id) ((id) == 32u)
+#define ED_BK_RESERVED(id) ((id) == 33u || (id) == 34u)
 #define ED_BK_BANK(id) ((id) >= 16u && (id) < 32u)   /* (Undertow) the pattern bank's chunks */
 #define ED_BK_N ((uint32_t)sizeof ED_BK_IDS)
 #define ED_BK_MAX ((uint32_t)sizeof proj_wire_u.raw)
@@ -73,6 +75,7 @@ static const uint8_t *ed_bk_object(uint32_t id, uint32_t *len)
     if (ED_BK_BANK(id))                             /* (Undertow) a bank chunk, read into bank.c's buffer */
         return bank_chunk(id - 16u, len);
 
+    if (ED_BK_SAMPLE(id)) { if (usr_nz[0]) *len = SMP_USER_BYTES; return smp_user_xip(0); }
     return 0;
 }
 static uint32_t ed_bk_capture(void)
@@ -104,6 +107,11 @@ static uint32_t ed_bk_commit(void)
 {
     uint8_t *raw = ED_BK_RAW;
     uint32_t obj;
+    if (ED_BK_RESERVED(ed_bk_id)) return ed_bk_len ? 1 : 0;
+    if (ED_BK_SAMPLE(ed_bk_id)) {
+        if (ed_bk_pos != ed_bk_len) return 2;
+        return ed_bk_len ? ed_smp_image_commit(ed_bk_len, ed_bk_crc) : ed_smp_erase(0, 1) ? 4 : 0;
+    }
     if (ed_bk_pos != ed_bk_len || st_crc32(raw, ed_bk_len) != ed_bk_crc) return 2;
     if(ED_BK_PATTERN_STORE(ed_bk_id)){
 #if PS_ENABLED
@@ -194,11 +202,12 @@ static int proj_store_len(uint32_t len)
 static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
 {
     /* the arguments first: a malformed request never stops the transport */
-    if (n < 2u || a[0] > 3u || (a[1] > 9u && !ED_BK_BANK(a[1]) && !ED_BK_PROJECT(a[1]) && !ED_BK_PATTERN_STORE(a[1]))) return 1;
+    if (n < 2u || a[0] > 3u || (a[1] > 9u && !ED_BK_BANK(a[1]) && !ED_BK_PROJECT(a[1]) && !ED_BK_PATTERN_STORE(a[1]) && !ED_BK_SAMPLE(a[1]) && !ED_BK_RESERVED(a[1]))) return 1;
     if (a[0] == 0u) {
         if (n != 12u || a[6] > 15u || a[11] > 15u) return 1;
         uint32_t len = ed_bk_r32(a + 2);
-        if (len > ED_BK_MAX || (a[1] == 0u && !proj_store_len(len)) ||
+        if ((len > ED_BK_MAX && !ED_BK_SAMPLE(a[1])) ||
+            (ED_BK_SAMPLE(a[1]) && len && len != SMP_USER_BYTES) || (ED_BK_RESERVED(a[1]) && len) || (a[1] == 0u && !proj_store_len(len)) ||
             (a[1] == 1u && len != sizeof(sks_t)) ||
             (ED_BK_PROJECT(a[1]) && len && !proj_store_len(len)) ||
             ((a[1] == 6u || a[1] == 7u) && len && len != sizeof(up_bank_t)) ||
@@ -206,6 +215,7 @@ static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
             (a[1] == 9u && len && len != sizeof(upf_t)) ||
             (ED_BK_BANK(a[1]) && len && len != BK_LEN) || (ED_BK_PATTERN_STORE(a[1]) && len != 3680u)) return 1;
         if (ed_flash_stop()) return 3;
+        if (ED_BK_SAMPLE(a[1]) && ed_smp_erase(0, 0)) return 4;
         ed_bk_valid = 0; ed_bk_put = 1; ed_bk_id = a[1]; ed_bk_len = len; ed_bk_gen = ++proj_wire_gen;
         ed_bk_crc = ed_bk_r32(a + 7); ed_bk_pos = 0;
         ed_bk_usb = usb.resets; ed_bk_ms = fm1_ms;project_transfer_busy=2;
@@ -226,7 +236,10 @@ static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
     uint32_t count = ed_unpack7(a + 7, n - 7u, ed_smp_buf, 256u);
     if (!count || count > ed_bk_len - ed_bk_pos) return 1;
     if (ed_flash_stop()) return 3;
-    memcpy(ED_BK_RAW + ed_bk_pos, ed_smp_buf, count); ed_bk_pos += count;
+    if (ED_BK_SAMPLE(ed_bk_id)) {
+        if (ed_smp_image_write(ed_bk_pos, ed_smp_buf, count)) return 4;
+    } else memcpy(ED_BK_RAW + ed_bk_pos, ed_smp_buf, count);
+    ed_bk_pos += count;
     return 0;
 }
 static int ed_backup_handle(uint32_t cmd, const uint8_t *a, uint32_t n)

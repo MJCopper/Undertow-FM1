@@ -56,7 +56,7 @@ int main(void)
     int bad = 0, n;
     int freed = FL_FREE_HI - FL_FREE_LO == 112u * 1024u;
     for(uint32_t off=FL_FREE_LO;off<FL_FREE_HI;off+=4096u)freed &= FL_GUARD(off,4096u);
-    bad += check("112 KiB former Practice space is allocated to project-owned patterns",freed && FL_GUARD(0x97000,4096) && FL_GUARD(0xBC000,4096) && !FL_GUARD(0x96000,8192));
+    bad += check("112 KiB pattern space is allocated to project-owned patterns",freed && FL_GUARD(0x97000,4096) && FL_GUARD(0xBC000,4096) && !FL_GUARD(0x92000,8192));
     memset(nor, 0xFF, sizeof nor);
     memset(a, 'A', sizeof a);
     memset(b, 'B', sizeof b);

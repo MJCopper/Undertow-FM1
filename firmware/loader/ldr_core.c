@@ -48,7 +48,7 @@
 _Static_assert(LDR_APP_HI <= LDR_REC_LO && LDR_REC_HI <= 0xC0000u && LDR_APP_LO >= 0x4000u,
                "SMK loader windows must stay below BTIF / USRTRIM and above the head");
 #else
-#define LDR_APP_HI 0x97000u
+#define LDR_APP_HI 0x93000u
 #define LDR_REC_LO 0x97000u                     /* update records live above the app ... */
 #define LDR_REC_HI 0xFC000u                     /* ... and below Undertow's globals (Undertow's records: 0xE4F00, */
 #define LDR_DATA_LO 0x97000u                    /* the stock firmware's: 0xE8F00), never in Undertow's store, whose */
@@ -157,7 +157,7 @@ static int ldr_session(void)
     LDR_STAGE(2, 0);
     if ((rc = ldr_check(fl_off, fl_size, want, sc, sec)) != 0)
         return rc;
-    /* 3. app area, including factory lessons, sector by sector. The SMK-37 Pro's boot stage starts a valid app over a pending update record (seen
+    /* 3. app area, sector by sector. The SMK-37 Pro's boot stage starts a valid app over a pending update record (seen
      * on the unit, stock V016 and Undertow alike), so a write cut short must leave no valid app: the app's first sector
      * (its header, the one the chip-key check decrypts) is erased before any other sector is written, and written
      * last; the FM-1 the same. 0x5000 up, then 0x4000 */

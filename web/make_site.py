@@ -91,9 +91,6 @@ def main(pkg, version, out, *more):
     inst, ed, fw = out / "webapp" / "installer", out / "webapp" / "editor", out / "firmware"
     for d in (inst, ed, fw):
         d.mkdir(parents=True, exist_ok=True)
-    # Removed Practice modules must not survive an incremental site rebuild.
-    for retired in ("fm1practice.js", "practice-ui.js"):
-        (ed / retired).unlink(missing_ok=True)
     for old in fw.glob("undertow-*.fwsc"):          # the current packages only
         old.unlink()
     (inst / "index.html").write_text(html, encoding="utf-8")

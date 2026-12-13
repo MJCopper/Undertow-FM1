@@ -781,7 +781,7 @@ static void song_lists(int playing)
  * OP LEVEL pages and the algorithm charts, exist only there: fm4_screen) */
 #define E_FM (0 ? ENGI_DIGITAL : ENGI_FM6)
 
-#include "practice_fixture.h"
+
 enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESETS, S_PRESETS_NOFAV, S_USER, S_PROJECT, S_LANES,
        S_STEP, S_PATTERN, S_CHANCE, S_MOTION, S_DRUM, S_DRUM_HAND, S_DRUM_CYM, S_MIXER, S_MIXER_PAN,
        S_ENV, S_MOD_ENV, S_LFO, S_MOD, S_FX, S_SLICER, S_DLY, S_SCL, S_CHORD, S_CHORD_WIDE, S_CHORD_OFF, S_CHORD_KIT, S_ARP, S_VOICE, S_GLOBAL, S_CHORUS,
@@ -829,8 +829,6 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
        S_CHORD_STRUM, S_CHORD_STRUM_ALT,                                                      /* (2.5, 7B) */
        S_MENU_SYNC, S_MENU_SYNC_R, S_MENU_PPQN, S_MENU_SYNCINV,                               /* MENU > AUDIO > SYNC OUT */
        S_SHIFT_SONG, S_HINT_FREE,                                                             /* (2.5) */
-       S_HOME_PRACTICE, S_HOME_PRACTICE_TALL, S_PRACTICE_FULL, S_PRACTICE_DENSE, S_PRACTICE_RANGE, S_PRACTICE_GUIDE, S_PRACTICE, S_PRACTICE_PICK, S_PRACTICE_PICK_LAST, S_PRACTICE_WISH, S_PRACTICE_SILENT,
-       S_PRACTICE_JOY, S_PRACTICE_SCARBOROUGH, S_PRACTICE_GREENSLEEVES, S_PRACTICE_DONE, S_MENU_PRACTICE,
        S_MOCK_HOME, S_MOCK_PRESETS, S_MOCK_SEQ, S_MOCK_DRUM, S_MOCK_MIXER, S_MOCK_DIALOG, S_MOCK_MENU, S_COUNT };
 static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "message_key", "message_nofile", "presets", "presets_nofav", "user",
     "project", "lanes", "step", "pattern", "chance", "motion", "drum",
@@ -867,7 +865,7 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "follow", "follow_scale", "follow_fit", "follow_off", "follow_wait", "filter_ob12", "filter_vowel", "filter_2", "synth_a", "synth_b", "arp_step", "filter_comb", "arp_pat", "multi", "multi_off", "mb_low", "mb_high",
     "free_take", "free_take_turned", "dly_mono", "dly_ping", "fx_delay", "fx_reverb", "fx_sends", "pattern_64", "song_strip", "project_new",
     "project_clear", "confirm_clear_song", "confirm_clear_trks", "insert_filter", "insert_filter_hp", "chord_strum",
-    "chord_strum_alt", "menu_sync", "menu_sync_r", "menu_ppqn", "menu_syncinv", "shift_song", "hint_free_take", "home_practice", "home_practice_tall", "practice_full", "practice_dense", "practice_range", "practice_guide", "practice", "practice_pick", "practice_pick_last", "practice_wish", "practice_silent", "practice_joy", "practice_scarborough", "practice_greensleeves", "practice_done", "menu_practice", "mock_home", "mock_presets", "mock_seq", "mock_drum", "mock_mixer", "mock_dialog", "mock_menu"};
+    "chord_strum_alt", "menu_sync", "menu_sync_r", "menu_ppqn", "menu_syncinv", "shift_song", "hint_free_take", "mock_home", "mock_presets", "mock_seq", "mock_drum", "mock_mixer", "mock_dialog", "mock_menu"};
 
 /* the scenes of the UI design screens: the state the UI-redesign
  * prototype drew them from (its setup(): two pattern tracks, the drum pattern on track 4, a synthetic scope),
@@ -1024,32 +1022,6 @@ static void setup(int s)
     }
     state();
     switch (s) {
-    case S_HOME_PRACTICE: case S_HOME_PRACTICE_TALL:
-        ui.home = 1; ui.home_scope = HOME_VIEW_PRACTICE;
-        if (s == S_HOME_PRACTICE_TALL) ui_prefs |= PREF_LARGE;
-        break;
-    case S_PRACTICE_GUIDE: case S_PRACTICE_FULL: case S_PRACTICE_DENSE: case S_PRACTICE_RANGE:
-    case S_PRACTICE: case S_PRACTICE_PICK: case S_PRACTICE_PICK_LAST:
-    case S_PRACTICE_WISH: case S_PRACTICE_SILENT: case S_PRACTICE_JOY: case S_PRACTICE_SCARBOROUGH: case S_PRACTICE_GREENSLEEVES:
-    case S_PRACTICE_DONE:
-        practice_open();
-        if (s == S_PRACTICE_FULL || s == S_PRACTICE_DENSE || s == S_PRACTICE_RANGE) {
-            practice_select(17); /* complete built-in lesson */
-            if (s == S_PRACTICE_DENSE) practice.next = 11;
-            if (s == S_PRACTICE_RANGE) { practice.options = 1; practice.edit_first = 1; practice.edit_last = 3; practice.edit_loop = 1; }
-        }
-        if (s == S_PRACTICE_GUIDE) { practice.options = 1; practice.option_page = 1; practice.edit_guide_off = 1; }
-        if (s == S_PRACTICE_PICK || s == S_PRACTICE_PICK_LAST) practice_sort_songs();
-        if (s == S_PRACTICE_PICK) practice.pick = 1, practice.choice = 1;
-        if (s == S_PRACTICE_PICK_LAST) practice.pick = 1, practice.choice = NELEM(PRACTICE_SONGS) - 1;
-        if (s == S_PRACTICE_WISH) practice.song = 6;
-        if (s == S_PRACTICE_SILENT) practice.song = 5, practice.next = 10;
-        if (s == S_PRACTICE_JOY) practice.song = 8;
-        if (s == S_PRACTICE_SCARBOROUGH) practice.song = 16, practice.next = 7;
-        if (s == S_PRACTICE_GREENSLEEVES) practice.song = 17, practice.next = 14;
-        if (s == S_PRACTICE_DONE) practice.next = practice_count(practice.song);
-        break;
-    case S_MENU_PRACTICE: ui.menu = 1; ui.menu_sel = MI_PRACTICE; break;
     case S_HOME: song.octave = 2; song.rec = 1; usb.config = 1; break;
     case S_HOME_IDLE: song.playing = 0; song.batt_raw = 570; ui.hot_col = 1; ui.hot_t = 30; break;
     case S_MESSAGE: ui_say("LOADED ", "07 A VERY LONG PATTERN NAME"); break;

@@ -3,8 +3,8 @@
 /* The editor's full backup (editor_backup.c: LIST / GET / PUT) against simulated NOR flash:
  * CRC before any write, stale runtime copies, USB resets and timeouts, malformed objects, older
  * project formats, settings values and user preset banks kept byte for byte. */
-static unsigned char host_samples[3][0x14000];
-#define SMP_USER_XIP(k) host_samples[k]
+static unsigned char nor[0x100000];
+#define SMP_USER_XIP(k) (nor + 0x93000u)
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -23,7 +23,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "../firmware/src/ui.c"
 static void panel_setup(void) {}
 
-static uint8_t nor[0x100000], flash_ok = 1;
+static uint8_t flash_ok = 1;
 static int erase_error;
 static int erase_fail_after=-1;
 static int program_fail_after=-1;
@@ -33,7 +33,8 @@ static int st_erase(uint32_t off) { if (erase_error || erase_fail_after==0) retu
 static int st_prog(uint32_t off, const void *src, uint32_t n) { if(program_fail_after==0)return -9;if(program_fail_after>0)program_fail_after--;memcpy(nor + off, src, n); return 0; }
 static uint32_t irq_save(void) { return 0; }
 static void irq_restore(uint32_t f) { (void)f; }
-static uint32_t fl_jedec_ram(void) { return 0; }
+static uint32_t boot_jedec;
+static uint32_t fl_jedec_ram(void) { return boot_jedec; }
 static void fl_plain_window_init(void) {}
 #define FL_FAR(fn) (fn)
 #include "../firmware/src/storage.c"
@@ -62,6 +63,11 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
 static uint8_t ed_smp_buf[512] __attribute__((aligned(4)));
 static void fm1_wdt_feed(void) {}
 static int ed_flash_stop(void) { return transport_busy(); }
+static void audio_silence(void) {}
+static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
+static int fl_erase4k(uint32_t off, uint32_t *took) { *took = 0; return st_erase(off); }
+static int fl_write(uint32_t off, const void *data, uint32_t n) { return st_prog(off, data, n); }
+#include "../firmware/src/editor_samples.c"
 #include "../firmware/src/editor_backup.c"
 
 static int check(const char *what, int ok)

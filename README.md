@@ -1,82 +1,48 @@
 <p align="center"><img src="docs/logo/undertow-logo.svg" alt="Undertow" width="520"></p>
 
-# Undertow 1.1
+# Undertow 1.2
 
-A six-track groovebox firmware for the M-VAVE FM-1, with a web editor,
-project import/export, and a hands-on Generative Performance mode.
+Turn your **M-VAVE FM-1** into a six-track groovebox. Create beats and melodies, shape your sounds, and perform live variations with the keyboard and four knobs.
 
-Software and firmware by **MCopper**.
+Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.com/LIkst4/skiff-atlatl)** by LIkst4.
 
-## Play and perform
+## What you can do
 
-Tap **PLAY** outside Performance to enter it without changing playback.
-Hold PLAY outside Performance to start/stop the sequence while staying on
-that screen. Inside Performance, PLAY starts directly in MAIN or stops;
-**F3 / INTRO** starts the separate introduction cue. Normal screen buttons,
-including FX and SAV, open their usual pages while Performance continues.
-Shape rhythm, melody, dynamics and space with the four knobs; queue builds,
-drops, fills, breaks and outros from the keyboard. Transformations are
-temporary and preserve the source project.
+- Make grooves with polyphonic synths, drum kits, sequencing and effects.
+- Save up to **20 projects**, or import ready-to-play [grooves](projects/).
+- Perform intros, builds, drops, fills, breaks and fading outros.
+- Add your own samples: one bank holds up to **16 sounds**, sharing about **1.4 seconds** of audio.
+- Edit sounds, manage projects and back up your music with the [web editor](web/editor.html).
+- Connect through USB MIDI and USB audio, mirror the screen, or use the [DAW plugin](plugin/).
 
-- Six instrument tracks, polyphonic synth engines, independent drum kits,
-  modulation, effects and a multiband compressor.
-- Twenty project slots with project-owned pattern pools.
-- Projects can be imported, exported and cleared in the web editor.
-- Built-in practice songs with keyboard lighting.
-- USB MIDI, stereo/multichannel USB audio, screen mirroring and a DAW plugin.
+## Start playing
 
-See the [Generative Performance guide](docs/generative-performance.md),
-[performance reference](docs/PERFORMANCE.md),
-[Spanish reference](docs/PERFORMANCE.es.md), and [web protocol](web/EDITOR_PROTOCOL.md).
+1. Load a project from **SAV**, or create a groove with the instrument and sequencer screens.
+2. Tap **PLAY** to enter Performance. Tap it again to start or stop the groove, or press **F3 / INTRO** to start with an introduction.
+3. Choose **RHYTHM, MELODY, DYNAMICS or SPACE** on the keyboard, then turn the four knobs to vary the groove. Use the cue keys for builds, drops, fills, breaks and outros.
 
-## Build and install
+**SELECT** adjusts tempo, **ALGORITHM** selects a track, and **PRESETS** changes its sound. **OCT− / OCT+** shows the on-screen control guides.
 
-See [BUILDING.md](BUILDING.md) for the JieLi toolchain and Python dependencies.
+Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 
-```sh
-./build.sh
-```
+## Use your own samples
 
-The installable firmware is `build/undertow.fwsc`; the application and
-analysis outputs are `build/undertow.bin`, `.elf` and `.dis`.
-Build options use the `UNDERTOW_` prefix. The source entry point is
-`firmware/src/undertow.c`.
+Connect the FM-1 to the web editor and open **Samples**. Choose audio files or record an input, trim the waveforms, and upload to **USR1**. On the device, choose **SAMPLE → SET USR1**, **GRAIN → SOURCE USR1**, or **DRUM → KIT USR1** for a drum bank.
 
-Use the web installer or `tools/fm1_install.py` to install the package.
-The hardware package identity remains `FM-1_74200` for development builds.
-See [SMK37.md](SMK37.md) for the related keyboard targets.
+## Install and learn more
 
-Source repository: [MJCopper/Undertow-FM1](https://github.com/MJCopper/Undertow-FM1).
-Importable example grooves are in [projects/](projects/).
-Building the source does not publish firmware or deploy the web tools.
+Use **M-Flasher** when moving from 1.1 to 1.2. **Installing 1.2 clears existing projects, sounds and settings**, so save anything you want to keep first.
 
-## Web tools and plugin
-
-- `web/editor.html`: editor, project transfer and screen mirror.
-- `web/index_pkg.html`: installer template.
-- `web/make_installer.py`: package a local installer/site.
-- `web/emu/`: browser emulator, built as `undertow.wasm`.
-- `plugin/`: Undertow FM-1 plugin and standalone application.
-
-New downloads use Undertow filenames. Project, backup, patch and library
-exports use `undertow-` archive tags. Existing archives remain readable;
-checksums, binary project payloads, hardware identifiers, plugin identity
-and browser library storage remain compatible.
-
-## Development
-
-```sh
-./tests/run_tests.sh
-```
-
-The host tests cover storage, project transfer, synthesis, input, UI,
-USB, web tools and installer behavior. [LICENSING.md](LICENSING.md) records
-the original authors and the licenses of the upstream components.
+- [Setup and installation](BUILDING.md)
+- [Performance controls](docs/generative-performance.md)
+- [Quick reference](docs/PERFORMANCE.md) · [Español](docs/PERFORMANCE.es.md)
+- [Source repository](https://github.com/MJCopper/Undertow-FM1)
 
 ## Credits
 
 Undertow stands on these projects; thank you. The full list, with every licence, is in [LICENSING.md](LICENSING.md).
 
+- [skiff-atlatl](https://github.com/LIkst4/skiff-atlatl) by LIkst4: upstream firmware and user-sample functionality (GPL-3.0).
 - [Skiff](https://github.com/illuminus5/skiff) by illuminus5, and [Felucca](https://github.com/hugelton/Felucca) by
   Leo Kuroshita (Hügelton Instruments), the firmware this fork is built on (GPL-3.0).
 - [OberVave](https://github.com/zvenson/obervave) by zvenson: the 63 factory programs brought over as SYNTH presets,
@@ -99,11 +65,7 @@ Undertow stands on these projects; thank you. The full list, with every licence,
 - [Airwindows](https://github.com/airwindows/airwindows) by Chris Johnson: Density, Console7 and ToTape, the INSERT's
   DENS and CONS and DRIVE's TAPE are written after (MIT; no code copied).
 
-The master logo is `UndertowLogo.png`. Run `tools/make_logo.py` to regenerate the product artwork.
-
 <sub>Prophet-5, Sequential, Oberheim, Xpander, Mutable Instruments, Plaits, Rings, Roland, JP-8000, Juno, TR-808, TR-909, TR-626, TB-303, Devil Fish, Moog, Minimoog, Access, Virus, Vital, Pocket Operator and Volca are trademarks or names of their respective owners. They are named only to describe what a feature was modelled on; undertow is not affiliated with, endorsed or supported by them.</sub>
-
-
 
 ## License
 

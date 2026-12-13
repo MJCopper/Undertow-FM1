@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The firmware editor handler, USB framing and UART recovery against RAM flash.
  * Build with the generated tables and the same flags as hostsim.c. */
-static unsigned char host_samples[3][0x14000];
+static unsigned char host_samples[1][0x4000];
 #define SMP_USER_XIP(k) host_samples[k]
 #define UNDERTOW_OTA 1
 #define UNDERTOW_FLASH 0
@@ -58,7 +58,7 @@ static void panel_setup(void) {}
 static uint32_t flash_ok = 1;
 static void audio_silence(void) {}
 static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
-static uint8_t *host_flash_ptr(uint32_t off) { return &host_samples[0][0] + off - 0xA0000u; }
+static uint8_t *host_flash_ptr(uint32_t off) { if(off < SMP_USER_BASE || off >= SMP_USER_BASE + SMP_USER_SIZE) abort(); return &host_samples[0][0] + off - SMP_USER_BASE; }
 static int fl_erase4k(uint32_t off, uint32_t *took)
 {
     memset(host_flash_ptr(off), 0xFF, 4096); *took = 0; host_erases++; return 0;
@@ -119,12 +119,12 @@ static uint32_t pack7(const uint8_t *p, uint32_t n, uint8_t *a)
 
 /* 1.1 parameter locks over MOTION (64): ops 5 (set a lock), 6 (clear a step's locks, 127 every step's), 7 (the query
  * with the kinds); the query and ops 1..4 reply as before (a lock's id without bit 7) */
-static int retired_practice(void)
+static int retired_archive(void)
 {
     uint8_t list[]={0},upload[]={1,0,64,0,0},compact[]={8};
     reset();uint32_t writes=host_writes,erases=host_erases;
     int ok=!request(89,list,sizeof list)&&!request(89,upload,sizeof upload)&&!request(89,compact,sizeof compact);
-    return check("retired Practice storage command cannot reply or write flash",ok&&host_writes==writes&&host_erases==erases);
+    return check("retired archive storage command cannot reply or write flash",ok&&host_writes==writes&&host_erases==erases);
 }
 static int motion_locks(void)
 {
@@ -475,14 +475,46 @@ static int steps(void)
 
 static int samples(void)
 {
-    int bad=0; uint8_t a[16]={0}; reset();
-    uint32_t writes=host_writes, erases=host_erases;
-    for(uint32_t cmd=ED_SMP_BEGIN;cmd<=ED_SMP_ERASE;cmd++) {
-        uint32_t n=request(cmd,a,cmd==ED_SMP_WRITE?6:1);
-        bad+=check("removed sample commands cannot write or erase",host_writes==writes && host_erases==erases);
-    }
+    uint8_t a[600], data[256]; int bad=0; reset();
+    memset(host_samples,255,sizeof host_samples); memset(usr_nz,0,sizeof usr_nz);
+    memset(data,0x12,sizeof data);
+    smp_user_hdr_t h={.magic=SMP_USER_MAGIC,.version=1,.nz=1,.name="MY SOUND",.data_len=sizeof data};
+    h.zone[0]=(smp_zone_t){.n=512,.ls=0,.le=511,.rate=32768,.root16=60*16,.lo=0,.hi=127};
+    h.crc=st_crc32(data,sizeof data);
     request(ED_SMP_INFO,a,0);
-    bad+=check("sample capability reports zero slots",host_wire[5]==0 && host_wire[6]==0);
+    bad+=check("sample capability: one 16 KiB bank",host_wire[5]==1 && host_wire[6]==16);
+    a[0]=1;uint32_t before=host_erases; request(ED_SMP_BEGIN,a,1);
+    bad+=check("sample bank past USR1 is refused without erasing",host_erases==before);
+    a[0]=0;request(ED_SMP_BEGIN,a,1);
+    bad+=check("sample BEGIN invalidates playback before writing",host_wire[6]==0 && !usr_nz[0]);
+    a[1]=0;a[2]=4;a[3]=0;uint32_t n=4+pack7(data,sizeof data,a+4);
+    request(ED_SMP_WRITE,a,n);
+    bad+=check("sample upload writes ADPCM data in its assigned bank",!host_wire[9] && !memcmp(host_samples[0]+512,data,sizeof data));
+    h.crc^=1;a[0]=0;n=1+pack7((const uint8_t*)&h,sizeof h,a+1);
+    request(ED_SMP_END,a,n);
+    bad+=check("sample CRC failure leaves header uncommitted",host_wire[6]==3 && host_samples[0][0]==255 && !usr_nz[0]);
+    h.crc^=1;h.zone[0].le=512;n=1+pack7((const uint8_t*)&h,sizeof h,a+1);request(ED_SMP_END,a,n);
+    bad+=check("malformed sample zones are rejected before publication",host_wire[6]==2 && host_samples[0][0]==255);
+    h.zone[0].le=511;n=1+pack7((const uint8_t*)&h,sizeof h,a+1);request(ED_SMP_END,a,n);
+    bad+=check("valid sample publishes after CRC and zone validation",host_wire[6]==0 && usr_nz[0]==1);
+    smp_user_scan(0);bad+=check("sample survives a fresh flash scan",usr_nz[0]==1 && gr_find(SMP_NSETS,60)==0);
+    voice_t v={0};track_t t={0};v.note=60;t.p[P_E0]=SMP_NSETS;sample_note_on(&t,&v);
+    int32_t ps[2]={0};uint32_t pos=0;adpcm_next(smp_zone((uint32_t)v.s[4]),&pos,ps);
+    bad+=check("SAMPLE decodes uploaded flash material and selects its zone",v.s[4]==0x8000 && !v.s[6] && pos==1 && ps[0]>0);
+    host_preset(&trk[5],ENGI_DRUM,0);trk[5].engine=ENGI_DRUM;trk[5].p[P_E0]=DK_USR1;
+    song.master_q12=MASTER_FULL;
+    trk_note_on(&trk[5],36,100);int32_t pcm[2*CTL];int energy=0;
+    for (unsigned b=0;b<4;b++){mix_block(pcm,CTL);for(unsigned j=0;j<2*CTL;j++)energy|=pcm[j];}
+    voice_t *hit=0;for(unsigned j=0;j<NVOICE;j++)if(trk[5].v[j].active&&trk[5].v[j].note==36)hit=&trk[5].v[j];
+    bad+=check("track 6 DRUM USR1 plays uploaded samples",hit&&hit->s[5]==0x8000&&hit->ph[0]>0&&energy);
+    trk_note_on(&trk[5],36,110);
+    bad+=check("user drum retrigger restarts its sample instead of restoring old phase",hit&&hit->ph[0]==0);
+    host_samples[0][512]^=1;smp_user_scan(0);
+    bad+=check("corrupt stored audio is rejected on boot scan",!usr_nz[0]);
+    a[0]=0;request(ED_SMP_ERASE,a,1);
+    bad+=check("sample erase touches only its assigned bank",!usr_nz[0]&&host_samples[0][0]==255);
+    uint32_t writes=host_writes;a[0]=0;a[1]=0;a[2]=(SMP_USER_BYTES>>7)&127;a[3]=SMP_USER_BYTES>>14;n=4+pack7(data,sizeof data,a+4);request(ED_SMP_WRITE,a,n);
+    bad+=check("sample writes cannot reach the reserved tail or adjacent projects",host_writes==writes && host_wire[9]!=0);
     return bad;
 }
 static int arp_cmd(void)
@@ -1707,7 +1739,7 @@ static int performance_unmute(void)
 
 int main(void)
 {
-    int bad = preferences() + retired_practice() + motion_locks() + wide_ids() + framing() + uart_recovery() + steps() + samples() + smp_mix() + arp_cmd() + song_protocol() + malformed_saves() +
+    int bad = preferences() + retired_archive() + motion_locks() + wide_ids() + framing() + uart_recovery() + steps() + samples() + smp_mix() + arp_cmd() + song_protocol() + malformed_saves() +
               fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired() +
               light_tracks() + preset_more() + transport_names() + song_cmds() + song2_cmds() + custom_colors() + lane_view() + performance_unmute();
     printf("%s\n", bad ? "EDITOR TEST FAILED" : "editor test passed");

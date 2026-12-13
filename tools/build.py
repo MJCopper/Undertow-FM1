@@ -125,8 +125,7 @@ def generate():
     for old in ("undertow_font.h", "undertow_icons.h"):     # headers of the bitmap font and icon atlas
         (GEN / old).unlink(missing_ok=True)
     tools = SRC / "tools"
-    cmds = [[tools / "gen_practice_bank.py", GEN],
-            [tools / "gen_aa_font.py", GEN / "ui_fonts.h", "--preset", "barlow-condensed"],
+    cmds = [[tools / "gen_aa_font.py", GEN / "ui_fonts.h", "--preset", "barlow-condensed"],
             [tools / "gen_aa_icons.py", GEN / "ui_icons.h"],
             [tools / "gen_aa_keycaps.py", GEN / "ui_keycaps.h"],
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
@@ -256,12 +255,12 @@ def build_app():
            OUT / "undertow_size.ll", "-o", OUT / "undertow.o")
     elf = OUT / "undertow.elf"
     ld = FW / "app.ld"
-    if APP_SLOT != 0x91FBC:          # another board's app slot (SMK-37 Pro): the same script, its XIP length
+    if APP_SLOT != 0x8DFBC:          # another board's app slot (SMK-37 Pro): the same script, its XIP length
         txt = ld.read_text()
-        if txt.count("LENGTH = 0x91FBC") != 1:
+        if txt.count("LENGTH = 0x8DFBC") != 1:
             raise SystemExit("app.ld: the XIP LENGTH line was not found")
         ld = OUT / "app.ld"
-        ld.write_text(txt.replace("LENGTH = 0x91FBC", f"LENGTH = {APP_SLOT:#x}"))
+        ld.write_text(txt.replace("LENGTH = 0x8DFBC", f"LENGTH = {APP_SLOT:#x}"))
     tc("pi32v2/bin/ld", "-T", ld, OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "undertow.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin"):

@@ -1416,7 +1416,7 @@ static void confirm_text(char *a, char *b)
 }
 static void draw_confirm(void) { draw_confirm_blocks(); }   /* (U2: BLOCKS' dialog, ui_blocks.c) */
 
-#include "ui_practice.c"
+
 
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
@@ -1446,10 +1446,7 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
     if (gn.visible) { gen_draw(); return; }
-    if (practice_active()) {
-        practice_draw();
-        return;
-    }
+
     if (ui.menu) {
         draw_menu();
         ui.force = 0;

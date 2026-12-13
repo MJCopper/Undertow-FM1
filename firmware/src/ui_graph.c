@@ -1595,7 +1595,7 @@ static uint32_t graph_signature(void)
     uint32_t h = 2166136261u, i;
     if (ui.home)                                     /* scope: redraw every other frame; Undertow's tracks ((2.5, 8C) and
                                                       * LARGE's names): on a change */
-        return home_practice() && !fr.on ? h ^ 0x50524143u : ui.home_scope ? h ^ (ui.frame / 2u) : home_sig();
+        return ui.home_scope ? h ^ (ui.frame / 2u) : home_sig();
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u + ui.page * 1291u;
     if (strip_kind() == SK_TITLE)                    /* MENU > LARGE: the page's title (its engine, its number) */
         return h ^ 0x5A17u;
@@ -2453,7 +2453,7 @@ static void scope_levels(void)
     }
 }
 
-/* FM-1 uses the plain scope to leave flash for practice; retain the SMK artwork. */
+/* FM-1 uses the plain scope to limit display flash usage; retain the SMK artwork. */
 #if BOARD_SMK37
 /* (Undertow Q6) QUARK: the scope as the 1.2 tour video's event display, live: each note a track plays is a collision at
  * the vertex, three particles flying out of it in the track's colour and curling in the field (ANIM OFF: they appear
@@ -2678,9 +2678,7 @@ static void draw_graph(void)
         qk_corners(3, 0, 234, (int32_t)graph_h(), T_DIM, 7);
     cv_bg = T_SURF;                                  /* (text drawn with cv_text lands on it) */
     cv_oy = GOY + pad;                               /* graphs on a 100 px scale */
-    if (home_practice() && !fr.on) {
-        cv_oy = 0; graph_practice_home();
-    } else if (fr.on && strip_kind() == SK_NONE) {
+    if (fr.on && strip_kind() == SK_NONE) {
         graph_steps(t, c);                           /* ((2.5) a FREE TAKE's picker: the track's steps, as PATTERN's) */
     } else if (strip_kind() != SK_NONE) {            /* MENU > LARGE: the strip */
         uint32_t k = fr.on ? SK_STEPS : strip_kind();

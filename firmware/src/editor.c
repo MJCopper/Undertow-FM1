@@ -22,7 +22,7 @@ enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, 
        ED_MOTION = 64, ED_BACKUP_LIST, ED_BACKUP_GET, ED_BACKUP_PUT };                              /* v6: song chain */
 
 enum { ED_KIT_GET = 74, ED_KIT_PUT };                 /* (Undertow W3) the DRUM-X kit (INFO 4B 01 8) */
-/* Command 89 is retired: uploaded Practice songs have been removed. */
+/* Command 89 remains reserved. */
 enum { ED_SMP_MIX = 81 };                             /* (Undertow, #21) a user slot's sounds' LEVEL REV DLY (INFO 57 01 bit 5) */
 enum { ED_CAST = 83, ED_PANEL,                        /* (Undertow Studio) the cast (cast.c; INFO 59 01); (2.7) the */
        ED_ARP,                                        /* Screen tab's panel (ed_panel; INFO 59 01 bit 1); (custom) a
@@ -91,7 +91,9 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
     }
     return na ? 0u : n;
 }
-static uint8_t ed_smp_buf[512] __attribute__((aligned(4)));
+static uint8_t ed_smp_buf[256] __attribute__((aligned(4), section(".pool")));
+#include "editor_samples.c"
+
 /* the engine byte of DUMP / RELOAD / TRACK */
 static uint32_t ed_eng(const track_t *t) { return t->eng_req % NENGINES; }
 
@@ -748,10 +750,61 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         for (i = 0; i < 2u; i++)                           /* then the two edit-page titles */
             ed_str(ENGINES[a[0]]->page_title[i], 8);
         break;
-    case ED_SMP_BEGIN: case ED_SMP_WRITE: case ED_SMP_END: case ED_SMP_ERASE:
-        ed_b(na ? a[0] : 127u); ed_b(5); break; /* removed: no flash operation */
-    case ED_SMP_INFO:
-        ed_b(0); ed_b(0); break;
+    case ED_SMP_BEGIN:                                     /* slot -> slot, rc */
+    case ED_SMP_ERASE:
+        if (na < 1u || a[0] >= SMP_USER_SLOTS || !flash_ok)
+            return;
+        ed_b(a[0]);
+        ed_b(ed_flash_stop() || ed_smp_erase(a[0], 1) ? 1u : 0u);
+        break;
+    case ED_SMP_WRITE: {                                   /* slot, off (3 x 7 bit), pack7 data -> slot, off, rc */
+        uint32_t off, len, rc = 0;
+        if (na < 5u || a[0] >= SMP_USER_SLOTS || !flash_ok)
+            return;
+        off = (uint32_t)a[1] | (uint32_t)a[2] << 7 | (uint32_t)a[3] << 14;
+        len = ed_unpack7(a + 4, na - 4u, ed_smp_buf, 256u);
+        if (off < SMP_USER_DATA || (off & 0xFFu) || !len || off + len > SMP_USER_BYTES)
+            rc = 1;
+        else if (usr_nz[a[0]] || !SMP_USER_HAS(a[0]))
+            rc = 4;                                        /* slot in use: SMP_BEGIN first (voices read it) */
+        else if (ed_flash_stop())
+            rc = 1;
+        else {
+            if (!(off & 0xFFFu)) {                         /* first write into a sector: erase it */
+                audio_silence();
+#if BOARD_SMK37
+                st_stock_release();                        /* (storage.c: the stock mapping's marker) */
+#endif
+                rc = ed_smp_sector(ed_smp_slot(a[0]) + off) ? 2u : 0u;
+            }
+            if (!rc && fl_write(ed_smp_slot(a[0]) + off, ed_smp_buf, len))
+                rc = 3;
+        }
+        ed_b(a[0]);
+        ed_b(off);
+        ed_b(off >> 7);
+        ed_b(off >> 14);
+        ed_b(rc);
+        break;
+    }
+    case ED_SMP_END:                                       /* slot, pack7 header -> slot, rc */
+        if (na < 2u || a[0] >= SMP_USER_SLOTS || !flash_ok)
+            return;
+        ed_b(a[0]);
+        ed_b((uint32_t)ed_smp_end(a[0], a + 1, na - 1u));
+        break;
+    case ED_SMP_INFO:                                      /* -> per slot: zones (0 = empty), name, data KiB */
+        ed_b(SMP_SHOWN);
+        ed_b(SMP_USER_SIZE / 1024u);
+        for (i = 0; i < SMP_SHOWN; i++) {
+            const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(i);
+            char nm[9];
+            ed_b(usr_nz[i]);
+            smp_user_name(i, nm);
+            ed_str(nm, 8);
+            ed_b(usr_nz[i] ? (h->data_len + 1023u) / 1024u : 0u);
+        }
+        break;
     case ED_UP_LIST: {                                     /* start, count -> start, count, total, per slot: used, engine, name */
         uint32_t s0, cnt;
         if (na < 2u)

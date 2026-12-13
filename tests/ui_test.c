@@ -144,7 +144,6 @@ static void ui_power_on(void)
     memset(fol_map, 0, sizeof fol_map);
     memset(&mn, 0, sizeof mn);                    /* ((2.2) .bss at power-on: no note out, nothing owed) */
     memset(&fr, 0, sizeof fr);                    /* ((2.5) .. no FREE TAKE's picker open) */
-    memset(&practice, 0, sizeof practice);
     free_hold = 0;
     memset(&ui, 0, sizeof ui);
     memset(&nsel, 0, sizeof nsel);                /* ((Undertow 2.0) no selection, FEEL's tiles on CHANCE) */
@@ -526,10 +525,10 @@ static int test_sound_loads(void)
                      str_eq(sd->names[1], "PIANO") && enum_step(sd, 0, 1) == 2 && enum_step(sd, 2, 1) == 0 &&
                      enum_step(sd, 1, 2) == 2 && enum_orig(sd, 1) == 0 && enum_orig(sd, 5) == 5 &&
                      enum_orig(&ENGINES[8]->edit[0], 1) == 0);
-        bad += check("SAMPLE / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it, USR1..3 stay 5..7",
+        bad += check("SAMPLE / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it, USR1 stays 5; removed banks are unavailable",
                      str_eq(sd->names[SMP_SET_PERC], "PIANO") && enum_orig(sd, SMP_SET_PERC) == 0 &&
                      enum_step(sd, 3, 4) == 5 && enum_step(sd, 5, 4) == 3 && str_eq(sd->names[5], "USR1") &&
-                     str_eq(sd->names[7], "USR3") && sd->max == 7 &&
+                     sd->max == 5 &&
                      enum_orig(&ENGINES[8]->edit[0], SMP_SET_PERC) == 0 && SMP_SETS[SMP_SET_PERC].z0 == SMP_SETS[0].z0);
     }
 #endif
@@ -1506,11 +1505,11 @@ static int test_menu_tabs(void)
             }
     }
     ui_prefs = 0;
-    bad += check("MENU tabs: DISPLAY CONTROL AUDIO SYSTEM MIDI PRACTICE, rows in a run, 6 shown fit the page; "
+    bad += check("MENU tabs: DISPLAY CONTROL AUDIO SYSTEM MIDI, rows in a run, 6 shown fit the page; "
                  "tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
                  mtab_rows(MTAB_DISPLAY) == 6u && mtab_rows(MTAB_CONTROL) == 7u && mtab_rows(MTAB_AUDIO) == 9u &&   /* (#27; (2.0) RETURN; (2.5) KEEP SENDS; AUDIO: SYNC OUT, PPQN, INVERT) */
-                 mtab_rows(MTAB_SYSTEM) == 8u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && mtab_rows(MTAB_PRACTICE) == 0u);   /* ((Undertow) SYSTEM: CPU
+                 mtab_rows(MTAB_SYSTEM) == 8u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && 1);   /* ((Undertow) SYSTEM: CPU
                                                          * CLOCK; (Undertow 2.0) USB SERIAL with the console only; (2.2)
                                                          * MIDI: CLOCK OUT, AUTO CHANNEL, NOTES OUT, CC OUT, THRU, REMOTE) */
 
@@ -2962,7 +2961,7 @@ static int test_sample_alert(void)
                  !snd_missing(&trk[1], &i) && !snd_missing(&trk[2], &i) && !snd_missing(&trk[3], &i) &&
                  !str_eq(ui.msg, nf));
     set_engine_of(TSEL, ENGI_SAMPLE);
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1u);      /* SET USR2: empty */
+    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);      /* SET USR1: empty */
     frame();
     ok = msg_is(nf);
     frames(1500);
@@ -2971,25 +2970,25 @@ static int test_sample_alert(void)
     trk_note_off(TSEL, 60);
     frames(100);
     ok &= !ui.msg_t;
-    bad += check("SAMPLE on an empty USR2: NO SAMPLE once (not again on a note)", ok);
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 2u);      /* USR3: said for it */
+    bad += check("SAMPLE on an empty USR1: NO SAMPLE once (not again on a note)", ok);
+    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);      /* USR1: said for it */
     frame();
     ok = msg_is(nf);
-    TSEL->p[P_E0] = 0;                              /* PIANO: nothing; then USR3 again: said again */
+    TSEL->p[P_E0] = 0;                              /* PIANO: nothing; then USR1 again: said again */
     frames(1500);
     ok &= !ui.msg_t;
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 2u);
+    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);
     frame();
     ok &= msg_is(nf);
     bad += check("SAMPLE: another empty slot is said; back to it after a sample: said again", !SMP_FACTORY || (ok));
     frames(1500);
-    set_engine_of(TSEL, 8u);                         /* GRAIN, SRC USR2 */
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1u);
+    set_engine_of(TSEL, 8u);                         /* GRAIN, SRC USR1 */
+    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);
     frame();
-    bad += check("GRAIN on an empty USR2: said", msg_is(nf));
+    bad += check("GRAIN on an empty USR1: said", msg_is(nf));
     frames(1500);
 #if UNDERTOW_SLICE
-    set_engine_of(TSEL, 13u);                        /* SLICE, SRC USR3 */
+    set_engine_of(TSEL, 13u);                        /* SLICE, SRC USR1 */
     TSEL->p[P_E0] = 3;
     frame();
     ok = msg_is(nf);
@@ -2997,12 +2996,12 @@ static int test_sample_alert(void)
     TSEL->p[P_E0] = 4;                               /* PIANO: there (the CC0 build) */
     frame();
     ok &= !ui.msg_t && !snd_missing(TSEL, &i) == (SLC_PIANO.len != 0u);
-    bad += check("SLICE on an empty USR3: said; PIANO: not (it has its sample)", !SMP_FACTORY || (ok));
+    bad += check("SLICE on an empty USR1: said; PIANO: not (it has its sample)", !SMP_FACTORY || (ok));
     frames(1500);
 #endif
     /* a project with an empty slot: said after LOADED */
     set_engine_of(TSEL, ENGI_SAMPLE);
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1u);
+    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);
     frames(1500);
     project_save(2);
     frames(1500);
@@ -7782,7 +7781,6 @@ static int test_u4(void)
     ui_prefs = 0;
     bad += check("U4 F7: SELECT at an end flashes the footer; OCT+ with nothing picked, a second layer, TAP's first taps say so", ok);
     ui_power_on();                                      /* A3: HINTS OFF, RESET SETTINGS */
-    practice_key_guide_off = 1;
     menu_put(MI_HINTS, 1);
     layer_seen = 0;
     ui.msg_t = 0;
@@ -7803,7 +7801,7 @@ static int test_u4(void)
     press(B_OCTUP);
     bad += check("U4 A3: HINTS OFF hides the layer's first-tap hint; RESET SETTINGS asks, then the MENU's defaults (TUNE 0, LEDS DIM HI, HINTS ON, "
                  "(2.7.1) CPU CLOCK 320 MHZ, 360 on the SMK-37)",
-                 ok && !practice_key_guide_off && !ui_hints_off && song.g[G_TUNE] == 0 && settings_leds == LEDS_DIM && CLK320_SET == CPU2_DEFAULT &&
+                 ok && !ui_hints_off && song.g[G_TUNE] == 0 && settings_leds == LEDS_DIM && CLK320_SET == CPU2_DEFAULT &&
                  msg_is("SETTINGS RESET"));
     ui_power_on();
     return bad;
@@ -9470,7 +9468,6 @@ static int test_cpu_boot_byte(void)
     return check("CPU settings preserved, crash fallback retained", ok);
 }
 
-#include "practice_checks.c"
 
 /* Track-owned DX definitions must stay independent across every mutation path. */
 static int test_dx_isolation(void)
@@ -9539,7 +9536,6 @@ int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     int bad = 0;
-    bad += test_practice();
     bad += test_cpu_boot_byte();
     bad += test_large_face();
     bad += test_sound_loads();

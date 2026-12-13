@@ -177,16 +177,6 @@ int main(void)
         const uint8_t bold[] = {1, 1};
         bad += check("the retired font weight is refused without a write", ed_ui_set(bold, sizeof bold) == 2);
     }
-    {
-        practice_key_guide_off = 1;
-        settings_save();fm1_ms += SETTINGS_IDLE_MS;settings_poll();
-        practice_key_guide_off = 0; /* simulated restart: reload the committed setting */
-        int n = st_load(OBJ_SETTINGS, &p, sizeof p);
-        bad += check("practice KEY GUIDE survives flash save and reload",
-                     settings_import(&p, n) && practice_key_guide_off == 1);
-        practice_key_guide_off = 0;
-        settings_save();
-    }
     {   /* (Undertow #27) THEME CUSTOM's set over COLORS: applied at once; while playing written at STOP, as UI_SET's; what a
          * power cycle reads (the settings object in flash, as persist_boot) is the set in use, in its look (the THEME
          * firmware before shows); REMOVE is written too */

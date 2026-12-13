@@ -41,6 +41,9 @@ for p in ROOT.rglob('*'):
             s=re.sub(r'(?i)(?:felucca|skiff)(?=[|"\x27])','',s)
         if name in ARCHIVE_TESTS:
             for tag in STABLE:s=s.replace(tag,'')
+        # Explicit upstream credit requested for Undertow 1.2; product branding stays Undertow.
+        if name in {'README.md','web/editor.html','web/index_pkg.html','firmware/src/ui_menu.c'} and 'skiff-atlatl' in s:
+            s=s.replace('skiff-atlatl','')
         if OLD.search(s):errors.append(f'{name}:{i}: {line[:150]}')
 if args.build:
     for p in (ROOT/'build').rglob('*'):

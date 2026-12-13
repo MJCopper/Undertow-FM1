@@ -1448,7 +1448,7 @@ static void shift_map(smap_t *m)
         m[1] = (smap_t){"SELECT", sh ? "ROWS" : "PAGE", (uint8_t)(sh != 0)};
     m[2] = (smap_t){"ALGO", "TRACK", 0};
     m[3] = (smap_t){"KEYS", drum ? "DRUMS" : "NOTES", 0};
-    m[4] = home_practice() ? (smap_t){"OCT+", "PRACTICE", 1} : !ui.home && act_cols() ? (smap_t){"OCT+", "DO IT", 1} : (smap_t){"OCT- +", "OCTAVE", 0};
+    m[4] = !ui.home && act_cols() ? (smap_t){"OCT+", "DO IT", 1} : (smap_t){"OCT- +", "OCTAVE", 0};
     m[5] = (smap_t){"PLAY", song.playing ? "STOP" : "START", 0};   /* (what it would do now) */
     if (step_page(g) && !drum) {                     /* ((2.0) NOTES: the keys pick, with REC write) */
         m[3] = (smap_t){"KEYS", "PICK", 1};

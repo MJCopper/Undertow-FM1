@@ -133,10 +133,6 @@ static int keep_ready(void)
 
 static uint32_t oct_leds(void)
 {
-    if (practice_active())
-        return practice.pick ? 1u | OCT_BREATH : practice.options ? 1u | OCT_BREATH : practice_target() == KB_SILENT ? OCT_BREATH : 0u;
-    if (home_practice() && !fr.on && !ui.menu && !ui.confirm && !ui.layer && !ui.home_t0)
-        return OCT_BREATH;
     if (name_on() && !ui.confirm && !ui.menu)           /* NAME: OCT- cancels, OCT+ (breathing) writes */
         return 1u | OCT_BREATH;
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing ((2.0) */
@@ -296,7 +292,7 @@ static uint32_t step_leds(void)
  * dark; 0: the keys held and the notes playing, over the idle glow */
 static int keys_own(void)
 {
-    return gn.visible || practice_active() || (name_on() && !ui.menu) || ui.layer || grid_on()
+    return gn.visible || (name_on() && !ui.menu) || ui.layer || grid_on()
 #if UNDERTOW_SLICE
            || (!ui.menu && !name_on() && slice_page_on())
 #endif
@@ -344,10 +340,7 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     if (br)
         *br = 0;
     if(gn.visible)return gen_leds(br);
-    if (practice_active()) {
-        uint32_t note = practice_target();
-        return !practice_key_guide_off && !practice.pick && !practice.options && note >= 53u && note <= 79u ? 1u << (note - 53u) : 0u;
-    }
+
     c = name_on() && !ui.menu ? name_leds(br) : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds();
 #if UNDERTOW_SLICE
@@ -430,7 +423,7 @@ static void ui_leds(void)
         uint32_t in = (sc >> k) & 1u, rt = (sr >> k) & 1u, idle = !((c >> k) & 1u);
         led_put(nm, LED_KEY0 + k, (int)((beat >> k) & 1u));
         led_put(keys_map ? own : nl, LED_KEY0 + k, (int)(((c | (mode == LEDS_INV ? 0u : sr)) >> k) & 1u));
-        led_put(keys_map ? og : nd, LED_KEY0 + k, keys_map ? (int)(practice_active() || ((g >> k) & 1u)) : !sc || (mode == LEDS_INV && rt));
+        led_put(keys_map ? og : nd, LED_KEY0 + k, keys_map ? (int)(((g >> k) & 1u)) : !sc || (mode == LEDS_INV && rt));
         led_put(nb, LED_KEY0 + k, (int)((br >> k) & 1u));
         /* Performance: inactive actions are off; family/lock/clear/setup and active cues stay bright. */
         if(gn.visible&&((c>>k)&1u)&&!key_black(k)&&!(((gen_active_bit()|0x40c1a80u)>>k)&1u)){
@@ -2238,118 +2231,6 @@ static void shift_mark(void)
     if (ui.home_t0)
         ui.home_t0 |= 2u;
 }
-/* (Undertow) Practice owns navigation until HOME exits; the normal page controls stay inactive. */
-static void practice_open(void)
-{
-    ui.menu = ui.layer = ui.shift = ui.lock = ui.ly = 0;
-    ui.home = 1;
-    ui.home_scope = HOME_VIEW_PRACTICE;
-    ui.home_t0 = ui.save_t0 = 0;
-    song.grid = song.seq_mode = 0;
-    perf_kill = 1;
-    perf_latched = 0;
-    perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;
-    ui.msg_t = ui.take_t = ui.undo_w = 0;
-    ml_off();
-    fm1_irq_off();
-    practice_begin();
-    fm1_irq_on();
-    ui.force = 1;
-}
-static void practice_input(uint32_t pressed)
-{
-    int32_t s = panel_enc(EN_SELECT), p = panel_enc(EN_PRESET);
-    uint32_t oct = oct_taps(pressed, 1);
-    if ((pressed >> panel.btn[B_HOME]) & 1u) {
-        fm1_irq_off();
-        practice_end();
-        fm1_irq_on();
-        ui.home_t0 = ui.save_t0 = 0;
-        ui.force = 1;
-        scrn.eat = 1;                           /* consume HOME's release and any other held controls */
-        scrn.eat_t = fm1_ms;
-        kb_asleep = 1;
-        enc_drop();
-        return;
-    }
-    if ((pressed >> panel.btn[B_EDIT]) & 1u && !practice.pick) {
-        fm1_irq_off(); practice_silence();
-        if (!practice.options) {
-            practice.options = 1; practice.option_page = 0;
-            practice.edit_first = practice.first_bar; practice.edit_last = practice.last_bar;
-            practice.edit_loop = practice.loop; practice.edit_guide_off = !!practice_key_guide_off;
-        } else if (!practice.option_page) {
-            practice.option_page = 1;
-        } else {
-            practice.options = 0;
-        }
-        fm1_irq_on(); ui.force = 1;
-        enc_drop(); return;
-    }
-    if (practice.options) {
-        int32_t k1 = panel_enc(EN_K1), k2 = panel_enc(EN_K2), k3 = panel_enc(EN_K3), k4 = panel_enc(EN_K4);
-        uint32_t bars = practice_bars(practice.song);
-        if (s) practice.option_page = (uint8_t)clamp((int32_t)practice.option_page + s, 0, 1);
-        if (practice.option_page) {
-            if (k1) practice.edit_guide_off = k1 < 0;
-        } else {
-            if (k1) practice.edit_first = (uint16_t)clamp((int32_t)practice.edit_first + k1, 0, (int32_t)practice.edit_last);
-            if (k2) practice.edit_last = (uint16_t)clamp((int32_t)practice.edit_last + k2, practice.edit_first, (int32_t)bars - 1);
-            if (k3) practice.edit_loop = k3 > 0;
-            if (k4) {
-                int32_t b = practice.edit_first, step = k4 > 0 ? 1 : -1;
-                do { b += step; if (b < 0 || b >= (int32_t)bars) break; } while (b && !practice_bar(practice.song, (uint32_t)b).section);
-                if (b >= 0 && b < (int32_t)bars) { practice.edit_first = (uint16_t)b; if (practice.edit_last < b) practice.edit_last = (uint16_t)b; }
-            }
-        }
-        if (oct) {
-            uint32_t save = (oct & 2u) && practice_key_guide_off != practice.edit_guide_off;
-            fm1_irq_off(); practice_silence();
-            if (oct & 2u) { practice_key_guide_off = practice.edit_guide_off; practice.first_bar = practice.edit_first; practice.last_bar = practice.edit_last; practice.loop = practice.edit_loop; practice_advance(1); }
-            practice.options = 0; fm1_irq_on();
-            if (save) settings_save();
-        }
-        if (s || k1 || k2 || k3 || k4 || oct) ui.force = 1;
-        enc_drop(); return;
-    }
-    if (s) {
-        if (!practice.pick) practice_sort_songs();
-        fm1_irq_off();
-        if (!practice.pick) {
-            practice.choice = (uint8_t)practice_picker_index(practice.song);
-            practice.pick = 1;
-            practice_silence();
-        }
-        practice.choice = (uint8_t)clamp((int32_t)practice.choice + s, 0, practice_song_count() - 1);
-        fm1_irq_on();
-        ui.force = 1;
-    }
-    if (practice.pick && oct) {
-        fm1_irq_off();
-        if (oct & 2u) {
-            practice_select(practice_song_order[practice.choice]);
-        }
-        practice_silence();
-        practice.pick = 0;
-        fm1_irq_on();
-        ui.force = 1;
-    } else if ((oct & 2u) && practice_target() == KB_SILENT) {
-        fm1_irq_off();
-        practice_silence();
-        practice_advance(1);
-        fm1_irq_on();
-        ui.force = 1;
-    }
-    if (p) {
-        fm1_irq_off();
-        practice_silence();
-        fm1_irq_on();
-        preset_step(p);
-        ui.force = 1;
-    }
-    enc_drop();
-}
-
 #include "ui_generative.c"
 static void ui_input(void)
 {
@@ -2397,11 +2278,7 @@ static void ui_input(void)
     }
     if(gen_input(pressed,notes,now)){home_long=0;goto gen_done;}
     if(gn_ui.enter|gn_ui.play_at)pressed&=~(1u<<panel.btn[B_PLAY]);
-    if (practice_active()) {
-        practice_input(pressed);
-        home_long = 0;
-        goto gen_done;
-    }
+
     if (((pressed >> panel.btn[B_OCTUP]) & 1u) &&      /* ((1.3) MOMENTARY: OCT+ with LFO held: kept (no octave); (2.0, */
         (mom_keep(mom_down(), fx_map()) | (layer_open() == LAYER_PERF && throw_keep()))) {   /* D 2A) */
         pressed &= ~(1u << panel.btn[B_OCTUP]);         /* FX's macros, PERFORM's throws too) */
@@ -2680,8 +2557,8 @@ static void ui_input(void)
         layer_tap(lytap);
     if (home == BT_TAP)
         layer_unlock();                                 /* ((Undertow U2) HOME tapped: a locked layer closes, as before) */
-    if (home == BT_TAP && ui.home) {                    /* HOME cycles its views; Practice is FM-1 only. */
-        uint32_t last = BOARD_SMK37 ? HOME_VIEW_SCOPE : HOME_VIEW_PRACTICE;
+    if (home == BT_TAP && ui.home) {                    /* HOME cycles Tracks and Scope. */
+        uint32_t last = HOME_VIEW_SCOPE;
         ui.home_scope = ui.home_scope < last ? ui.home_scope + 1u : HOME_VIEW_TRACKS;
         ui.force = 1;
     } else if (home == BT_TAP)                          /* HOME acts on release: a hold opens the menu */
@@ -2718,10 +2595,7 @@ static void ui_input(void)
             if (act_cols() || layer_set_open() || ui.ml.on)   /* action pages: enter / back (below); SET layers: OCT-;
                                                          * ((1.3) MIDI LEARN: below) */
                 break;
-            if (home_practice() && !lay && !shift_held() && !fr.on) {
-                if (b == B_OCTUP) { practice_open(); enc_drop(); goto gen_done; }
-                break;
-            }
+
             if (shift_held() && song.seq_mode && !ui.home &&   /* ((2.0) SHIFT + OCT- / OCT+ on NOTES, FEEL: COPY, */
                 (step_page(cur_page()->graph) || cur_page()->graph == GR_FEEL)) {   /* PASTE (a SHIFT combo) */
                 shift_mark();
@@ -2819,7 +2693,7 @@ static void ui_input(void)
         int sheet = !lay && !ui.home && sheet_of(cur_page()->graph);   /* (Undertow U1) a sheet's rows: SELECT is their
                                                                         * only way, BPM LOCK or not */
         if (!BOARD_SMK37 && ui.home && !lay && !glo) {
-            ui.home_scope = (uint8_t)clamp((int32_t)ui.home_scope + s, HOME_VIEW_TRACKS, HOME_VIEW_PRACTICE);
+            ui.home_scope = (uint8_t)clamp((int32_t)ui.home_scope + s, HOME_VIEW_TRACKS, HOME_VIEW_SCOPE);
             ui.force = 1;
         } else if (glo || (!(ui_prefs & PREF_BPM_LOCK) && !sheet)) {
             song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);

@@ -30,14 +30,14 @@
 #define T_USER 0xC2000u                     /* user sample data (USR1), outside the record window */
 #else
 #define UNDERTOW_ID "ota-FM-1_900"
-#define T_APP_HI 0x97000u
+#define T_APP_HI 0x93000u
 #define T_REC 0xE4F00u
 #define T_REC2 0xE8F00u                     /* the stock firmware's */
 #define T_ERASE_LO 0x4000u
 #define T_ERASE_HI 0xFC000u
 #define T_DATA_LO 0x97000u
 #define T_DATA_HI 0xE0000u
-#define T_USER 0xA0000u
+#define T_USER 0x93000u
 #endif
 #define UNDERTOW_OTA_DRYRUN 0
 #define UNDERTOW_LOADER 1                    /* (ota.c as the loader has it) */
@@ -334,7 +334,7 @@ int main(int argc, char **argv)
     bad += check("update records cleared (RAM + flash: ours, the other one)",
                  record_cleared && nor[T_REC + 6u] == 0xFF && nor[T_REC2 + 6u] == 0xFF);
     #if !BOARD_SMK37
-    bad += check("practice lesson area survives update cleanup", nor[0xA1F06u] == 0x41u && nor[0xA1F07u] == 0x54u);
+    bad += check("project pattern area survives update cleanup", nor[0xA1F06u] == 0x41u && nor[0xA1F07u] == 0x54u);
     #endif
     bad += check("user sample data that looks like a record is kept", !memcmp(nor + T_USER, user, sizeof user));
     bad += check("no write outside the allowed windows", bad_range == 0);

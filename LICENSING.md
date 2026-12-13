@@ -2,6 +2,8 @@
 
 Undertow software and firmware development: **MCopper**.
 
+Based on **[skiff-atlatl](https://github.com/LIkst4/skiff-atlatl)** by LIkst4 (GPL-3.0-only), including the restored user-sample functionality.
+
 Undertow is free software, licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`, full text in `LICENSE`). That covers the code and its own assets. A few
 bundled or ported parts keep their own licences; they are listed below, and their licence

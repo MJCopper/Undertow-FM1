@@ -2,7 +2,10 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* SAMPLE: IMA ADPCM sample sets. */
 static const char *const N_ONOFF_E[] = {"OFF", "ON"};
-
+/* IMA ADPCM sample sets (tools/gen_samples.py), native rates, zones across
+ * the keyboard, loops with the ADPCM state stored at the loop start.
+ * SET is P_E0 (EDIT 1, KNOB 1). SET 4 was PERC, the GM drum kit: retired, an alias of PIANO; its sounds
+ * load as the DRUM engine (core.h drum_from_perc). */
 typedef struct {
     uint32_t off, n, ls, le;     /* byte offset, samples, loop start / end (sample index) */
     uint32_t rate;               /* source rate / 44100, Q16 */
@@ -34,14 +37,114 @@ static uint32_t pow2_q16(int32_t d16)
     return oct >= 16u ? r << (oct - 16u) : r >> (16u - oct);
 }
 
-/* Built-in PCM material only. Retired user-source IDs remain unavailable. */
-#define SMP_USER_SLOTS 3u /* legacy record identifiers, never storage or playback slots */
-#define SMP_SHOWN 0u
-#define SMP_PICK_MAX (SMP_NSETS - 1u)
-#define SMP_NALL SMP_NSETS
-#define SMP_USER_SIZE 0u
-static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT};
-static const uint32_t smp_user_gen = 0;
+/* ---- user sample slots (loaded from the web editor into flash, see web/EDITOR_PROTOCOL.md)
+ * one 16 KiB bank in the reclaimed application tail (FM-1), read through the plain XIP
+ * window. Slot = header (magic, count, name, data length, CRC32) + up to 16 zones in the
+ * smp_zone_t layout (off relative to the slot's data at +512) + IMA ADPCM data. */
+#include "../hal/fm1_xip.h"   /* relative: hostsim includes this file too */
+#include "../hal/fm1_flash_map.h"
+#define SMP_USER_SLOTS 1u
+#define SMP_USER_SIZE 0x4000u /* common bank image fits the 14-bit project transport */
+#define SMP_USER_BASE FL_SLOT_LO
+_Static_assert(SMP_USER_BASE + SMP_USER_SIZE <= FL_SLOT_HI, "sample bank must fit its physical reservation");
+#define SMP_USER_HAS(k) ((uint32_t)(k) < SMP_USER_SLOTS)
+#define SMP_SHOWN SMP_USER_SLOTS
+#define SMP_PICK_MAX (SMP_NALL - 1u)
+#define SMP_USER_DATA 512u
+#define SMP_USER_BYTES (SMP_USER_SIZE - 256u) /* tail page reserved; image fits the 14-bit project transport */
+#define SMP_USER_MAGIC 0x504D5346u                  /* "FSMP" */
+#define SMP_NALL (SMP_NSETS + SMP_USER_SLOTS)
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint8_t nz, rsv;
+    char name[8];
+    uint32_t data_len, crc, rsv2[2];
+    smp_zone_t zone[16];
+} smp_user_hdr_t;                                   /* 32 + 16 x 28 = 480 B, data at +512 */
+static smp_zone_t usr_zone[SMP_USER_SLOTS][16] __attribute__((section(".pool")));     /* RAM copy, off rebased onto SMP_DATA */
+static uint8_t usr_nz[SMP_USER_SLOTS];
+/* (Undertow, #21) each sound of a user slot (a zone) has its own LEVEL, and sends more to the REVERB and the DELAY than
+ * its track does by its REV and DLY: usr_mix[slot][0 LEVEL, 1 REV, 2 DLY][zone], 0..127. LEVEL 127 plays the sound as
+ * it was uploaded (square law, as DRUM's lanes: 64 a quarter), REV and DLY 0 leave the track's sends alone. Set on
+ * the unit, by the editor (SMP_MIX) and by tools/fm1_sample_upload.py; kept with the slot (slice_store.c: a record
+ * after SLICE's in the slot's last sector, for this header only). A slot of before, or a new upload: 127, 0, 0 */
+enum { SMX_LVL, SMX_REV, SMX_DLY };
+static int16_t usr_mix[SMP_USER_SLOTS][3][16] __attribute__((section(".pool")));   /* (int16: the page's knobs turn them, params.c page_desc) */
+static void (*smx_load)(uint32_t k) __attribute__((section(".pool")));   /* slice_store.c: the slot's stored ones (a
+                                                                          * scan) */
+static uint8_t smx_save __attribute__((section(".pool")));   /* bit k: slot k's changed, to flash (slice_store.c) */
+static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT, "USR1"};
+
+#ifndef SMP_USER_XIP                                /* host tests: a RAM image of the slots */
+#define SMP_USER_XIP(k) fm1_xip_ptr(SMP_USER_BASE + (k) * SMP_USER_SIZE)
+#endif
+static const uint8_t *smp_user_xip(uint32_t k) { return SMP_USER_XIP(k); }
+#if UNDERTOW_SLICE
+static void slc_user_scan(uint32_t k, int valid);   /* eng_slice.c: SLICE's slice table of the slot */
+#else
+#define slc_user_scan(k, valid) ((void)0)
+#endif
+static uint32_t smp_user_gen;                       /* + 1 per slot scan (GRAIN: its seek index follows uploads) */
+
+#include "crc32.h"
+static int smp_header_valid(const smp_user_hdr_t *h)
+{
+    if (h->magic != SMP_USER_MAGIC || h->version != 1 || !h->nz || h->nz > 16u ||
+        !h->data_len || h->data_len > SMP_USER_BYTES - SMP_USER_DATA) return 0;
+    for (uint32_t i = 0; i < h->nz; i++) {
+        const smp_zone_t *z = &h->zone[i];
+        if (!z->n || z->off > h->data_len || z->n > 2u * h->data_len ||
+            (z->n + 1u) / 2u > h->data_len - z->off || z->idx > 88u || !z->rate ||
+            z->rate > (4u << 16) || z->ls > z->le || z->le >= z->n || z->lo > z->hi || z->hi > 127u)
+            return 0;
+    }
+    return 1;
+}
+
+/* (re)read slot k from flash: valid header -> zones usable; call after boot and after an upload
+ * (main loop: SLICE scans the slot's audio here). The zones are checked in a copy: an unusable slot leaves
+ * every zone of it empty (n 0: a voice still on it ends), never a half-checked one */
+static void smp_user_scan(uint32_t k)
+{
+    if (!SMP_USER_HAS(k)) return;
+    const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(k);
+    smp_zone_t zt[16];
+    uint32_t i, base, nz = 0;
+    smp_user_gen++;
+    usr_nz[k] = 0;
+    slc_user_scan(k, 0);
+    if (smp_header_valid(h) && ~crc32_update(0xffffffffu, smp_user_xip(k) + SMP_USER_DATA, h->data_len) == h->crc) {
+        base = (uint32_t)(uintptr_t)(smp_user_xip(k) + SMP_USER_DATA) - (uint32_t)(uintptr_t)SMP_DATA;
+        for (nz = h->nz, i = 0; i < nz; i++) {
+            smp_zone_t *z = &zt[i];
+            *z = h->zone[i];
+            if (z->off > h->data_len || z->n > 2u * SMP_USER_SIZE || z->off + (z->n + 1u) / 2u > h->data_len ||
+                z->idx > 88u || !z->rate || z->rate > 4u << 16 || z->ls > z->le || z->le >= z->n || z->lo > z->hi) {
+                nz = 0;                             /* zone outside the data or malformed: slot unusable */
+                break;
+            }
+            z->off += base;
+        }
+    }
+    for (i = 0; i < 16u; i++) {
+        usr_zone[k][i] = i < nz ? zt[i] : (smp_zone_t){0};
+        usr_mix[k][SMX_LVL][i] = 127;               /* ((#21) every sound as uploaded, then the stored: smx_load) */
+        usr_mix[k][SMX_REV][i] = usr_mix[k][SMX_DLY][i] = 0;
+    }
+    if (!nz)
+        return;
+    usr_nz[k] = (uint8_t)nz;
+    if (smx_load)
+        smx_load(k);
+    slc_user_scan(k, 1);
+}
+
+/* A missing sample (SAMPLE, GRAIN, SLICE: an empty or invalid user slot, a set this build has no data for) plays
+ * this instead, like a hardware sampler with its sample gone: a plain sine at the note's pitch (+ d16, 1/16
+ * semitones), at half the peak of a full sample, through the engine's one-pole low-pass (lp Q15, state *y) and the
+ * voice's amp (the ADSR: no click at the start, phase 0, or the end). *ph its phase. The UI says so once
+ * (engines.c snd_missing, ui_input.c sample_notice). */
 static void smp_sine(int32_t *out, uint32_t n, const vmod_t *m, int32_t d16, int32_t lp, uint32_t *ph, int32_t *y)
 {
     uint32_t i, p = *ph, inc = pitch_inc((uint32_t)clamp(m->pitch16 + d16, 0, 2047));
@@ -55,17 +158,33 @@ static void smp_sine(int32_t *out, uint32_t n, const vmod_t *m, int32_t d16, int
 }
 /* user slot k's name, its printable ASCII (nm holds 9; "" for an empty slot): the editor's SMP_INFO, (2.0, #35) a user
  * kit on the footer */
+static void smp_user_name(uint32_t k, char *nm)
+{
+    const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(k);
+    uint32_t j;
+    for (j = 0; j < 9u; j++)
+        nm[j] = j < 8u && usr_nz[k % SMP_USER_SLOTS] && h->name[j] >= 32 && h->name[j] < 127 ? h->name[j] : 0;
+}
+/* SET / SRC si (0..SMP_NALL - 1) has no sample data: an empty or invalid user slot, a built-in set without data */
 static int smp_set_missing(uint32_t si)
 {
-    return si >= SMP_NSETS || !SMP_ZONES[SMP_SETS[si].z0].n;
+    if (si < SMP_NSETS)
+        return !SMP_ZONES[SMP_SETS[si].z0].n;
+    return !usr_nz[(si - SMP_NSETS) % SMP_USER_SLOTS];
 }
+
+/* zone index in a voice: < 0x8000 built-in, else 0x8000 | slot << 5 | zone */
 static inline const smp_zone_t *smp_zone(uint32_t zi)
 {
-    return &SMP_ZONES[zi < NELEM(SMP_ZONES) ? zi : 0];
+    return zi < 0x8000u ? &SMP_ZONES[zi < NELEM(SMP_ZONES) ? zi : 0] :
+        &usr_zone[((zi >> 5) & 3u) % SMP_USER_SLOTS][zi & 15u];
 }
+
+/* zone z's IMA ADPCM code at *pos decoded: ps[0] the predictor (the sample), ps[1] the step index; *pos on by one.
+ * ((2.0, #35) SAMPLE's and DRUM's user kits') */
 static inline void adpcm_next(const smp_zone_t *z, uint32_t *pos, int32_t *ps)
 {
-    uint32_t b = SMP_DATA[z->off + (*pos >> 1)];
+    uint32_t b = ((const uint8_t *)((uintptr_t)SMP_DATA + (intptr_t)(int32_t)z->off))[*pos >> 1];
     uint32_t code = (*pos & 1u) ? (b >> 4) : (b & 15u);
     int32_t step = IMA_STEP[(uint32_t)ps[1] <= 88u ? ps[1] : 88], vd = step >> 3;
     if (code & 4u)
@@ -97,7 +216,7 @@ static __attribute__((noinline)) int32_t sample_next(const smp_zone_t *z, voice_
 
 static void sample_note_on(track_t *t, voice_t *v)
 {
-    uint32_t si = (uint32_t)t->p[P_E0] % SMP_NALL, i, zi = 0xFFFFu;
+    uint32_t si = (uint32_t)t->p[P_E0] % SMP_NALL, i, zi = 0xFFFFu, width = 128u;
     if (si < SMP_NSETS) {                           /* a built-in set: its zones split the keyboard */
         const smp_set_t *set = &SMP_SETS[si];
         for (i = 0; i < set->nz; i++)
@@ -106,6 +225,16 @@ static void sample_note_on(track_t *t, voice_t *v)
                 break;
             }
         v->s[4] = (int32_t)(zi == 0xFFFFu ? set->z0 : zi);
+    } else {                                        /* user slot: silent if empty; the narrowest zone plays */
+        uint32_t k = si - SMP_NSETS;
+        for (i = 0; i < usr_nz[k]; i++) {
+            const smp_zone_t *z = &usr_zone[k][i];
+            if (v->note >= z->lo && v->note <= z->hi && z->hi - z->lo <= width) {
+                zi = 0x8000u | k << 5 | i;
+                width = z->hi - z->lo;
+            }
+        }
+        v->s[4] = (int32_t)(zi == 0xFFFFu ? 0 : zi);
     }
     v->s[5] = v->env ? clamp(v->s[7] + v->s[5], -32767, 32767) : 0;   /* ((2.0.3) struck while it still sounds (a ringing
                                                                         * note again; MONO: every note): from where it

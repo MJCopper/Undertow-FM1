@@ -1,4 +1,4 @@
-import { crc32, pack7, formatMatches } from './fm1binary.js';
+import { crc32, pack7, formatMatches, validateSampleImage } from './fm1binary.js';
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 // Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
@@ -9,7 +9,8 @@ const EXTENDED_BACKUP_IDS = [...LEGACY_BACKUP_IDS, 10, 11, 12, 13, 14, 15, ...Ar
 const PATTERN_STORE_IDS=Array.from({length:48},(_,i)=>45+i);
 export const BACKUP_IDS=[...EXTENDED_BACKUP_IDS,...PATTERN_STORE_IDS];
 const backupIds=n=>n===LEGACY_BACKUP_IDS.length?LEGACY_BACKUP_IDS:n===EXTENDED_BACKUP_IDS.length?EXTENDED_BACKUP_IDS:BACKUP_IDS;
-const retired = id => id>=32 && id<=34;
+const retired = id => id===33 || id===34;
+const sample = id => id===32;
 export const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
 const BACKUP_CHUNK = 256;
 export const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
@@ -44,7 +45,7 @@ export function bkManifest(a) {
     const p = 3 + i * 11;
     if (a[p] !== id) throw new Error("Unexpected archive object");
     const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
-    if (size > (retired(id) ? 81920 : 3840) || (!size && crc)) throw new Error("Archive object too large");
+    if (size > (sample(id) ? 16128 : 3840) || (!size && crc)) throw new Error("Archive object too large");
     return { id, size, crc };
   });
 }
@@ -55,19 +56,21 @@ export function readBackup(file) {
   if (!file || !formatMatches(file.format, "backup") || file.version !== 1 || !Array.isArray(file.objects) || file.objects.length !== ids.length)
     throw new Error("Not a complete Undertow backup");
   const objects = file.objects.map((o, i) => {
-    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (retired(o.id) ? 81920 : 3840) ||
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (sample(o.id) ? 16128 : 3840) ||
         !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
         o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
       throw new Error("Invalid backup object");
     const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
     if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
     if (o.id === 8 && o.size) throw new Error("Reserved backup object must be empty");
-    if (retired(o.id) && o.size) throw new Error("Backups containing user samples are no longer supported");
+    if (retired(o.id) && o.size) throw new Error("This device only supports sample bank USR1");
+    if (sample(o.id) && o.size && o.size !== 16128) throw new Error("Sample bank exceeds the current storage layout");
+    if (sample(o.id) && o.size) validateSampleImage(bytes);
     return { ...o, bytes };
   });
   if (!objects[0].size || !objects[1].size) throw new Error("Backup is missing the current music or settings");
-  // Older archives may carry obsolete Practice data. Restore musical objects only.
-  const {sharedStorage: removedPractice, ...archive} = file;
+  // Discard obsolete archive extensions.
+  const {sharedStorage: obsoleteExtension, ...archive} = file;
   return { ...archive, objects };
 }
 export async function captureBackup(request, firmware, onProgress = () => {}) {

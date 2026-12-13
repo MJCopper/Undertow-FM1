@@ -426,7 +426,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="find-your-way/menu">
       <h3>The MENU</h3>
       <p>Let go of <kbd>HOME</kbd> without touching anything else, and the MENU opens: the unit's settings, in six tabs, DISPLAY,
-        CONTROL, AUDIO, SYSTEM, MIDI and PRACTICE. <kbd>ALGORITHM</kbd> changes the tab, <kbd>PRESETS</kbd> the row, and any of
+        CONTROL, AUDIO, SYSTEM and MIDI. <kbd>ALGORITHM</kbd> changes the tab, <kbd>PRESETS</kbd> the row, and any of
         <kbd>KNOB 1</kbd>–<kbd>KNOB 4</kbd>, or <kbd>OCT−</kbd> and <kbd>OCT+</kbd>, its value. The music plays on meanwhile.
         <kbd>HOME</kbd> closes it. <a href="#settings">Chapter 18</a> goes through the settings.</p>
     </li>
@@ -1266,12 +1266,10 @@ footer p { max-width: 1240px; margin: 6px auto; }
         moves a marker and KNOB 3 and 4 split and join slices (OCT+ does it); the built-in loops are view only.</p>
     </li>
     <li class="step" id="engines/sources">
-      <h3>Sources</h3>
-      <p><kbd>SELECT</kbd> back to EDIT 1, SLICE: <kbd>KNOB 1</kbd>, SOURCE, runs BREAK, USR1, USR2, USR3, PIANO and FUNK; DIV cuts it in
-        4 to 32 or where the hits are (AUTO). FUNK is the second loop, two beats of funk. USR1–3 are your own samples, put on the unit
-        with the web editor's Samples tab (<a href="#web-editor/samples">chapter 20</a>); SAMPLE and GRAIN play them too. An empty one plays a
-        sine and says NO SAMPLE. On a SAMPLE track playing one, EDIT › SAMPLES, after EDIT 2, gives each sample in it a LEVEL, REVERB and
-        DELAY of its own.</p>
+      <h3>User samples</h3>
+      <p>Undertow 1.2 has one 16 KiB user bank, USR1, uploaded through the web editor's Samples tab.
+        SAMPLE SET and GRAIN SOURCE can select it. DRUM KIT USR1 plays uploaded drum banks, including on track 6.
+        An empty bank plays no drum hits; SAMPLE and GRAIN report NO SAMPLE. SLICE and per-zone effects are unavailable.</p>
     </li>
   </ol>
 </section>
@@ -1940,20 +1938,12 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="settings/menu">
       <h3>The MENU</h3>
       <p>The beat from <a href="#first-beat">chapter 3</a> plays, with two chords on track 2 and a piano line on track 5. Tap
-        <kbd>PLAY</kbd>, then hold <kbd>HOME</kbd> and let it go: the MENU (<a href="#find-your-way/menu">chapter 2</a>). Its six tabs
+        <kbd>PLAY</kbd>, then hold <kbd>HOME</kbd> and let it go: the MENU (<a href="#find-your-way/menu">chapter 2</a>). Its five tabs
         are icons across the top, the open one named: DISPLAY, CONTROL, AUDIO, SYSTEM, MIDI (<a href="#midi-editor">chapter 19</a>).
         <kbd>ALGORITHM</kbd> moves between the tabs and <kbd>PRESETS</kbd> through the rows of one, both going round; any of
         <kbd>KNOB 1</kbd>–<kbd>KNOB 4</kbd>, or <kbd>OCT+</kbd> and <kbd>OCT−</kbd>, changes the value of the row. A tab of more than
         six rows scrolls. The settings are the unit's, not a project's, and the web editor's Settings tab reads and changes them too
         (<a href="#web-editor/settings">chapter 20</a>).</p>
-      <p><b>Practice a melody:</b> select Practice through the HOME views and press <kbd>OCT+</kbd>. The sequencer stops. Play the
-        note named in the centre: the lesson waits for the correct key. Two staff rows show the current and next bar,
-        with note letters below; the FM-1 lights the target key. Practice is available on the FM-1. Only the 36 built-in songs are supported; uploaded lessons and the web Practice editor are removed. On the keyboard,
-        EDIT opens bar-range and loop options; K1/K2 choose the first/last bar, K3 toggles looping, K4 selects a section,
-        OCT+ applies and OCT− cancels.</p>
-      <p><kbd>SELECT</kbd> opens the song list; <kbd>OCT+</kbd> starts the selected song and <kbd>OCT−</kbd> cancels.
-        <kbd>PRESETS</kbd> changes the sound. Repeated notes need another press. At completion, <kbd>OCT+</kbd>
-        restarts; <kbd>HOME</kbd> exits with the sequencer stopped. Patterns and scale/chord/arp settings are preserved.</p>
     </li>
     <li class="step" id="settings/theme">
       <h3>Six themes</h3>
@@ -2175,21 +2165,21 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="web-editor/samples">
       <h3>Samples</h3>
-      <p>Samples has the three slots for sounds of your own, USR1–USR3 (<a href="#engines/sources">chapter 10</a>). Choose files reads
+      <p>Samples has one bank for sounds of your own, USR1 (<a href="#engines/sources">chapter 10</a>). Choose files reads
         WAV files, or any audio the browser can play; Record takes the computer's input instead. Each file is a sound in the slot,
         its root note from its name (<code>kalimba C4.wav</code>: C4), and the slot's name comes from it too. Drag the waveform's ends
-        to trim: here the quiet start goes. Up to 16 sounds and about 7 seconds fit in a slot.</p>
+        to trim: here the quiet start goes. Up to 16 sounds share about 1.4 seconds of audio in the 16 KiB bank.</p>
     </li>
     <li class="step" id="web-editor/upload">
       <h3>Upload</h3>
       <p>Upload asks first (Write to USR1?), then writes the slot. Like every write to the unit's flash, it stops the music first.
-        USR1 now holds KALIMBA, 21 KiB of the slot's 80.</p>
+        The slot now holds your uploaded audio.</p>
     </li>
     <li class="step" id="web-editor/sample">
       <h3>Play your sample</h3>
-      <p>On the unit, <kbd>ALGORITHM</kbd> to track 5: PIANO is the SAMPLE engine. <kbd>EDIT</kbd> opens EDIT 1, where
+      <p>On the unit, <kbd>ALGORITHM</kbd> to a melodic track and choose the SAMPLE engine. <kbd>EDIT</kbd> opens EDIT 1, where
         <kbd>KNOB 1</kbd> is SET: on past FLUTE and SAX to USR1, and the screen draws the kalimba's wave. <kbd>PLAY</kbd>, and the
-        keys play it over the beat, each in tune from its root. SLICE and GRAIN take USR1–3 too.</p>
+        keys play it over the beat, each in tune from its root. GRAIN can use USR1 too; SLICE is unavailable.</p>
       <p>A drum kit of your own: a slot's <b>Drum kit</b> switch shows a row a lane, KICK to BELL. Drop a WAV on each row (or click it),
         each with a level; the files keep their levels to each other, and each starts where its sound does. Upload, and on a DRUM track
         <kbd>KNOB 1</kbd> (KIT) on past PERC to that slot plays it (<a href="#engines/kit">chapter 10</a>).</p>
@@ -2274,7 +2264,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <thead><tr><th scope="col">Control</th><th scope="col">What it does</th><th scope="col">Shown in</th></tr></thead>
     <tbody>
       <tr data-ctrl="MASTER"><th scope="row"><kbd>MASTER</kbd></th><td>The volume.</td><td class="in"></td></tr>
-      <tr data-ctrl="SELECT"><th scope="row"><kbd>SELECT</kbd></th><td>The page before or after in the family. With <kbd>GLO</kbd> held: the tempo. In practice: the song list.</td><td class="in"></td></tr>
+      <tr data-ctrl="SELECT"><th scope="row"><kbd>SELECT</kbd></th><td>The page before or after in the family. With <kbd>GLO</kbd> held: the tempo.</td><td class="in"></td></tr>
       <tr data-ctrl="ALGORITHM"><th scope="row"><kbd>ALGORITHM</kbd></th><td>The track, T1–T6, on every page. In the MENU: the tab.</td><td class="in"></td></tr>
       <tr data-ctrl="PRESETS"><th scope="row"><kbd>PRESETS</kbd></th><td>The track's sound. On NOTES and FEEL: the step cursor (SHIFT + PRESETS: a range); on PATTERN: the direction; on the DELAY pages: the MODE; on INSERT: the MIX. In lists: the row.</td><td class="in"></td></tr>
       <tr data-ctrl="KNOB1"><th scope="row"><kbd>KNOB 1</kbd>–<kbd>KNOB 4</kbd></th><td>The four cards across the top of the page.</td><td class="in"></td></tr>

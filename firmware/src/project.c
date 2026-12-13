@@ -718,7 +718,29 @@ static void persist_boot(void)                    /* before settings_init / pane
     irq_restore(f);
     if (!flash_ok)
         return;
-    fl_plain_window_init();                        /* flash above 0x97000 (SMK 0x9D000) reads as plaintext through XIP
+#if !BOARD_SMK37
+    { /* Mirrored owners live outside the sample bank. A settings save erases
+       * only one, and stamps it again before its A/B commit header. */
+        const uint32_t owner[2] = {FL_LAYOUT_TAG_OFF, FL_LAYOUT_TAG2_OFF};
+        uint32_t tag[2] = {0, 0};
+        _Static_assert(sizeof(sks_t) <= ST_PAYLOAD_MAX - 256u, "settings must leave their owner footer free");
+        for (uint32_t i=0;i<2;i++) if (st_read(owner[i], &tag[i], 4)) {flash_ok=0;return;}
+        if (tag[0] != FL_LAYOUT_TAG_MAGIC && tag[1] != FL_LAYOUT_TAG_MAGIC) {
+            for (uint32_t off=FL_SLOT_LO; off<FL_GLOB_HI; off+=ST_SECTOR) {
+                if (!FL_STORE_OK(off, ST_SECTOR)) continue;
+                if (st_erase(off)) {flash_ok=0;return;}
+                fm1_wdt_feed();
+            }
+            tag[0]=tag[1]=0;
+        }
+        for (uint32_t i=0;i<2;i++) if (tag[i] != FL_LAYOUT_TAG_MAGIC) {
+            uint32_t marker=FL_LAYOUT_TAG_MAGIC;
+            if (st_erase(owner[i] & ~4095u) || st_prog(owner[i], &marker, 4)) {flash_ok=0;return;}
+            fm1_wdt_feed();
+        }
+    }
+#endif
+    fl_plain_window_init();                        /* flash above 0x93000 (SMK 0x9D000) reads as plaintext through XIP
                                                     * (user sample sets are played from there) */
 #if BOARD_SMK37
     st_owner_check();                              /* never parse another firmware's store (storage.c) */
@@ -737,6 +759,7 @@ static void persist_boot(void)                    /* before settings_init / pane
         uint32_t i;
         for (i = 0; i < 4u; i++)proj_fetch(i);
     }
+    { uint32_t k; for (k = 0; k < SMP_USER_SLOTS; k++) smp_user_scan(k); }
     up_boot();                                     /* user presets */
 #endif
 }

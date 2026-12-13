@@ -1,12 +1,8 @@
 > Undertow is now the only theme. UI_SET theme selection and COLORS return unsupported;
 > UI_PALETTES reports only UNDERTOW. Old saved palettes and custom colors normalize to Undertow.
-> MENU theme ID 0 is retired; other exported setting IDs keep their meanings. Practice is
-> available through HOME views and is not a held-Home settings tab.
-
-> Current firmware removes user samples and slice editing. Legacy command IDs are reserved:
-> sample mutations and mixer requests return unavailable; SMP_INFO reports zero slots.
-> Uploaded Practice songs and command 89 are removed. Practice uses built-in songs only.
-> The former 112 KiB is unallocated; project archive IDs 10–15 remain active for E–J. See [storage](../docs/shared-storage.md).
+> MENU theme ID 0 is retired; other exported setting IDs keep their meanings.
+> Undertow 1.2 restores one 16 KiB user sample bank. Slice editing and per-zone sample
+> effect mixing remain unavailable. Command 89 is reserved. See [storage](../docs/shared-storage.md).
 
 # Undertow editor protocol (SysEx over USB-MIDI)
 
@@ -293,7 +289,7 @@ numbered 0..31 (the device shows U01..U32).
   = 4, stored then or sent by `UP_PUT`, is the DRUM engine with its default kit: the device rewrites it (engine 10,
   E1..E8 = DRUM KIT's {0, 64, 70, 64, 64, 100, 0, 0}, the other values and the pattern as they were). Projects
   and `PRESET` 4 / 4 do the same (a project's track keeps its steps). SET 4 itself stays (`DESC` names it "PIANO":
-  an alias, as SET 1; a `SET` of 4 lands on 0), and USR1..USR3 stay 5..7; GRAIN's SRC 4 plays PIANO.
+  an alias, as SET 1; a `SET` of 4 lands on 0), and USR1 is source 5; 6 and 7 are unavailable; GRAIN's SRC 4 plays PIANO.
   (Undertow 2.0) Both rewrites are the converter's (web/conv): 2.0 stores neither kind (a record by `UP_PUT` stays as it is
   sent), and `PRESET` 4 / 4 loads SAMPLE's PIANO.
 - **DRUM KIT 1..3** were HAND, CYM and H+CYM until 1.0.4 (STD with a conga / claves, a cymbal, both). Since 1.0.5
@@ -1224,18 +1220,15 @@ have the same LFOs and the same shared random generator. The copy's sound is the
 as fm1emu runs the binary; on an FM-1 itself the HALL reverb comes out slightly different (found 2026-11-11, cause
 open), which shows only where the screen draws the sound (the scopes).
 
-## Built-in Practice (FM-1)
-
-Only the 36 firmware songs are available. The upload/storage endpoint (command 89)
-and its INFO tag are retired and return no reply. No user-song storage or web Practice
-editor remains. See [Practice](../docs/practice-format.md).
-
 ## Portable project files (90)
 
 INFO advertises `4A 01 01`. Version-1 `undertow-project` files contain SKF5, referenced patterns,
-user sounds, FM6 patches and factory sound fingerprints. The reserved `samples` array must
-be empty. The compatibility block reports zero user sample slots. Imports reject removed
-sample sources, including source automation, before any write. Dependencies use free or
+user sounds, FM6 patches, factory sound fingerprints and referenced user sample banks.
+The compatibility block advertises one user sample bank. Portable kind 4, ID 0 streams
+16,128 bytes: header/padding and ADPCM audio; the reserved final 256-byte page is
+never transferred. An import reuses identical sample bytes or requires an empty USR1;
+it never replaces a different existing sample bank. Sample CRC and zone bounds are
+validated before the final header commit. Dependencies use free or
 identical destinations and the selected project commits last; imports never load it automatically.
 Matching firmware/layout signatures are required.
 
@@ -1247,8 +1240,8 @@ used/name pairs. PROJECT and PROJ_NAME accept zero-based slots 0–19.
 Command 90 exports source 0 (current music) or 1–20 (A–T) and imports into 0–19.
 Its SKF5 bytes and sound fingerprint are unchanged. Complete archives append IDs
 10–15 (E–J) and 35–44 (K–T) to the existing manifest, yielding 45 objects.
-The former Practice pool at 0xA0000–0xBBFFF is unallocated (112 KiB). Project
-addresses A–T do not move and no Practice catalog is required to use them.
+The 112 KiB window at 0xA0000–0xBBFFF stores immutable pattern records. Project
+addresses A–T remain fixed.
 
 ### Generative Performance and project files
 
@@ -1260,3 +1253,15 @@ Performance is a temporary playback overlay; its cue, target, LOCK and knob stat
 INFO appends `51 01 01` after the lane-view capability to advertise project clearing. With this capability, command **77 PROJ_NAME** accepts exactly `[3, slot]` (zero-based A–T; no name bytes). The reply uses the existing PROJ_NAME layout: operation 3, status, current association/name and all slot used/name pairs. Status 0 means cleared, 1 means refused (including empty slot or playback that could not stop), and 2 means a storage failure. Unsupported firmware must not receive this operation.
 
 The web Projects list offers **Clear** beside an occupied slot and confirms the slot letter and saved name. Playback stops before the write. Clearing removes the saved metadata root; working music, other projects, presets and autosave are retained. Unreferenced immutable pattern records become available to normal garbage collection; records still used by another project, the working bank or autosave remain protected. Empty slots and firmware without the capability have Clear disabled. The operation is sent without retries and the returned slot list refreshes the editor.
+
+## Undertow 1.2 sample capacity
+
+`SMP_INFO` reports one bank and 16 KiB. `SMP_BEGIN/WRITE/END/ERASE` retain their wire IDs.
+The bank is 0x93000–0x96FFF, with a 512-byte header area and 256-byte reserved tail, leaving
+15,616 bytes of 4-bit IMA ADPCM (about 1.416 seconds at 22,050 Hz) shared by up to 16 zones.
+WRITE cannot reach the reserved tail or adjacent project storage. END validates all zone
+bounds and the audio CRC before publishing the header. SAMPLE SET and GRAIN SOURCE
+can select USR1. DRUM KIT 12 selects USR1; kit IDs 13/14 remain STD aliases. SLICE and per-zone effect mixers are not advertised by this build.
+Complete backup object 32 carries the 16,128-byte bank image; IDs 33 and 34 stay empty.
+On first boot without the current owner marker, all shared musical storage is cleared;
+no migration is attempted. Mirrored owners are committed in the settings-sector footers after clearing; each settings save recreates its marker before committing. Sample operations cannot erase either owner.

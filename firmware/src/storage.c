@@ -13,13 +13,14 @@
  * Flash access goes through three hooks (also used by the host test):
  *   st_read(off, dst, n)   st_erase(off)   st_prog(off, src, n)
  */
+#include "../hal/fm1_flash_map.h"
 #define ST_MAGIC 0x554C4546u                   /* "FELU" */
 #define ST_SECTOR 4096u
 #define ST_PAYLOAD_OFF 256u
 #define ST_PAYLOAD_MAX (ST_SECTOR - ST_PAYLOAD_OFF)
 
 /* flash map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): settings 0xFC000, projects
- * 0x97000..0x9EFFF, immutable pattern records in former Practice space 0xA0000..0xBBFFF, projects E-T 0xBC000..0xDBFFF, user preset banks 0xDC000..0xDFFFF (upreset.c),
+ * 0x97000..0x9EFFF, immutable pattern records in shared storage 0xA0000..0xBBFFF, projects E-T 0xBC000..0xDBFFF, user preset banks 0xDC000..0xDFFFF (upreset.c),
  * the user presets' FM6 patches (up_fm6.c, since 1.0.3): copy A 0x9F000, copy B 0xFE000; the autosave (project.c,
  * 1.2): A 0xE5000, B 0xE6000, above the OTA staging (0xE0000..0xE4FFF), in the margin the stock firmware's own update
  * stages into (only ever while the stock firmware runs: a later Undertow finds no valid copy and starts as without one).
@@ -155,6 +156,9 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
     st_hdr_t h;
     if (obj >= OBJ_COUNT || len > ST_PAYLOAD_MAX)
         return -1;
+#if !BOARD_SMK37
+    if (obj == OBJ_SETTINGS && len > ST_PAYLOAD_MAX - 256u) return -1;
+#endif
     cur = st_current(obj, &h);
     seq = cur < 0 ? 0u : h.seq;
     to = cur == 0 ? 1 : 0;                        /* write the other copy */
@@ -168,6 +172,12 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
         if ((rc = st_prog(base + ST_PAYLOAD_OFF + off, st_buf + off, n)) != 0)
             return rc;
     }
+#if !BOARD_SMK37
+    if (obj == OBJ_SETTINGS) {
+        uint32_t tag = FL_LAYOUT_TAG_MAGIC;
+        if ((rc = st_prog(base + ST_SECTOR - 256u, &tag, sizeof tag)) != 0) return rc;
+    }
+#endif
     h.magic = ST_MAGIC;
     h.type = (uint16_t)obj;
     h.slot = (uint16_t)to;

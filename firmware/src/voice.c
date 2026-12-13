@@ -339,7 +339,7 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
         t->sp_alt ^= 1u;                                /* sounding voice keeps its side: no jump) */
     }                                                   /* sounding: the attack starts from the current level */
     e->note_on(t, v);
-    if (sounding && !e->sampled) {   /* retrigger / steal: keep */
+    if (sounding && !e->sampled && !(t->engine == ENGI_DRUM && drum_user(t->p))) {   /* retrigger / steal: keep */
         v->ph[0] = ph0;                                 /* phases and filter states (resetting them clicks); ((#35) a
                                                          * DRUM user kit's sample starts again: its declick, drum_note_on) */
         v->ph[1] = ph1;

@@ -31,7 +31,7 @@ SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "u
               # (#92) control code, not sound: MIDI LEARN, the launches' main-loop side, THROW, the chord follow, main()
               "midi_learn.c", "launch.c", "throw.c", "follow.c", "undertow.c",
               # (custom) the fork's: ARP STEP's page, the screen mirror, the retired engines' conversions
-              "ui_arp.c", "mirror.c", "retire.c", "practice.c", "ui_practice.c", "generative.c", "ui_generative.c", "ui_generative_graph.c", "practice_format.h", "project_patterns.c"]
+              "ui_arp.c", "mirror.c", "retire.c", "generative.c", "ui_generative.c", "ui_generative_graph.c", "project_patterns.c"]
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
@@ -95,7 +95,7 @@ KEEP_INLINE = ("midi_pc_poll", "unit_g_poll", "graph_follow", "scr_input", "rec_
                "fm_algo", "fm_scroll", "fm_pitch", "fm_sim", "fm_keys",
                "up_parse", "ed_smp_erase", "autosave_hold", "ed_project_handle", "ed_motion_reply", "ed_menu_handle",
                "gen_value", "gen_label", "project_save", "song_knob", "feel_turn", "tracks_edit", "menu_head", "mt_follow", "layer_perf", "mute_keys")
-OUT_OF_LINE = ("draw_column_tall", "ed_bk_capture", "ev_oct", "practice_draw")
+OUT_OF_LINE = ("draw_column_tall", "ed_bk_capture", "ev_oct")
 IR_CALL = re.compile(r"\bcall [^@\n]*@\"?([\w.]+)\"?\(")
 # ((custom) ~5 KB) a note's start in the sound code: the engines' note-ons and -offs, DRUM's and DRUM-X's triggers, a
 # voice's and the transport's start. An interrupt runs them, but once a note, never a sample: built for size like the

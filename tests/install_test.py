@@ -332,38 +332,15 @@ def against_js():
        f"logical_image / product_of == fm1pkg.js ({clean.name}, {I.product_of(raw)})")
     ok(I.LOADER_MARK in raw, f"{clean.name} carries the Undertow loader marker")
 
-    # M-Flasher's firmware path copies only flash.bin[0x4000..end]; it never runs ota.bin.
-    # Parse/decrypt independently; require each canonical cycle and its verse count in app.bin.
+    # The encrypted app stops before the plaintext sample bank, for both installers.
     js = """import {Package, crc16} from %r;
 import {readFileSync} from 'node:fs';
 const pkg=new Package(readFileSync(process.argv[1]));
-const app=Buffer.from(pkg.dec.subarray(pkg.appOff,pkg.appOff+pkg.app.size));
-const root=process.argv[2], catalog=JSON.parse(readFileSync(root+'/firmware/practice/catalog.json'));
-if(pkg.flashSize!==0x97000 || pkg.app.size!==0x91FBC || pkg.entries.length!==2 ||
-   pkg.entries.some(e=>e.name==='practice.bin') || crc16(app)!==pkg.app.dcrc) throw Error('application layout/checksum');
-const {decodeLesson,encodeLesson}=await import(root+'/tools/practice_format.mjs');
-const {createHash}=await import('node:crypto');
-const forms=JSON.parse(readFileSync(root+'/tools/practice-verses.json'));
-const verses=[];
-for(const song of catalog) {
-  const form=forms.find(f=>f.file===song.file);
-  verses.push(form?.verses??1);
-  let data=readFileSync(root+'/firmware/practice/'+song.file);
-  if(form && form.verses>1) {
-    const s=decodeLesson(data), end=s.bars[form.baseBars].first;
-    s.notes=s.notes.slice(0,end); s.bars=s.bars.slice(0,form.baseBars).map(b=>({...b,section:false}));
-    s.totalTicks=s.notes.reduce((n,e)=>n+e.ticks,0);
-    data=Buffer.from(encodeLesson(s));
-    if(createHash('sha256').update(data).digest('hex')!==form.baseSha256) throw Error(song.name+' source changed');
-  }
-  if(!app.includes(data)) throw Error(song.name+' missing from app');
-}
-if(!app.includes(Buffer.from(verses))) throw Error('factory verse counts missing from app');
-if(catalog.length!==36) throw Error('factory song count');
-console.log('36 factory scores inside checksummed app.bin; flash.bin-only installation is complete');
+const app=pkg.dec.subarray(pkg.appOff,pkg.appOff+pkg.app.size);
+if(pkg.flashSize!==0x93000 || pkg.app.size!==0x8DFBC || pkg.entries.length!==2 || crc16(app)!==pkg.app.dcrc) throw Error('application layout/checksum');
 """ % str(ROOT / "web/fm1pkg.js")
-    r = subprocess.run(["node", "--input-type=module", "-e", js, str(clean), str(ROOT)], capture_output=True, text=True)
-    ok(r.returncode == 0, "M-Flasher image contains all 36 practice songs in checksummed app.bin" + (": " + r.stderr if r.returncode else ""))
+    r = subprocess.run(["node", "--input-type=module", "-e", js, str(clean)], capture_output=True, text=True)
+    ok(r.returncode == 0, "M-Flasher application leaves the sample bank intact" + (": " + r.stderr if r.returncode else ""))
 
 
 def official():

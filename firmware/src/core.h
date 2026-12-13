@@ -50,13 +50,13 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #define AUDIO_RAM                /* (Undertow) audio code run from RAM on the unit (undertow.c); host builds: nothing */
 #define AUDIO_FAR(fn) fn         /* .. a call between it and XIP code: on the unit through a pointer; here direct */
 #endif
-/* User samples, sample kits and slice editing have been removed. */
+/* User sample sets share the reclaimed application tail; slice editing stays disabled. */
 #undef UNDERTOW_SAMPLER
 #undef UNDERTOW_SLICE
 #undef UNDERTOW_USER_KITS
-#define UNDERTOW_SAMPLER 0
+#define UNDERTOW_SAMPLER 1
 #define UNDERTOW_SLICE 0
-#define UNDERTOW_USER_KITS 0
+#define UNDERTOW_USER_KITS 1
 #ifndef BOARD_SMK37
 #define BOARD_SMK37 0
 #endif

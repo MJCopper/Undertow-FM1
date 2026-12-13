@@ -1304,7 +1304,7 @@ static __attribute__((noinline)) void kb_fresh(uint32_t k)
     kb_ped_end();
 }
 
-#include "practice.c"                          /* isolated lesson input and song data */
+
 
 #if BOARD_SMK37
 /* the ten outer keys (smk_input.h's queue, from the scan): notes on the selected track as the others play them; in a
@@ -1356,13 +1356,7 @@ static __attribute__((noinline)) void keyboard_block(void)
         if ((ch & cur) >> k & 1u)
             cast_rec('V', k, fm1_in.key_vel[kb_bed(k)]);
 #endif
-    if (practice_active()) {
-        for (k = 0; k < 27u; k++)
-            if ((ch >> k) & 1u)
-                practice_key(k, (cur >> k) & 1u);
-        kb_prev = cur;
-        return;
-    }
+
     if (kb_boot_hold) {                           /* #137: under the splash; their release is silent too */
         for (k = 0; k < 27u; k++)
             if ((ch & cur) >> k & 1u)
@@ -1433,8 +1427,6 @@ static void mo_rt(uint32_t b, uint32_t due) { (void)mo_put(0x0Fu | b << 8, due);
 static void seq_start(void)
 {
     uint32_t i;
-    if (practice_active())
-        return;
     if(gn.on&&!gn.armed)gen_request(GN_INTRO);
     gen_started();
     if (clock_out()) {                             /* ((2.2) Start, and the first pulse with this block, step 0's) */
@@ -2311,8 +2303,6 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         midi_clock.mode = (uint8_t)clock_mode;
         midi_beat_samples = 0;
     }
-    if (practice_active())
-        transport_req = 0;
     if (cin_left && !clock_mode)
         cin_block(n);
     if(transport_req)transport_block(clock_mode);
@@ -2369,7 +2359,7 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
         mi_r++;
         CAST(cast_rec('M', pkt, ms | (uint32_t)midi_in_source[at] << 24));
-        if (project_transfer_busy || practice_active())
+        if (project_transfer_busy)
             continue;
         if (status >= 0xF8u) {
             if (clock_mode == source) {
@@ -2388,7 +2378,7 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         seq_n = clock_ext_block();
     if (song.playing)
         launch_clock(seq_n);                          /* (Undertow) the steps a BAR / BEAT launch waits for */
-    if (aud_req && !practice_active())
+    if (aud_req)
         seq_audition();                               /* ((1.3) STEP PREVIEW: a step sounds, stopped) */
     if(gn.on && gn.running) {
         gen_clock(seq_n);
@@ -2401,7 +2391,7 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         click_tick(seq_n);
         sy_tick(seq_n, n);                            /* (SYNC OUT) the analog sync's pulse (sync_out.c) */
     }
-    for (i = 0; !practice_active() && !(gn.on&&gn.cue==GN_TAIL) && i < NPART; i++)
+    for (i = 0; !(gn.on&&gn.cue==GN_TAIL) && i < NPART; i++)
         arp_step(&trk[i], clock_mode ? seq_n : n, clock_mode && song.playing ? seq_n : n);
     if (pulse)
         mo_block_end(pulse);                          /* ((2.2) CLOCK OUT: a pulse later in the block, after its notes) */

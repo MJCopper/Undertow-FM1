@@ -285,7 +285,7 @@ static void fmt_kn(char *b, int32_t k, int32_t n)
 
 static struct {
     uint8_t home;
-    uint8_t home_scope;          /* HOME view: tracks, scope, or the FM-1 practice launcher. */
+    uint8_t home_scope;          /* HOME view: tracks or scope. */
     uint8_t take_t;              /* Undertow: the TAKE box's frames left (ui_take.c; a message ends it) */
     uint8_t undo_w;              /* Undertow: the undo window's frames left (ui.c undo_step; a message ends it) */
     uint8_t page;                /* index into PAGES */
@@ -354,8 +354,7 @@ static struct {
         volatile uint8_t io[2];  /* midi_control.c ml_arm, ml_heard */
     } ml;
 } ui;
-enum { HOME_VIEW_TRACKS, HOME_VIEW_SCOPE, HOME_VIEW_PRACTICE };
-static int home_practice(void) { return !BOARD_SMK37 && ui.home && ui.home_scope == HOME_VIEW_PRACTICE; }
+enum { HOME_VIEW_TRACKS, HOME_VIEW_SCOPE };
 
 enum { CF_NONE, CF_CLEAR_SEQ, CF_OVR_PROJ, CF_OVR_USER,
        CF_INIT_SOUND, CF_CLEAR_MOTION, CF_ERASE_USER,
@@ -462,7 +461,7 @@ static int scr_input(uint32_t pressed, uint32_t notes)
 static int scr_frame(void)
 {
     uint32_t lim = SCR_MIN[scr_get()] * 60000u;
-    if (practice_active() || ui.confirm || ui.uboot || seq_counting() || song.playing) {   /* (never dark under these; (Undertow U1) nor
+    if (ui.confirm || ui.uboot || seq_counting() || song.playing) {   /* (never dark under these; (Undertow U1) nor
                                                                          * while the music plays) */
         scrn.idle = fm1_ms;
         if (scrn.st == SCR_OFF)
@@ -2452,5 +2451,3 @@ static int act_ready(void)
         return 1;
     return !song.playing;                               /* (G_SAVE) */
 }
-
-static void practice_open(void);

@@ -32,6 +32,7 @@
 #define UNDERTOW_VERSION "WEB"
 #endif
 
+#define SMP_USER_XIP(k) (nor + SMP_USER_BASE + (k) * SMP_USER_SIZE)
 static uint8_t nor[0x100000];            /* the SPI NOR (erased: 0xFF) */
 #if BOARD_SMK37
 /* ((Undertow Studio) -DBOARD_SMK37=1: the SMK-37 Pro, for the cast's copy of one (undertow_cast_smk.wasm): its input as
@@ -499,8 +500,20 @@ EXPORT int32_t web_restore_object(uint32_t id, uint32_t n)
         memcpy(&upf, web_obj, n < sizeof upf ? n : sizeof upf);
         return upf_save() == 2;
     }
+    if ((id>=10u && id<=15u) || (id>=35u && id<=44u))
+        return st_save(proj_object(id<=15u?id-6u:id-25u),web_obj,n);
+#if PS_ENABLED
+    if(id>=45u && id<93u) return ps_backup_restore(id-45u,web_obj,n);
+#endif
+    if (id==32u) {
+        const smp_user_hdr_t *h=(const smp_user_hdr_t *)web_obj;
+        if(n!=SMP_USER_BYTES || !smp_header_valid(h) || st_crc32(web_obj+512,h->data_len)!=h->crc)return -1;
+        for(uint32_t off=0;off<SMP_USER_SIZE;off+=4096u)if(st_erase(SMP_USER_BASE+off))return -1;
+        if(st_prog(SMP_USER_BASE+512,web_obj+512,n-512) || st_prog(SMP_USER_BASE,web_obj,sizeof *h))return -1;
+        smp_user_scan(0);return usr_nz[0]?0:-1;
+    }
     if (id >= 16u && id < 32u)
-        return bank_restore(id - 16u, web_obj, n);
+        return PS_ENABLED ? 0 : bank_restore(id - 16u, web_obj, n);
     return -1;
 }
 

@@ -110,7 +110,7 @@ python3 -m http.server -d build 8790        # open http://localhost:8790/emu/ (t
 `web/emu/undertow_web.c` builds the firmware's sources as the host tests do, against a simulated FM-1, and
 Emscripten compiles it to WebAssembly (`build/emu/undertow.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
 keeps the flash's storage sectors (projects, user presets, settings) in the browser. Not emulated: USB (audio,
-MIDI out, the editor, updates), TRS MIDI and Practice lesson storage. The site has it at
+MIDI out, the editor, updates), TRS MIDI and user sample storage. The site has it at
 <https://illuminus5.github.io/skiff/try/> (`web/make_site.py` copies `build/emu` there: build it with `EMU_PREVIEW=0` after
 the release build). The upstream reference, after X0X, is: <https://hugelton.github.io/Felucca/webapp/try/> runs the original upstream firmware.
 
@@ -121,7 +121,7 @@ tests/run_tests.sh
 ```
 
 Run after `./build.sh` to check current settings, presets, projects, atomic flash storage, input, MIDI,
-editor transfers, practice storage, UI and audio. Node checks the current web protocol, MIDI conversion and bundle.
+editor transfers, sample storage, UI and audio. Node checks the current web protocol, sample encoding and bundle.
 `EXTENDED=1 tests/run_tests.sh` additionally checks screen goldens and runs sanitizers with bounded fuzzing.
 The retired-engine, old-format conversion and duplicate build matrices are removed.
 
@@ -157,37 +157,16 @@ cd /tmp/undertow-site && python3 -m http.server 8000
 Installing firmware is at your own risk. If an install fails and the FM-1 no longer
 starts, recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).
 
-### Web bundle and built-in Practice scores
+### Web bundle and user samples
 
 `python tools/bundle_editor.py` embeds binary helpers, backups and portable projects
 in `web/editor.html` for offline use. `--check` verifies the generated copy and
 `--output PATH` creates a separate editor copy for the desktop plugin.
 
-Practice uses 36 built-in songs only. Uploaded songs, their flash allocator, web
-Practice UI, MIDI import and lesson transfers are removed. `tools/practice_format.mjs`
-is an offline build-time codec for the bundled source scores, not a shipped web
-module. `node tools/test_practice_format.mjs` verifies it. The normal suite checks
-all built-in songs, 20 project slots, retired command rejection and the unallocated
-112 KiB window. See [notation](docs/practice-format.md) and [storage](docs/shared-storage.md).
-
-### Current-format cleanup
-
-`tests/run_tests.sh` runs current firmware and web regression checks once. `EXTENDED=1` adds UI goldens and
-sanitizer fuzzing. Migration matrices and retired DIGITAL/converter builds have been removed. Settings use SKS1,
-projects SKF5, presets SID version 6, patterns version 3 with current parameter IDs, and built-in Practice SKL2 scores.
-Older incompatible data is ignored and can be replaced; there is no automatic conversion or save-on-boot.
-
-The desktop plugin builds its own current editor bundle with Python 3; it no longer embeds the removed archive
-converter. `tools/bundle_editor.py --output PATH` generates a standalone editor copy without changing the source
-HTML. Both site generators use the same installer libraries. Project archives are validated for the destination before restore. Obsolete uploaded
-Practice data is ignored; removed user samples are rejected.
-
-FM-1 practice lessons are generated from `firmware/practice/catalog.json` and its SKL2 files and embedded
-in the application. The app slot is `0x91FBC` bytes and `flash.bin` ends at `0x97000`; all 36 songs are
-covered by the application checksum and included in a normal M-Flasher installation. No separate factory
-song payload is needed. Shared sample/song data occupies `0xA0000..0xDBFFF`, including two catalog sectors.
-The first installation of this enlarged layout needs M-Flasher because older in-app updaters only accept
-the old image size. Back up shared files before installing and restore them into the new pool afterwards.
+User sample uploads use one 16 KiB bank reclaimed from the application partition. The first
+boot of 1.2 clears all shared musical storage; later boots retain it. Sample capacity,
+header-last commits, flash boundaries and interrupted transfers are covered by the native
+and browser tests. See [storage](docs/shared-storage.md).
 
 ## LED refresh during flash writes
 

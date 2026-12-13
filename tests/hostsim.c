@@ -41,6 +41,10 @@ static struct { volatile uint32_t notes, buttons, virt, vtap, vack, vbtn, vkey, 
 #endif
 #endif
 #include "../firmware/src/core.h"
+#ifndef SMP_USER_XIP
+static unsigned char host_default_samples[16384];
+#define SMP_USER_XIP(k) host_default_samples
+#endif
 #include "../firmware/src/engines.c"
 #include "../firmware/src/params.c"
 #include "../firmware/src/mod.c"

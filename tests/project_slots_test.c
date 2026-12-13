@@ -9,7 +9,7 @@ int main(void)
     bad+=check("project layout keeps all legacy object IDs and addresses",OBJ_UPRESET0==5 && OBJ_UPFM6==8 && OBJ_AUTOSAVE==9 && st_sector(proj_object(0),0)==0x97000 && st_sector(proj_object(3),1)==0x9E000 && st_sector(OBJ_UPRESET0,0)==0xDC000);
     project_capture(&proj_scratch);proj_pack2(&proj_slot[0],&proj_scratch,PROJ_SKF);
     st_save(proj_object(0),&proj_slot[0],PROJ_STORE5);
-    bad+=check("sixteen extra project pairs need no Practice catalog",PROJECT_SLOTS==20 && st_sector(proj_object(4),0)==0xBC000 && st_sector(proj_object(19),1)==0xDB000);
+    bad+=check("sixteen extra project pairs use independent metadata pairs",PROJECT_SLOTS==20 && st_sector(proj_object(4),0)==0xBC000 && st_sector(proj_object(19),1)==0xDB000);
     for(uint32_t i=0;i<PROJECT_SLOTS;i++) {
         char name[13]="PROJECT A";name[8]='A'+i;
         bad+=check("save to every project slot",!project_save_as(i,name));
@@ -41,6 +41,6 @@ int main(void)
     uint32_t writes=erases;
     bad+=check("out-of-range requests cannot wrap into another project",project_save_as(20,"INVALID")!=0 && project_rename(255,"INVALID")!=0 && project_erase(20)!=0 && !project_used(20) && erases==writes);
     int intact=1;for(uint32_t i=0xA0000;i<0xBC000;i++)intact&=nor[i]==0xFF;
-    bad+=check("upgrade reset frees the reclaimed Practice storage",intact);
+    bad+=check("upgrade reset frees the pattern storage",intact);
     printf("20 project slots: %s\n",bad?"FAILED":"passed");return !!bad;
 }

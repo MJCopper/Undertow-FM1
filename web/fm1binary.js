@@ -18,3 +18,14 @@ export function formatMatches(format, kind) {
 
 // Keep the browser's existing library and preferences in place across rebrands.
 export const STORAGE_KEYS = {library:'felucca-editor',tab:'felucca-editor-tab',zoom:'skiff-sq-zoom',screenScale:'felucca.scrscale',screenControls:'skiff-screen-controls'};
+
+export function validateSampleImage(a) {
+  if(a.length!==16128)fail('Sample bank exceeds the current storage layout.');
+  const v=new DataView(a.buffer,a.byteOffset,a.length),len=v.getUint32(16,true),nz=a[6];
+  if(v.getUint32(0,true)!==0x504d5346||v.getUint16(4,true)!==1||!nz||nz>16||!len||len>15616||crc32(a.subarray(512,512+len))!==v.getUint32(20,true))fail('Invalid sample bank or checksum.');
+  for(let i=0;i<nz;i++) {
+    const p=32+i*28,off=v.getUint32(p,true),n=v.getUint32(p+4,true),ls=v.getUint32(p+8,true),le=v.getUint32(p+12,true),rate=v.getUint32(p+16,true);
+    if(!n||off>len||Math.ceil(n/2)>len-off||!rate||rate>262144||a[p+24]>88||ls>le||le>=n||a[p+25]>a[p+26]||a[p+26]>127)fail('Invalid sample zone.');
+  }
+  return a;
+}

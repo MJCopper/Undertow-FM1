@@ -62,7 +62,7 @@ dist_fuzz 59
 rev_hall 1994
 rev_side_mix 8
 cho_mode 139
-# Built-in-only Practice recompile: mixer DSP source unchanged; 1102 -> 1108 total
+# Earlier application recompile: mixer DSP source unchanged; 1102 -> 1108 total
 # instructions (+0.5%). Branch placement changes overlapping/nested spans in the
 # conservative static estimator (1034 -> 1585), not the audio algorithm. Keep the
 # usual +10% guard on the new layout; audio/precision/dual-core regressions pass.
@@ -111,3 +111,6 @@ gen_drop_level 0
 gen_fill_active 0
 gen_gate 0
 gen_elapsed_ms 0
+
+# Restored user drum ADPCM path: initial measured target baseline.
+drum_smp 141

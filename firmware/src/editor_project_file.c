@@ -22,17 +22,17 @@ static int epf_args(const uint8_t *a, uint32_t n)
     case 0: case 5: case 8: return n == 1u;
     case 9: return n == 2u && a[1] < PROJECT_SLOTS;
     case 6: return n == 3u && a[1] < NENGINES && a[2] < ENGINES[a[1]]->npresets;
-    case 1: return n == 5u && a[1] <= 3u;
-    case 2: return n == 10u && a[1] <= 3u && a[9] <= 15u;
-    case 3: return n >= 7u && n <= 298u && a[1] <= 3u;
-    case 4: case 7: return n == 3u && a[1] <= 3u;
+    case 1: return n == 5u && a[1] <= 4u;
+    case 2: return n == 10u && a[1] <= 4u && a[9] <= 15u;
+    case 3: return n >= 7u && n <= 298u && a[1] <= 4u;
+    case 4: case 7: return n == 3u && a[1] <= 4u;
     }
     return 0;
 }
-static uint32_t epf_size(uint32_t kind) { return kind == 0u ? PROJ_STORE5 : kind == 3u ? sizeof(up_rec_t) + FM6_PACKED : BK_REC; }
+static uint32_t epf_size(uint32_t kind) { return kind == 4u ? SMP_USER_BYTES : kind == 0u ? PROJ_STORE5 : kind == 3u ? sizeof(up_rec_t) + FM6_PACKED : BK_REC; }
 static int epf_id(uint32_t kind, uint32_t id, int write)
 {
-    return kind == 0u ? id < (write ? PROJECT_SLOTS : PROJECT_SLOTS + 1u) : kind == 1u ? id < NPAT : kind == 2u ? !write && id < NTRK : id < UP_SLOTS;
+    return kind == 4u ? id == 0u : kind == 0u ? id < (write ? PROJECT_SLOTS : PROJECT_SLOTS + 1u) : kind == 1u ? id < NPAT : kind == 2u ? !write && id < NTRK : id < UP_SLOTS;
 }
 /* Compatibility covers stored layouts, builtin sounds, and parameter mappings. */
 static uint32_t epf_signature(void)
@@ -124,6 +124,7 @@ static int epf_pattern_ok(const uint8_t *r)
 static int epf_validate(void)
 {
     const uint8_t *raw = ED_BK_RAW;
+    if (epf.kind == 4u) return 1; /* streamed samples have no RAM-only dry run */
     if (epf.pos != epf.length || st_crc32(raw, epf.length) != epf.crc) return 2;
     if (epf.kind == 1u) return epf_pattern_ok(raw) ? 0 : 2;
     if (epf.kind == 3u) {
@@ -147,6 +148,7 @@ static int epf_commit(void)
 {
     uint32_t kind = epf.kind, id = epf.id;
     uint8_t *raw = ED_BK_RAW;
+    if (kind == 4u) return epf.pos != epf.length ? 2 : ed_smp_image_commit(epf.length, epf.crc);
     if (epf_validate()) return 2;
     if (kind == 1u) {
         if (!epf_pattern_ok(raw)) return 2;
@@ -200,7 +202,7 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     uint32_t op = a[0], kind = n > 1u ? a[1] : 0u, id = n > 2u ? a[2] : 0u, rc = 0;
     epf_poll();
     if (!op) {
-        if (transport_busy() || practice_active() || project_transfer_busy || epf.writing) rc = 3;
+        if (transport_busy() || project_transfer_busy || epf.writing) rc = 3;
         if (!rc && PS_ENABLED && ps_ensure())rc=4;
         if (!rc) { ps_importing=ps_exporting=0;memset(ps_transfer,0,sizeof ps_transfer);memset(&epf, 0, sizeof epf); project_transfer_busy = 1; epf.usb = usb.resets; panic_req = (1u << NTRK) - 1u; }
     } else if (project_transfer_busy!=1) rc = 5;
@@ -234,14 +236,16 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     if (!rc && op == 1u) {
         uint32_t off = a[3] | (uint32_t)a[4] << 7, len = epf_size(kind);
         if (epf.writing || off >= len) rc = 1;
-        else rc = epf_read(kind, id);
+        else rc = kind == 4u ? (usr_nz[0] ? 0 : 2) : epf_read(kind, id);
+        const uint8_t *image = kind == 4u ? smp_user_xip(0) : ED_BK_RAW;
         ed_b(op); ed_b(rc); ed_b(kind); ed_b(id); ed_b(a[3]); ed_b(a[4]);
-        if (!rc) { ed_v((int32_t)len - 8192); ed_bk_u32(st_crc32(ED_BK_RAW, len)); ed_bk_pack(ED_BK_RAW + off, len - off > 256u ? 256u : len - off); }
+        if (!rc) { ed_v((int32_t)len - 8192); ed_bk_u32(st_crc32(image, len)); ed_bk_pack(image + off, len - off > 256u ? 256u : len - off); }
         return;
     }
     if (!rc && op == 2u) {
         uint32_t len = a[3] | (uint32_t)a[4] << 7;
         if (epf.writing || len != epf_size(kind)) rc = 1;
+        else if (kind == 4u && (usr_nz[0] || ed_smp_erase(0, 0))) rc = 4;
         else { epf.writing = 1; epf.kind = (uint8_t)kind; epf.id = (uint8_t)id; epf.length = len; epf.crc = ed_bk_r32(a + 5); epf.pos = 0; }
     }
     if (!rc && (op == 3u || op == 4u || op == 7u)) {
@@ -249,7 +253,11 @@ static void epf_handle(const uint8_t *a, uint32_t n)
         else if (op == 3u) {
             uint32_t off = a[3] | (uint32_t)a[4] << 7, len = ed_unpack7(a + 5, n - 5u, ed_smp_buf, 256u);
             if (!len || off != epf.pos || len > epf.length - epf.pos) rc = 1;
-            else { memcpy(ED_BK_RAW + epf.pos, ed_smp_buf, len); epf.pos += len; }
+            else {
+                if (kind == 4u) rc = ed_smp_image_write(epf.pos, ed_smp_buf, len);
+                else memcpy(ED_BK_RAW + epf.pos, ed_smp_buf, len);
+                if (!rc) epf.pos += len;
+            }
         } else { rc = op == 7u ? epf_validate() : epf_commit(); if (!rc) epf.writing = 0; }
     }
     ed_b(op); ed_b(rc);
@@ -264,5 +272,5 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     for (uint32_t k = 0; k < NPAT; k++) ed_b(pool_used(k) ? 1u : pool_refs(k) ? 2u : 0u);
     uint32_t refs = epf_user_refs();
     for (uint32_t k = 0; k < UP_SLOTS; k++) ed_b(up_used(k) ? 1u : (refs >> k) & 1u ? 2u : 0u);
-    ed_b(PS_ENABLED?1u:0u);
+    ed_b(PS_ENABLED?1u:0u); ed_b(usr_nz[0] ? 1u : 0u);
 }

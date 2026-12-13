@@ -18,7 +18,7 @@ import sys
 # wheel_block drumx_render noise_render are gone; DRUM-X's voice (dx_run) plays DRUM's DX kits)
 FUNCS = ["phase_render", "lofi_render", "sample_render", "formant_render",
          "gen_observe", "gen_tail_audio", "gen_audio", "gen_event", "gen_melody_pitch", "gen_drop_level", "gen_fill_active", "gen_gate", "gen_elapsed_ms", "gen_on", "gen_fill_phrase", "gen_off", "seq_ratchet", "gen_tick", "gen_clock", "transport_block", "seq_tick",
-         "grain_render", "grain_block", "phys_render", "drum_render", "dx_run",
+         "grain_render", "grain_block", "phys_render", "drum_render", "drum_smp", "dx_run",
          "fm6_render", "fm6_op_run", "fm6_op_fb", "px_modal_block", "px_modal_run", "px_memb_block",
          "px_string_excite", "px_string_run", "px_symp_run",
          "dv_metal_run", "dv_kick_run", "dv_snare_run", "dv_clap_run", "dv_hat_run", "dv_tom_run",   # drum_voice.c

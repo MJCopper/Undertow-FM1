@@ -16,7 +16,7 @@ function emptyProject() {
 }
 class Device {
   constructor({source=false,identical=false,clean=false,local=false}={}) {
-    this.local=local;this.slotPatterns=new Map();this.importPatterns=null;this.readScope=null;
+    this.samples=new Map();this.local=local;this.slotPatterns=new Map();this.importPatterns=null;this.readScope=null;
     this.info={version:'TEST',engines:fixture.engines,projectSlots:20};this.objects=new Map();this.writes=[];this.frames=[];
     this.current=clean?emptyProject():bytes(fixture.project);this.slots=new Map();this.patterns=new Map();this.users=new Map();this.live=new Map();
     if(!clean) {
@@ -27,13 +27,13 @@ class Device {
     }
     this.request=this.request.bind(this);
   }
-  record(kind,id){return kind===0?(id?this.slots.get(id):this.current):kind===1?(this.importPatterns||this.readScope||this.patterns).get(id):kind===2?this.live.get(id):this.users.get(id);}
+  record(kind,id){return kind===4?this.samples.get(id):kind===0?(id?this.slots.get(id):this.current):kind===1?(this.importPatterns||this.readScope||this.patterns).get(id):kind===2?this.live.get(id):this.users.get(id);}
   async request([cmd,a]) {
     this.frames.push([cmd,a.slice()]);
     if(this.disconnected)throw Error('USB disconnected');
     if(cmd===PROJECT_COMMAND) {
       const [op,kind,id]=a;let payload=[];
-      if(!op) {assert(!this.active);this.active=true;payload=[...fixture.compat,...Array.from({length:6},(_,k)=>[0,this.live.has(k)?1:0]).flat(),...Array.from({length:64},(_,i)=>this.patterns.has(i)?1:0),...Array.from({length:32},(_,i)=>this.users.has(i)?1:0)];if(this.local)payload.push(1);this.importPatterns=null;this.readScope=null;}
+      if(!op) {assert(!this.active);this.active=true;payload=[...fixture.compat,...Array.from({length:6},(_,k)=>[0,this.live.has(k)?1:0]).flat(),...Array.from({length:64},(_,i)=>this.patterns.has(i)?1:0),...Array.from({length:32},(_,i)=>this.users.has(i)?1:0)];payload.push(this.local?1:0,this.samples.has(0)?1:0);this.importPatterns=null;this.readScope=null;}
       else if(op===5){this.importPatterns=null;this.readScope=null;this.active=false;this.stage=null;this.fsStage=null;}
       else if(!this.active)return [op,5];
       else if(op===9){assert(this.local);this.importPatterns=new Map();}
@@ -52,7 +52,7 @@ class Device {
           if(this.failCommit&&kind===0)throw Error('Flash write failed');
           if(kind!==0&&this.record(kind,id)&&!eq(this.record(kind,id),data))return [op,4];
           if(kind===0){this.slots.set(id+1,data);if(this.local){this.slotPatterns.set(id+1,new Map(this.importPatterns));data.set([83,80,76,49],2984);for(const key of this.importPatterns.keys())data[2988+key]=key+1;seal(data);}}
-          else (kind===1?(this.importPatterns||this.patterns):this.users).set(id,data);
+          else (kind===4?this.samples:kind===1?(this.importPatterns||this.patterns):this.users).set(id,data);
           this.writes.push({kind,id,data});
         }
         this.stage=null;
@@ -96,7 +96,7 @@ const full=new Device();for(let i=1;i<64;i++)full.patterns.set(i,bytes(fixture.p
 await assert.rejects(()=>prepareProjectImport(full.request,full.info,exported,0),/unused storage/);assert.equal(full.writes.length,0);assert(!full.active);
 const corrupt=structuredClone(exported);corrupt.patterns[0].blob.data='AAAA'+corrupt.patterns[0].blob.data.slice(4);
 assert.throws(()=>readProjectFile(corrupt),/checksum/);
-const missing=structuredClone(exported);missing.samples=[{id:0}];assert.throws(()=>readProjectFile(missing),/user samples/);
+const missing=structuredClone(exported);missing.samples=[{id:0}];assert.throws(()=>readProjectFile(missing),/sample|blob|object/i);
 const incompatible=new Device(),wrong=structuredClone(exported);wrong.compat[9]^=1;
 await assert.rejects(()=>prepareProjectImport(incompatible.request,incompatible.info,wrong,0),/matching firmware/);assert.equal(incompatible.writes.length,0);assert(!incompatible.active);
 console.log('project: full storage, corrupted files, missing dependencies and incompatible firmware fail before writes');
@@ -128,3 +128,26 @@ const unusedTarget=new Device({clean:true,local:true});await(await prepareProjec
 assert(unusedTarget.slotPatterns.get(1).has(9));assert.equal(unusedTarget.slotPatterns.get(1).size,3);
 console.log('project: unused owned patterns and their local numbers survive export/import');
 console.log('project web tests passed');
+
+// Samples are real project dependencies: export, preflight capacity, reuse and commit ordering.
+const sampleBytes=new Uint8Array(16128).fill(255),sv=new DataView(sampleBytes.buffer);
+sampleBytes.fill(0,0,480);sv.setUint32(0,0x504d5346,true);sv.setUint16(4,1,true);sampleBytes[6]=1;
+sv.setUint32(16,256,true);sv.setUint32(36,512,true);sv.setUint32(44,511,true);sv.setUint32(48,32768,true);
+sv.setInt16(52,60*16,true);sampleBytes[57]=0;sampleBytes[58]=127;sampleBytes.fill(0x12,512,768);sv.setUint32(20,crc32(sampleBytes.slice(512,768)),true);
+const sampleSource=new Device({source:true,clean:true}),sp=parseProject(sampleSource.current,fixture.compat),st=sp.tracks[0];
+sampleSource.current[st.userAt-2]=fixture.engines.indexOf('SAMPLE');sampleSource.current[st.at]=fixture.compat[7]+64;seal(sampleSource.current);
+sampleSource.samples.set(0,sampleBytes);
+const withSample=await exportProject(sampleSource.request,sampleSource.info,0);
+assert.equal(readProjectFile(withSample).samples.size,1);
+const sampleTarget=new Device({clean:true}),samplePlan=await prepareProjectImport(sampleTarget.request,sampleTarget.info,withSample,0);
+assert.equal(samplePlan.samples,1);assert.equal(sampleTarget.writes.length,0);await samplePlan.commit();
+assert.equal(sampleTarget.writes[0].kind,4);assert.equal(sampleTarget.writes.at(-1).kind,0);assert(eq(sampleTarget.samples.get(0),sampleBytes));
+assert.equal(readProjectFile(await exportProject(sampleTarget.request,sampleTarget.info,1)).samples.size,1);
+const reuseTarget=new Device({clean:true});reuseTarget.samples.set(0,sampleBytes);
+const samePlan=await prepareProjectImport(reuseTarget.request,reuseTarget.info,withSample,0);assert.equal(samePlan.samples,0);await samePlan.cancel();
+const occupiedSample=new Device({clean:true});occupiedSample.samples.set(0,sampleBytes.map((b,i)=>i===512?b^1:b));
+await assert.rejects(()=>prepareProjectImport(occupiedSample.request,occupiedSample.info,withSample,0),/different sample bank/);assert.equal(occupiedSample.writes.length,0);
+const malformedSample=structuredClone(withSample),badSample=sampleBytes.slice();new DataView(badSample.buffer).setUint32(32,20000,true);
+malformedSample.samples[0].blob={size:badSample.length,crc:crc32(badSample),data:Buffer.from(badSample).toString('base64')};
+assert.throws(()=>readProjectFile(malformedSample),/zone/);
+console.log('project samples: portable audio, empty-bank allocation, identical reuse, occupied-bank refusal, preflight validation and header/project ordering passed');

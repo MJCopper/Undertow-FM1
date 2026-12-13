@@ -35,6 +35,10 @@ static void draw_about_qr(int32_t x, int32_t y)
 enum { MC_TEXT, MC_TITLE, MC_URL, MC_GITHUB, MC_LINK };
 typedef struct { const char *text; uint8_t kind; } menu_credit_t;
 static const menu_credit_t MENU_CREDITS[] = {
+    {"skiff-atlatl", MC_TITLE},
+    {"LIkst4 / GPL-3.0", MC_TEXT},
+    {"https://github.com/LIkst4/skiff-atlatl", MC_URL},
+    {"", MC_TEXT},
     {"UPSTREAM", MC_TITLE},                     /* (Undertow 1.0) the firmware Undertow is built on */
     {"Leo Kuroshita, H\xFCgelton Instruments / GPL-3.0", MC_TEXT},
     {"https://github.com/hugelton/Felucca", MC_URL},
@@ -148,7 +152,7 @@ static int32_t menu_document(int32_t y, int draw)
             str_cpy(c + str_len(c), " MHZ", sizeof c - str_len(c));
             cv_text_r(232, y + 82, &AF_S, c, T_MID, T_BG);
         }
-        cv_text(6, y + 82, &AF_S, "Core: illuminus5", T_TEXT);   /* (Undertow 1.0) its source (the QR), Undertow's */
+        cv_text(6, y + 82, &AF_S, "Core: skiff-atlatl", T_TEXT);   /* (Undertow 1.0) its source (the QR), Undertow's */
         cv_text(6, y + 100, &AF_S, "Core (C) 2026", T_TEXT);      /* credit; GPL-3.0-only */
         cv_text(6, y + 118, &AF_S, "Leo Kuroshita, H\xFCgelton", T_TEXT);
         cv_text(6, y + 138, &AF_S, "GPL-3.0-only", T_TEXT);

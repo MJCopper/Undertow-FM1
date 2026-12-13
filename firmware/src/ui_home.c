@@ -177,14 +177,3 @@ static void graph_tracks(void)
         ne_car(cx, ty + 8, SPR_CAR24, 1, T_TEXT, cx - (HL_STEP_X - 4), T_TRK(song.sel));
     }
 }
-
-/* HOME preview: ordinary HOME cards remain live; only OCT+ starts the lesson. */
-static void graph_practice_home(void)
-{
-    int32_t h = (int32_t)graph_h(), y = (h - 48) / 2;
-    if (y < 0) y = 0;
-    cv_text_in(4, y, 232, &AF_M, "PRACTICE", T_TEXT, T_SURF);
-    cv_text_in(4, y + 25, 232, &AF_M, "OCT+ START PRACTICE", T_ACCENT, T_SURF);
-    if (h >= 100)
-        cv_text_in(4, y + 54, 232, &AF_S, "SELECT: TRACKS / SCOPE / PRACTICE", T_MID, T_SURF);
-}

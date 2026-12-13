@@ -101,15 +101,20 @@ _Static_assert(FL_DATA_HI <= FL_OTA_LO && FL_APP_HI <= FL_DATA_LO, "SMK: windows
 #define FL_GUARD(off, n) (FL_RANGE_OK(off, n) && !FL_PROTECTED(off, n))
 #else /* FM-1 */
 #define FL_APP_LO       0x00004000u
-#define FL_APP_HI       0x00097000u                /* encrypted app, including factory lessons */
+#define FL_APP_HI       0x00093000u                /* encrypted application; reclaimed tail stores samples */
+#define FL_SLOT_LO      FL_APP_HI
+#define FL_SLOT_HI      0x00097000u
+#define FL_LAYOUT_TAG_OFF  0x000FCF00u /* settings A footer */
+#define FL_LAYOUT_TAG2_OFF 0x000FDF00u /* settings B footer */
+#define FL_LAYOUT_TAG_MAGIC 0x31535455u /* UTS1: clean sample-storage layout */
 #define FL_PLAIN_LO     FL_APP_HI                  /* persistent data reads as plaintext */
-#define FL_DATA_LO      0x00097000u                /* allocated store surrounds the free window below */
+#define FL_DATA_LO      0x00097000u                /* project metadata, patterns and user sounds */
 #define FL_DATA_HI      0x000E0000u
-#define FL_FREE_LO      0x000A0000u                /* unallocated: former uploaded Practice storage */
+#define FL_FREE_LO      0x000A0000u                /* immutable pattern-record storage */
 #define FL_FREE_HI      0x000BC000u
 #define FL_PROJECT_EXT_LO FL_FREE_HI
 #define FL_PROJECT_EXT_HI 0x000DC000u
-_Static_assert(FL_FREE_HI - FL_FREE_LO == 28u * 4096u && FL_APP_HI == FL_DATA_LO &&
+_Static_assert(FL_FREE_HI - FL_FREE_LO == 28u * 4096u && FL_SLOT_HI == FL_DATA_LO &&
                FL_FREE_LO >= FL_DATA_LO && FL_PROJECT_EXT_HI <= FL_DATA_HI, "FM-1 free space and project boundaries");
 _Static_assert(FL_PROJECT_EXT_HI - FL_PROJECT_EXT_LO == 32u * 4096u, "sixteen extra A/B project pairs");
 #define FL_GLOB_LO      0x000FC000u                /* Undertow superblock / globals */
@@ -123,7 +128,7 @@ _Static_assert(FL_PROJECT_EXT_HI - FL_PROJECT_EXT_LO == 32u * 4096u, "sixteen ex
 #define FL_USR_LO       0x000EA000u                /* .. and its USR region, 18 sectors: the bank's other sectors */
 #define FL_USR_HI       0x000FC000u
 /* Project metadata plus the reclaimed immutable pattern-record window. */
-#define FL_STORE_OK(off, n) ((FL_IN(off, n, FL_DATA_LO, FL_FREE_HI) || FL_IN(off, n, FL_PROJECT_EXT_LO, FL_DATA_HI)) || FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || \
+#define FL_STORE_OK(off, n) (FL_IN(off, n, FL_SLOT_LO, FL_SLOT_HI) || (FL_IN(off, n, FL_DATA_LO, FL_FREE_HI) || FL_IN(off, n, FL_PROJECT_EXT_LO, FL_DATA_HI)) || FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || \
                              FL_IN(off, n, FL_AUTO_LO, FL_AUTO_HI) || FL_IN(off, n, FL_BANK_LO, FL_BANK_HI) || \
                              FL_IN(off, n, FL_USR_LO, FL_USR_HI))
 /* Where the RAM driver may erase / program. The app build allows only its own
