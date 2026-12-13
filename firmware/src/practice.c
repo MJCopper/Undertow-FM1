@@ -144,7 +144,7 @@ static void practice_silence(void)
 static void practice_begin(void)
 {
     uint32_t i;
-    seq_stop();
+    seq_stop();gen_exit();
     transport_req = aud_req = 0;
     practice.rec = song.rec;
     song.rec = 0;

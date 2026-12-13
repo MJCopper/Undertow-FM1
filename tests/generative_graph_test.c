@@ -146,7 +146,6 @@ int main(int argc,char**argv){
  if(argc>1){gn.pending=GN_OUTRO;ui.force=1;gen_draw();picture(argv[1],"pending");}
  if(argc>1){gn.pending=0;gen_request(GN_FILL);gen_request(GN_FILL);gen_request(GN_FILL);ui.force=1;gen_draw();picture(argv[1],"queued-fill");gen_request(GN_BREAK);gen_request(GN_BREAK);gen_request(GN_BREAK);gen_request(GN_BREAK);ui.force=1;gen_draw();picture(argv[1],"queued-break");}
  bad+=check("GRAPH: centred BPM leaves room for the longest status",120+text_w(&AF_S,"300")/2+2<=235-text_w(&AF_S,"LOCK 16B 7/8 FOLLOW"));
- if(argc>1){transport_stop_now();project_save_as(0,"SUB CIRCUIT");project_save_as(1,"AFTER HOURS");gen_enter();gn_ui.projects=1;song.g[G_SLOT]=1;ui.force=1;gen_draw();picture(argv[1],"projects");gn_ui.projects=0;}
  bad+=check("GRAPH: persistent history remains below its 512-byte budget",sizeof gv+sizeof gn_ui<=512);
  gen_exit();printf("Generative graphics: %s\n",bad?"FAILED":"passed");return !!bad;
 }

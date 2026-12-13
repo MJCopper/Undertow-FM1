@@ -963,7 +963,7 @@ static void draw_columns(void)
         param_format(&TP[P_LEVEL], (int32_t)lvl, val, &unit);   /* (0: OFF) */
         card_mot_of(&TSEL->p[P_LEVEL]);
         card_span_of(&TP[P_LEVEL]);
-        draw_column(0, "LEVEL", val, unit, lvl && !t->p[P_MUTE] ? VR_LIVE : VR_DIM, (int32_t)lvl * 1000 / 127, ICON_AUTO);
+        draw_column(0, "LEVEL", val, unit, lvl && !gen_muted(song.sel) ? VR_LIVE : VR_DIM, (int32_t)lvl * 1000 / 127, ICON_AUTO);
         param_format(&TP[P_PAN], t->p[P_PAN], val, &unit);
         card_mot_of(&TSEL->p[P_PAN]);
         card_span_of(&TP[P_PAN]);
@@ -972,7 +972,7 @@ static void draw_columns(void)
         card_mot_of(&TSEL->p[P_REV]);
         card_span_of(&TP[P_REV]);
         draw_column(2, "REVERB", val, unit, VR_LIVE, RATIO(&TP[P_REV], t->p[P_REV]), ICON_AUTO);
-        draw_column(3, "MUTE", t->p[P_MUTE] ? "ON" : "OFF", "", t->p[P_MUTE] ? VR_ACCENT : VR_LIVE, -1, ICON_AUTO);
+        draw_column(3, "MUTE", gen_muted(song.sel) ? "ON" : "OFF", "", gen_muted(song.sel) ? VR_ACCENT : VR_LIVE, -1, ICON_AUTO);
         return;
     }
     if (cur_page()->graph == GR_BROWSE) {
@@ -1445,7 +1445,7 @@ static void ui_draw_page(uint32_t counting)
         draw_head();
         return;
     }
-    if (gn.on) { gen_draw(); return; }
+    if (gn.visible) { gen_draw(); return; }
     if (practice_active()) {
         practice_draw();
         return;

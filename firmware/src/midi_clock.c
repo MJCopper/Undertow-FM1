@@ -37,6 +37,7 @@ static __attribute__((noinline)) void midi_clock_transport(uint32_t status, uint
             midi_clock.spp = 0;
             return;
         }
+        if(gn.on&&!gn.running){gen_request(GN_INTRO);gen_started();}
         if (!song.playing)
             motion_begin();
         song.playing = 1;

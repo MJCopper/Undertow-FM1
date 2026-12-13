@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo/undertow-logo.svg" alt="Undertow" width="520"></p>
 
-# Undertow
+# Undertow 1.1
 
 A six-track groovebox firmware for the M-VAVE FM-1, with a web editor,
 project import/export, and a hands-on Generative Performance mode.
@@ -9,11 +9,14 @@ Software and firmware by **MCopper**.
 
 ## Play and perform
 
-Hold **PLAY** to enter Generative Performance stopped, then press
-**F3 / INTRO** to bring in the loaded groove. Shape rhythm, melody,
-dynamics and space with the four knobs; queue builds, drops, fills,
-breaks and outros from the keyboard. Transformations are temporary and
-preserve the source project.
+Tap **PLAY** outside Performance to enter it without changing playback.
+Hold PLAY outside Performance to start/stop the sequence while staying on
+that screen. Inside Performance, PLAY starts directly in MAIN or stops;
+**F3 / INTRO** starts the separate introduction cue. Normal screen buttons,
+including FX and SAV, open their usual pages while Performance continues.
+Shape rhythm, melody, dynamics and space with the four knobs; queue builds,
+drops, fills, breaks and outros from the keyboard. Transformations are
+temporary and preserve the source project.
 
 - Six instrument tracks, polyphonic synth engines, independent drum kits,
   modulation, effects and a multiband compressor.

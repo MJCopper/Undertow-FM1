@@ -857,6 +857,7 @@ static int pat_load(track_t *t, uint32_t id)
     fm1_irq_off();                                 /* the audio ISR must not see half a pattern */
     memcpy(t->step, st, sizeof st);
     gen_vis_clear(k);
+    gn.event_valid[k]=0;
     for (i = 0; i < 5u; i++)
         t->p[BK_TIME[i]] = v[i];
     fm1_irq_on();
@@ -1432,6 +1433,7 @@ static void mute_to(uint32_t k, uint32_t m)
 {
     uint32_t l = launch_mode();
     k %= NTRK;
+    if(!m)gen_unmute(k);
     mute_arm[k] = 0;
     bk.gen++;
     if (!song.playing) {
@@ -1458,7 +1460,7 @@ static void mute_switch(uint32_t k)
         ui_say(b, " CANCELLED");
         return;
     }
-    mute_to(k, !trk[k].p[P_MUTE]);
+    mute_to(k, !gen_muted(k));
     if (mute_arm[k]) {
         str_cpy(b + 3, mute_arm[k] == 2u ? "MUTE" : "UNMUTE", sizeof b - 3u);
         ui_say(b, LAUNCH_AT[launch_mode()]);

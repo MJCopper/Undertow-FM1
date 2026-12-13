@@ -84,7 +84,7 @@ static int head_mark_short(char *b)
 /* the title at the header's right: SHIFT's map; (2.5) a FREE TAKE's picker; HOME: the project's name (pn); the page's */
 static const char *head_title(const char *pn)
 {
-    return ui.shift ? "SHIFT" : fr.on ? "FREE TAKE" : ui.home ? pn : page_head();
+    return gn.on ? "PERF" : ui.shift ? "SHIFT" : fr.on ? "FREE TAKE" : ui.home ? pn : page_head();
 }
 static void draw_head_blocks(void)
 {

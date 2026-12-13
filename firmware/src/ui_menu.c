@@ -555,7 +555,11 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         if (s)
             menu_put(ui.menu_sel, menu_step(ui.menu_sel, s));
     } else if (up) {
-        if (ui.menu_sel == MI_PANEL) {
+        if (ui.menu_sel == MI_PROJECTS) {
+            menu_close();ui.home=1;open_family(FAM_SAVE);
+        } else if (ui.menu_sel == MI_ENDPERF) {
+            transport_stop_now();gen_exit();menu_close();ui.force=1;
+        } else if (ui.menu_sel == MI_PANEL) {
             panel_setup();
             scrn.idle = fm1_ms;                         /* (SCREEN OFF: its own loop had the input) */
             ui.force = 1;

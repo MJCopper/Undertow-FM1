@@ -46,7 +46,7 @@
 #endif
 #endif
 #ifndef UNDERTOW_VERSION
-#define UNDERTOW_VERSION "v2.7.2"       /* Undertow's; shown in the menu, the console and the editor; build.py --release X.Y */
+#define UNDERTOW_VERSION "v1.1"       /* Undertow's; shown in the menu, the console and the editor; build.py --release X.Y */
 #endif
 #if UNDERTOW_OTA && !UNDERTOW_FLASH
 #error "UNDERTOW_OTA needs UNDERTOW_FLASH"

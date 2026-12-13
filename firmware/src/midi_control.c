@@ -241,9 +241,10 @@ static void midi_cc_set(track_t *t, uint32_t id, uint32_t value)
 {
     const param_desc_t *d = param_desc_of(eng_idx(t->eng_req), id);
     int32_t v = d->min + ((int32_t)value * (d->max - d->min) + 63) / 127;
-    if (d->max <= d->min || t->p[id] == v)
+    if(id==P_MUTE&&!v)gen_unmute(trk_index(t));
+    if (d->max <= d->min || (t->p[id]==v&&!thr_on))
         return;
-    t->p[id] = (int16_t)v;
+    throw_written(trk_index(t),id);t->p[id] = (int16_t)v;
     (void)motion_capture(t, id, (int16_t)v);
 }
 /* (Undertow 1.3, from Undertow 1.5's MIDI LEARN, its Discussion #170) up to ML_N CCs, each set to one parameter of one

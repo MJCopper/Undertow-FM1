@@ -565,7 +565,7 @@ static void mute_keys(uint32_t l, uint32_t keys)
             if (now - mk.t0[p] < hold && mk.l[p] == LAYER_PERF)
                 mute_switch(p);
             else if (now - mk.t0[p] < hold)
-                trk[p].p[P_MUTE] = (int16_t)!trk[p].p[P_MUTE];
+                {uint32_t m=!gen_muted(p);trk[p].p[P_MUTE]=(int16_t)m;if(!m)gen_unmute(p);}
         } else if ((mk.dn & b) && mk.l[p] == LAYER_PERF && now - mk.t0[p] >= hold) {
             mk.cut |= (uint8_t)b;                       /* (PERFORM: a hold cuts from here) */
         }
@@ -581,8 +581,7 @@ static void layer_key(uint32_t l, uint32_t k)
         if (w < NTRK) {
             lys.solo |= 1u << k;                        /* (layer_masks: perf_solo while held) */
         } else if (w == GW_ALL) {
-            for (i = 0; i < NTRK; i++)
-                trk[i].p[P_MUTE] = 0;
+            for (i = 0; i < NTRK; i++){trk[i].p[P_MUTE] = 0;gen_unmute(i);}
         } else if (w == GW_FILL) {
             lys.fill |= 1u << k;                        /* (Undertow) D4: FILL while held (layer_keys) */
         } else if (w == GW_TAP) {
@@ -790,13 +789,13 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
 static int trk_cut(uint32_t t);
 static int glo_sounding(uint32_t t)
 {
-    return !trk[t].p[P_MUTE] && !trk_cut(t) && (!perf_solo || ((perf_solo >> t) & 1u));
+    return !gen_muted(t) && !trk_cut(t) && (!perf_solo || ((perf_solo >> t) & 1u));
 }
 static uint32_t glo_mutes(void)                     /* (Undertow phase 6) every track's MUTE, a bit each */
 {
     uint32_t k, m = 0;
     for (k = 0; k < NTRK; k++)
-        m |= (uint32_t)(trk[k].p[P_MUTE] != 0) << k;
+        m |= (uint32_t)gen_muted(k) << k;
     return m;
 }
 static int rec_clearable(void) { return !seq_is_empty(TSEL) || motion_count(TSEL) != 0u; }
@@ -833,7 +832,7 @@ static uint32_t layer_leds(uint32_t *br)
                                                          * the other lanes breathe ((1.3) EUCLID open: lit) */
             can = b ? p < NLANE && drum_track(TSEL) : tl_cell(TSEL, p);
         } else if (l == LAYER_PERF && b && p < NTRK) {  /* (Undertow) a track sounding lit; a muted one, a staged one */
-            on = !trk[p].p[P_MUTE] && !mute_arm[p] && !trk_cut(p);   /* breathe ((2.0) a hold cutting too) */
+            on = !gen_muted(p) && !mute_arm[p] && !trk_cut(p);   /* breathe ((2.0) a hold cutting too) */
             can = 1;
         } else if (l == LAYER_PERF && !b && p < BANK_SLOTS && perf_scenes()) {   /* (Undertow) the scene recalled or */
             on = p == scene_now();                      /* stored last lit, the other kept ones breathe */
@@ -1017,14 +1016,14 @@ static void layer_fx(void)
     }
     lc_w = LC_W;
     for (e = 0; e < NTRK; e++)                          /* ((2.0, D 1A) the black keys 1..6 as GLO's: MUTE, a hold */
-        l6_mute(e, trk[e].p[P_MUTE] || trk_cut(e) ? LS_MUTE : LS_OFF, ICON_MUTE);   /* cutting) */
+        l6_mute(e, gen_muted(e) || trk_cut(e) ? LS_MUTE : LS_OFF, ICON_MUTE);   /* cutting) */
 }
 static void layer_glo(void)
 {
     uint32_t e;
     for (e = 0; e < NTRK; e++) {                        /* (Undertow phase 6) SOLO 1..6 while held: F G A B C D (GLO_W); */
         l6_solo(e, (perf_solo >> e) & 1u ? LS_HELD : LS_OFF);   /* MUTE 1..6, latched: F# G# A# C# D# F# ((2.0) */
-        l6_mute(e, trk[e].p[P_MUTE] || trk_cut(e) ? LS_MUTE : LS_OFF, ICON_MUTE);   /* a hold cutting too) */
+        l6_mute(e, gen_muted(e) || trk_cut(e) ? LS_MUTE : LS_OFF, ICON_MUTE);   /* a hold cutting too) */
     }
     l6_wide(0, "E", ICON_MUTE, "ALL", LS_OFF);          /* (unmute all) */
     l6_wide(1, "F", ICON_DRUM, "FILL", seq_fill ? LS_HELD : LS_OFF);
@@ -1093,7 +1092,7 @@ static void layer_perf(void)
     }
     for (pos = 0, k = 0; k < NTRK; pos++, k++) {        /* ((Undertow U3, N1) every track) */
         int32_t y = PR_Y(pos), ty = y + (PR_H - PR_TH) / 2;
-        int band = k == song.sel % NTRK, cb = band && blocks, muted = trk[k].p[P_MUTE] != 0;
+        int band = k == song.sel % NTRK, cb = band && blocks, muted = gen_muted(k);
         uint16_t col = T_TRK(k), g = cb ? col : band ? T_RAISE : g0;
         uint16_t tile = cb ? T_INK : muted ? T_DIM : col;   /* (on the band: the M says it) */
         uint32_t cur = bank_cur(k), nx = bank_next(k);
@@ -1144,7 +1143,7 @@ static uint32_t perf_sig(void)
     for (k = 0; k < NTRK; k++) {
         for (m = 0, p = 0; p < BANK_SLOTS; p++)
             m |= (uint32_t)ent_on(k, p) << p;
-        h = (h ^ (bank_cur(k) | bank_next(k) << 8 | (uint32_t)(trk[k].p[P_MUTE] != 0) << 16 | (uint32_t)mute_arm[k] << 17))
+        h = (h ^ (bank_cur(k) | bank_next(k) << 8 | (uint32_t)gen_muted(k) << 16 | (uint32_t)mute_arm[k] << 17))
             * 16777619u;
         h = (h ^ m) * 16777619u;
     }

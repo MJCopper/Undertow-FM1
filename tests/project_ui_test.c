@@ -23,14 +23,14 @@ int main(void)
  }
  ui_power_on();trk[0].p[P_LEVEL]=104;project_save_as(19,"PERFORM");
  gen_enter();gen_request(GN_INTRO);seq_start();gn.value[0][0]=55;
- press(B_SAVE);bad+=check("Performance SAV opens projects while playback continues",gn.on&&gn_ui.projects&&gn.running);
- song.g[G_SLOT]=19;turn(EN_SELECT,1);bad+=check("Performance list SELECT reaches slot T",song.g[G_SLOT]==20&&gn_ui.projects);
- press(B_OCTDN);bad+=check("Performance list back retains the groove and transforms",gn.on&&!gn_ui.projects&&gn.running&&gn.value[0][0]==55);
- press(B_SAVE);trk[0].p[P_LEVEL]=5;press(B_OCTUP);
- bad+=check("Performance load restores slot T and returns stopped ready for INTRO",gn.on&&!gn_ui.projects&&!gn.running&&gn.cue==GN_READY&&trk[0].p[P_LEVEL]==104&&gn.value[0][0]==0);
- gen_request(GN_INTRO);seq_start();bad+=check("Loaded Performance project starts with INTRO",gn.running&&gn.cue==GN_INTRO);
- project_erase(18);press(B_SAVE);song.g[G_SLOT]=19;press(B_OCTUP);
- bad+=check("Performance empty slot stays in list without replacing the groove",gn.on&&gn_ui.projects&&gn.running&&trk[0].p[P_LEVEL]==104);
- press(B_SAVE);bad+=check("Performance SAV closes list",gn.on&&!gn_ui.projects);
+ press(B_SAVE);bad+=check("Performance SAV reveals normal screens while playback continues",gn.on&&!gn.visible&&gn.running);
+ ui.menu=1;ui.menu_sel=MI_PROJECTS;menu_input(2);song.g[G_SLOT]=20;
+ bad+=check("Settings Projects opens the normal Projects page",!ui.menu&&cur_fam()==FAM_SAVE&&cur_page()->graph==GR_SLOTS&&gn.running);
+ press(B_PLAY);bad+=check("PLAY returns from normal Projects without clearing transforms",gn.visible&&gn.running&&gn.value[0][0]==55);
+ press(B_SAVE);ui.menu=1;ui.menu_sel=MI_PROJECTS;menu_input(2);trk[0].p[P_LEVEL]=5;turn(EN_K3,1);press(B_OCTUP);
+ bad+=check("Normal project load confirms while Performance remains active",ui.confirm==CF_LOAD_PROJ&&gn.on&&!gn.visible);
+ press(B_OCTUP);
+ bad+=check("Confirmed normal project load ends session and restores slot T",!gn.on&&!gn.visible&&!song.playing&&trk[0].p[P_LEVEL]==104&&proj_cur==19);
+ gen_enter();gen_request(GN_INTRO);seq_start();bad+=check("Loaded project starts a new Performance with INTRO",gn.running&&gn.cue==GN_INTRO);
  printf("Project panel confirmations: %s\n",bad?"FAILED":"passed");return !!bad;
 }

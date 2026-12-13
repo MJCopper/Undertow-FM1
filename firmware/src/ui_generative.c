@@ -1,7 +1,7 @@
 static void song_rewind(void);
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* PLAY owns the gesture; all performance settings are session-only. */
-static struct {uint32_t at,held_keys,draw_at,track_at[NTRK];uint8_t down,long_done,blocked,guide,intro_hint,was_ready,track_down,track_long,projects;} gn_ui;
+static struct {uint8_t track_down,track_long,guide,enter;uint32_t nav,play_at,held_keys,draw_at,track_at[NTRK];} gn_ui;
 static uint32_t gen_cue_key(uint32_t cue){
  return cue>=GN_INTRO&&cue<=GN_OUTRO?1u<<GN_WHITE[cue-GN_INTRO]:cue==GN_TAIL?1u<<6:0;
 }
@@ -36,7 +36,7 @@ static __attribute__((noinline,minsize)) void gen_knob(uint32_t col,int32_t step
  gn.dirty=1;
 }
 static void gen_focus(int delta){
- track_select((uint32_t)clamp((int)song.sel+(delta>0?1:-1),0,NTRK-1));gn.dirty=1;
+ track_select((uint32_t)clamp((int)song.sel+(delta>0?1:-1),0,NTRK-1));
 }
 static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  for(uint32_t j=0;j<11;j++)if(key==GN_BLACK[j]) {
@@ -45,7 +45,7 @@ static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  uint32_t j;for(j=0;j<16&&key!=GN_WHITE[j];j++) {}if(j==16)return;
  if(j<4) {
   if(!gn.running&&j==0) {
-   gn_ui.intro_hint=0;gen_request(GN_INTRO);transport_req=1;
+   gen_request(GN_INTRO);transport_req=1;
   } else gen_request(GN_INTRO+j);
  } else if(j<8)gn.page=(uint8_t)(j-4);
  else if(j==8)gen_request(GN_FILL);
@@ -72,58 +72,40 @@ static __attribute__((noinline,minsize)) void gen_track_keys(uint32_t now){
   }
  }
 }
+static __attribute__((noinline,minsize)) void gen_view(unsigned show){
+  fm1_irq_off();gn.visible=(uint8_t)show;
+  gn_ui.track_down=gn_ui.track_long=0;uint32_t held=fm1_in.notes;gn_ui.held_keys=held;
+  /* Keys pressed in Performance stay silent until released in the normal view. */
+  for(unsigned k=0;k<27;k++)if(kb_note[k]==KB_SILENT||!((kb_prev>>k)&1u))gen_silent_keys|=held&(1u<<k);
+  fm1_irq_on();ui.force=1;enc_drop();
+}
 static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  uint32_t play=1u<<panel.btn[B_PLAY],buttons=fm1_in.buttons;
- if(BOARD_SMK37||ui.menu||ui.confirm||ui.uboot||name_on()||project_transfer_busy||practice_active()) {
-  if(gn_ui.down||buttons&play)gn_ui.blocked=1;
-  gn_ui.down=gn_ui.track_down=gn_ui.track_long=0;gn_ui.held_keys|=fm1_in.notes;return 0;
+ if(!gn.on)gn_ui.nav=0;
+ if(BOARD_SMK37||!layer_allowed()||project_transfer_busy||practice_active()) {
+  gn_ui.play_at=0;gn_ui.track_down=gn_ui.track_long=0;gn_ui.held_keys|=fm1_in.notes;return 0;
  }
- if(gn_ui.blocked){if(!(buttons&play))gn_ui.blocked=0;return 0;}
- if(!gn.on&&!gn_ui.down&&(pressed&play)) {
-  if(buttons&~play || ui.lock || ui.ly)return 0;
-  gn_ui.down=1;gn_ui.at=now;gn_ui.long_done=0;
-  if(song.playing||seq_counting()){play_press();gn_ui.long_done=2;}
+ /* Let normal handlers finish their tap/hold before revealing the destination. */
+ if(gn.visible&&!gn_ui.nav&&pressed){
+  /* Every FM-1 panel button except transport and octave is a screen button. */
+  gn_ui.nav=pressed&~(play|(1u<<panel.btn[B_REC])|(1u<<panel.btn[B_OCTDN])|(1u<<panel.btn[B_OCTUP]));
+  if(gn_ui.nav&(1u<<panel.btn[B_HOME])){ui.home=0;ui.home_scope=HOME_VIEW_TRACKS;}
  }
- if(gn.on&&!gn_ui.down&&(pressed&play)) {
-  gn_ui.down=1;gn_ui.at=now;gn_ui.track_down=gn_ui.track_long=0;gn_ui.held_keys|=fm1_in.notes;gn_ui.long_done=2;gn_ui.was_ready=gn.cue==GN_READY;transport_req=2;gn.dirty=1;
+ if(gn_ui.nav&&!(buttons&gn_ui.nav))ui.home=!(gn_ui.nav&(1u<<panel.btn[B_HOME]));
+ /* Outside Performance, use the normal HOLD timing and consume the entire gesture. */
+ if(!gn.visible&&(((pressed&play)&&buttons==play)||gn_ui.play_at)){
+  if(buttons&~play)gn_ui.play_at|=2u;
+  unsigned action=btn_hold(&gn_ui.play_at,B_PLAY,now,1);
+  if(action==BT_HOLD)play_press();
+  gn_ui.enter=(uint8_t)(action&1u);
+  return 0;
  }
- if(gn_ui.down) {
-  /* now is TIMER4 ticks, matching ui_input's other hold gestures. */
-  if((buttons&play)&&now-gn_ui.at>=600u*1000u*FM1_TICKS_PER_US&&gn_ui.long_done!=1) {
-   transport_stop_now();
-   if(gn.on) {
-    for(uint32_t k=0;k<NTRK;k++){trk_all_off(&trk[k]);for(uint32_t v=0;v<NVOICE;v++)trk[k].v[v].active=0;memset(eng_part(&trk[k]),0,eng_size(&trk[k]));}
-    gen_exit();
-   } else {
-    gen_enter();gn_ui.track_down=gn_ui.track_long=0;gn_ui.draw_at=0;gn_ui.projects=gn_ui.guide=gn_ui.intro_hint=0;gn_ui.held_keys=fm1_in.notes;
-    ui.layer=ui.lock=ui.ly=0;ui.ly_t0=0;
-    perf_latched=0;perf_kill=1;perf_k[0]=perf_k[1]=perf_k[2]=perf_k[3]=0;
-    for(uint32_t k=0;k<NTRK;k++){midi_forget_track(k);trk_all_off(&trk[k]);arp_forget(&trk[k]);trk[k].nheld=trk[k].arp_phys=0;}
-    for(uint32_t k=0;k<27;k++)kb_note[k]=KB_SILENT;
-   }
-   gn_ui.long_done=1;ui.force=1;
-  }
-  if(!(buttons&play)) {
-   uint32_t action=gn_ui.long_done;gn_ui.down=0;
-   if(!action)play_press();
-   if(action==2&&gn.on&&gn_ui.was_ready){gn_ui.intro_hint=1;ui_message("PRESS INTRO");gn.dirty=1;}
-   if(!gn.on){ui.force=1;return 1;}
-  }
-  enc_drop();return 1;
+ if((pressed&play)&&buttons==play){
+  if(gn_ui.nav){gn_ui.enter=1;return 0;}
+  play_press();enc_drop();return 1;
  }
- if(!gn.on)return 0;
- if(gn_ui.projects){
-  int32_t d=panel_enc(EN_SELECT);if(!d)d=panel_enc(EN_K1);
-  if(d){song.g[G_SLOT]=(int16_t)clamp(song.g[G_SLOT]+(d>0?1:-1),1,PROJECT_SLOTS);gn.dirty=1;}
-  if(pressed&(1u<<panel.btn[B_OCTUP])){
-   uint32_t slot=(uint32_t)song.g[G_SLOT]-1u;
-   if(project_used(slot)){project_load(slot);if(!gn.on){gen_enter();gn_ui.projects=0;gn_ui.held_keys=fm1_in.notes;}ui.force=1;}
-   else ui_message("EMPTY SLOT");
-  }
-  if(pressed&((1u<<panel.btn[B_OCTDN])|(1u<<panel.btn[B_SAVE]))){gn_ui.projects=0;gn_ui.held_keys=fm1_in.notes;ui.force=1;}
-  enc_drop();return 1;
- }
- if(pressed&(1u<<panel.btn[B_SAVE])){gn_ui.projects=1;gn_ui.guide=0;gn_ui.track_down=gn_ui.track_long=0;gn_ui.held_keys=fm1_in.notes;ui.force=1;enc_drop();return 1;}
+ if(gn_ui.nav)return 0;
+ if(!gn.visible)return 0;
  int page=(pressed&(1u<<panel.btn[B_OCTUP]))?1:(pressed&(1u<<panel.btn[B_OCTDN]))?-1:0;
  if(page){gn_ui.guide=(uint8_t)((gn_ui.guide+3+page)%3);gn.dirty=1;}
  gn_ui.held_keys&=fm1_in.notes;keys&=~gn_ui.held_keys;
@@ -136,8 +118,25 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  fm1_irq_on();
  int32_t inspect=panel_enc(EN_ALGO);if(inspect)gen_focus(inspect);
  int32_t tempo=panel_enc(EN_SELECT);if(tempo){song.g[G_BPM]=(int16_t)clamp(song.g[G_BPM]+accel(EN_SELECT,tempo,200),GP[G_BPM].min,GP[G_BPM].max);gn.dirty=1;}
- int32_t preset=panel_enc(EN_PRESET);if(preset){preset_step(preset);gn.dirty=1;}
+ int32_t preset=panel_enc(EN_PRESET);if(preset)preset_step(preset);
  enc_drop();return 1;
+}
+/* Commit only after normal input has selected the final page/layer. No intermediate frame. */
+static __attribute__((noinline,minsize)) void gen_finish_input(void){
+ if(!(gn_ui.nav|gn_ui.enter))return;
+ layer_show();layer_masks();
+ if(gn_ui.nav&&(!(fm1_in.buttons&gn_ui.nav)||(ui.layer&&(gn_ui.nav&ly_bit(ui.layer)))||ui.shift||!layer_allowed()||((gn_ui.nav&(1u<<panel.btn[B_SAVE]))&&(ui.save_t0&2u)))){
+  gn_ui.nav=0;gen_view(0);
+ }
+ if(gn_ui.enter){
+  gn_ui.enter=0;
+  if(!layer_allowed())return;
+  if(!gn.on){
+   gen_enter();gn_ui.guide=0;
+   if(song.playing||seq_counting()){gn.time_ms=fm1_ms;gn.armed=2;if(song.playing)gen_started();}
+  }
+  gen_view(1);
+ }
 }
 static inline __attribute__((always_inline)) void gen_label(char*b,uint32_t col,const gen_t*g){
  /* Labels fit the 24-byte buffer; Answer follows the snapshot's Lead B role. */

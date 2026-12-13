@@ -60,6 +60,17 @@ static __attribute__((noinline)) void throw_off(void)
     thr_on = 0;
 }
 
+/* Authored ISR writes win even when they equal a temporary throw value. */
+static void throw_written(unsigned track,unsigned id){
+ unsigned k=track*4u;
+ for(unsigned i=k;i<k+4;i++)if(thr[i].id==id)thr_on&=~(1u<<i);
+}
+/* Automation snapshots must not capture the temporary offsets. */
+static __attribute__((noinline,minsize)) void throw_snapshot(track_t*t,int16_t*out){
+ memcpy(out,t->p,sizeof t->p);unsigned k=(unsigned)(t-trk)*4u;
+ for(unsigned i=k;i<k+4;i++)if((thr_on>>i)&1u)out[thr[i].id]=thr[i].keep;
+}
+
 /* the parameter KNOB c throws, as the B mockup has them: KNOB 1 the sound's tone, its first HOME parameter where that is
  * one (CUT on most; (Undertow U3, the review's V2) where it picks a sample, a source or a wave the engine's filter-like one
  * instead, THR_TONE: SAMPLE's CUT, LOFI's TONE, WHEEL's TOP, GRAIN's TONE, SLICE's TONE), then the reverb, delay and

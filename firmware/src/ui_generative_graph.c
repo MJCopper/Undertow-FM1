@@ -81,27 +81,22 @@ static void gen_draw(void){
  uint32_t now=fm1_ms;
  if(!ui.force&&!gn.dirty&&((!gn.running&&!gn.armed)||gn_ui.guide||now-gn_ui.draw_at<67u))return;
  gen_screen_t s;gen_snapshot(&s);gn_ui.draw_at=now;
- if(gn_ui.projects){
-  cv_begin(240,40,T_BG);cv_text_in(0,4,240,&AF_M,"LOAD PROJECT",ux.trk[2],T_BG);cv_blit(0,0);
-  cv_begin(240,128,T_BG);graph_slots();cv_blit(0,40);
-  cv_begin(240,72,T_BG);cv_text(5,12,&AF_S,"SELECT: PROJECT",T_TEXT);cv_text(5,34,&AF_S,"OCT+ LOAD / OCT- BACK",T_MID);cv_blit(0,168);return;
- }
  if(gn_ui.guide){
   static const char*const map[2][8]={
    {"F3 INTRO G3 BUILD","A3 DROP B3 OUTRO","C4 RHYTHM D4 MELODY","E4 DYN F4 SPACE","G4 FILL A4 BREAK","B4 LOCK C5 CLR","D5 LEADS E5 DRUM F5 ALL","G5 FORM/ROLES BLACK1-6"},
-   {"ALGO TRACK","PRESET SOUND","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM SAV LOAD","SELECTED FRAME","Original        Added        Skipped"}};
+   {"ALGO TRACK","PRESET SOUND","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM PLAY RUN","SELECTED FRAME","Original        Added        Skipped"}};
   lcd_fill(0,112,240,16,T_BG);
   for(unsigned half=0;half<2;half++){
    cv_begin(240,112,T_BG);for(unsigned j=0;j<4;j++)cv_text(5,4+j*22,&AF_S,map[gn_ui.guide-1][half*4+j],T_TEXT);
    if(gn_ui.guide==2&&half){cv_rect(42,76,5,4,ux.trk[s.focus]);cv_frame(92,75,5,5,ux.trk[4]);cv_line(148,75,152,79,ux.trk[0]);}
-   cv_text(5,94,&AF_S,"OCT-/+ HELP; HOLD PLAY EXIT",T_MID);cv_blit(0,half?128:0);
+   cv_text(5,94,&AF_S,"OCT HELP; PLAY RUN",T_MID);cv_blit(0,half?128:0);
   }return;
  }
 
  const gen_t*g=&s.g;char b[40];cv_begin(240,112,T_BG);
  cv_text(5,1,&AF_M,GN_CUE[g->cue],ux.trk[2]);
  if(g->cue==GN_TAIL)str_cpy(b,"TAIL",40);
- else if(!g->running)str_cpy(b,"PRESS INTRO",40);
+ else if(!g->running)str_cpy(b,"PLAY / INTRO",40);
  else{memcpy(b,"BAR ",4);fmt_int(b+4,g->bar+1);}
  cv_text(110,3,&AF_S,b,T_TEXT);
  if(g->pending){memcpy(b,"NEXT ",5);str_cpy(b+5,GN_CUE[g->pending],35);cv_text(48,3,&AF_S,b,T_MID);}

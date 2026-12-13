@@ -1688,11 +1688,28 @@ static int lane_view(void)
     return bad;
 }
 
+static int performance_unmute(void)
+{
+    int bad=0;reset();gen_enter();
+    uint8_t a[4]={0,P_MUTE,0,64};
+    gn.muted=1;request(ED_SET,a,4);
+    bad+=check("Performance: selected-track SET unmute clears latch even when source already zero",!gn.muted&&!trk[0].p[P_MUTE]);
+    a[0]=0;a[1]=P_PAN;gn.muted=1;request(ED_SET,a,4);
+    bad+=check("Performance: unrelated selected-track edits preserve mute latch",gn.muted==1);
+    a[0]=0;a[1]=P_MUTE;gn.muted=1;request(ED_TRACK_PARAM,a,4);
+    bad+=check("Performance: addressed parameter unmute clears latch",!gn.muted);
+    a[0]=0;a[1]=0;a[2]=64;a[3]=0;gn.muted=1;request(ED_TRACK_MIX,a,4);
+    bad+=check("Performance: TRACK_MIX unmute clears latch",!gn.muted);
+    gn.muted=1;midi_cc_set(&trk[0],P_MUTE,0);
+    bad+=check("Performance: MIDI unmute clears latch even at unchanged source value",!gn.muted);
+    gen_exit();return bad;
+}
+
 int main(void)
 {
     int bad = preferences() + retired_practice() + motion_locks() + wide_ids() + framing() + uart_recovery() + steps() + samples() + smp_mix() + arp_cmd() + song_protocol() + malformed_saves() +
               fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired() +
-              light_tracks() + preset_more() + transport_names() + song_cmds() + song2_cmds() + custom_colors() + lane_view();
+              light_tracks() + preset_more() + transport_names() + song_cmds() + song2_cmds() + custom_colors() + lane_view() + performance_unmute();
     printf("%s\n", bad ? "EDITOR TEST FAILED" : "editor test passed");
     return bad != 0;
 }

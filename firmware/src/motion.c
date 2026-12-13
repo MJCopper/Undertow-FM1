@@ -115,7 +115,7 @@ static void motion_restore(track_t *t)
 {
     uint32_t k = trk_index(t), id, f = motion_guard();
     for (id = 0; id < P_COUNT; id++)
-        if ((motion_active[k][id / 32u] >> (id % 32u)) & 1u) t->p[id] = motion_base[k][id];
+        if ((motion_active[k][id / 32u] >> (id % 32u)) & 1u) {throw_written(k,id);t->p[id] = motion_base[k][id];}
     memset(motion_active[k], 0, sizeof motion_active[k]);
     memset(motion_locked[k], 0, sizeof motion_locked[k]);
     motion_unguard(f);
@@ -124,7 +124,7 @@ static void motion_rebase(track_t *t)
 {
     uint32_t k = trk_index(t), f = motion_guard();
     motion_restore(t);
-    memcpy(motion_base[k], t->p, sizeof t->p);
+    throw_snapshot(t,motion_base[k]);
     motion_base_valid = (uint8_t)((motion_base_valid & ~(1u << k)) | (song.playing ? 1u << k : 0u));
     motion_unguard(f);
 }
@@ -133,7 +133,7 @@ static void motion_begin(void)
     uint32_t k;
     for (k = 0; k < NTRK; k++) {
         motion_restore(&trk[k]);
-        memcpy(motion_base[k], trk[k].p, sizeof trk[k].p);
+        throw_snapshot(&trk[k],motion_base[k]);
     }
     motion_base_valid = (1u << NTRK) - 1u;
 }
@@ -269,7 +269,7 @@ static __attribute__((noinline)) void motion_unlock(track_t *t, uint32_t step, c
             best = s;
             v = (int16_t)param_fit(param_desc_of(eng_idx(t->eng_req), id), e->value);
         }
-        t->p[id] = v;
+        throw_written(k,id);t->p[id] = v;
     }
     memset(motion_locked[k], 0, sizeof motion_locked[k]);
 }
@@ -279,7 +279,7 @@ static __attribute__((noinline)) void motion_step(track_t *t, uint32_t step, con
     uint32_t k = trk_index(t), i, w, any = 0;
     if (!((m->on >> k) & 1u)) return;
     if (!((motion_base_valid >> k) & 1u)) {
-        memcpy(motion_base[k], t->p, sizeof t->p);
+        throw_snapshot(t,motion_base[k]);
         motion_base_valid |= (uint8_t)(1u << k);
     }
     for (w = 0; w < (P_COUNT + 31u) / 32u; w++)
@@ -291,7 +291,7 @@ static __attribute__((noinline)) void motion_step(track_t *t, uint32_t step, con
         uint32_t id = MOTION_ID(e);
         if (e->place != (k << 6 | step) || (e->lock && !play)) continue;
         const param_desc_t *d = param_desc_of(eng_idx(t->eng_req), id);
-        t->p[id] = (int16_t)param_fit(d, e->value);
+        throw_written(k,id);t->p[id] = (int16_t)param_fit(d, e->value);
         motion_active[k][id / 32u] |= 1u << (id % 32u);
         if (e->lock)
             motion_locked[k][id / 32u] |= 1u << (id % 32u);

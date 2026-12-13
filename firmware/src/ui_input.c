@@ -296,7 +296,7 @@ static uint32_t step_leds(void)
  * dark; 0: the keys held and the notes playing, over the idle glow */
 static int keys_own(void)
 {
-    return gn.on || practice_active() || (name_on() && !ui.menu) || ui.layer || grid_on()
+    return gn.visible || practice_active() || (name_on() && !ui.menu) || ui.layer || grid_on()
 #if UNDERTOW_SLICE
            || (!ui.menu && !name_on() && slice_page_on())
 #endif
@@ -343,7 +343,7 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     uint32_t c;
     if (br)
         *br = 0;
-    if(gn.on)return gen_leds(br);
+    if(gn.visible)return gen_leds(br);
     if (practice_active()) {
         uint32_t note = practice_target();
         return !practice_key_guide_off && !practice.pick && !practice.options && note >= 53u && note <= 79u ? 1u << (note - 53u) : 0u;
@@ -407,13 +407,13 @@ static void ui_leds(void)
         led_pos_init();
         ready = 1;
     }
-    if (!ui.layer || FAM_BTN[fam] != layer_btn())
+    if (!gn.visible && (!ui.layer || FAM_BTN[fam] != layer_btn()))
         led_put(nl, panel.btn[FAM_BTN[fam]], 1);
     if ((k = arp_led()) != 2u && (!ui.layer || layer_btn() != B_ARP))
-        led_put(nl, panel.btn[B_ARP], FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
+        led_put(nl, panel.btn[B_ARP], !gn.visible && FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
     if (!ui.layer && (perf_latched || perf_k[0] || perf_k[1] || perf_k[2] || perf_k[3]))
         led_put(nl, panel.btn[B_FX], 1);                /* FX LATCH: lit while an effect or a macro is on */
-    if (ui.layer)                                       /* the layer's button breathes while its map is up */
+    if (!gn.visible && ui.layer)                        /* the layer's button breathes while its map is up */
         led_put(nb, panel.btn[layer_btn()], 1);
     led_put(mode == LEDS_INV ? nb : nl, panel.btn[B_REC], song.rec != 0u && ui.layer != LAYER_REC);   /* (its layer:
                                                          * it breathes; (2.7, #134) INV: armed, it breathes) */
@@ -423,7 +423,7 @@ static void ui_leds(void)
     led_put(nb, panel.btn[B_OCTUP], (int)(k & OCT_BREATH));
     led_put(nb, panel.btn[B_OCTDN], (k & OCT_BREATH_DN) != 0u);
     c = key_leds(&br);
-    g = gn.on || !keys_map ? 0u : grid_on() && !ui.layer && !name_on() ? grid_glow() : 0u;   /* (key_leds: the grid's map) */
+    g = gn.visible || !keys_map ? 0u : grid_on() && !ui.layer && !name_on() ? grid_glow() : 0u;   /* (key_leds: the grid's map) */
     beat = g ? grid_beats() & ~c : 0u;                  /* (the grid's empty beat starts: brighter than the glow) */
     sc = keys_map ? 0u : scale_leds(&sr);               /* SCALE LEDS: the scale's keys mid, the root's lit (#108) */
     for (k = 0; k < 27u; k++) {
@@ -433,7 +433,7 @@ static void ui_leds(void)
         led_put(keys_map ? og : nd, LED_KEY0 + k, keys_map ? (int)(practice_active() || ((g >> k) & 1u)) : !sc || (mode == LEDS_INV && rt));
         led_put(nb, LED_KEY0 + k, (int)((br >> k) & 1u));
         /* Performance: inactive actions are off; family/lock/clear/setup and active cues stay bright. */
-        if(gn.on&&((c>>k)&1u)&&!key_black(k)&&!(((gen_active_bit()|0x40c1a80u)>>k)&1u)){
+        if(gn.visible&&((c>>k)&1u)&&!key_black(k)&&!(((gen_active_bit()|0x40c1a80u)>>k)&1u)){
             led_clear(own,LED_KEY0+k);
         }
         if (!sc)
@@ -516,6 +516,7 @@ static void tracks_edit(uint32_t slot, int32_t steps)
     switch (slot) {
     case 3:
         t->p[P_MUTE] = (int16_t)(steps > 0);
+        if(steps<0)gen_unmute(song.sel);
         ml_knob(t, P_MUTE);                             /* ((1.3) MIDI LEARN: picked) */
         return;
     case 0:
@@ -578,11 +579,15 @@ static int rec_tap(void)                                /* 1: the arming changed
 
 /* PLAY: start or stop (a count-in: stop); GLO held: RESTART. (Undertow U1) on every screen, the menu and a dialog too */
 static int layer_play(void);
+static void song_rewind(void);
 static void play_press(void)
 {
     sl_on = 0;                                          /* ((2.5) a PLAY of its own: not SONG's entry (seq.c seq_go) */
     if (layer_play())
         return;
+    if(gn.on&&!song.playing&&!seq_counting()) {
+        if(gn.follow)song_rewind();gn.time_ms=fm1_ms;gn.armed=2;transport_req=1;return;
+    }
     if (lists.song == SONG_ONCE && !song.playing && !seq_counting()) {
         song_top();                                     /* ((2.0, #47) SONG ONCE: from every track's first entry) */
     } else if (song.playing || seq_counting()) {
@@ -2062,7 +2067,7 @@ static void select_turn(int32_t s)
     }
 }
 
-/* HOME / REC / SAVE: tap on release, hold 0.7 s fires once. t0 = press time | 1,
+/* HOME / SAVE / normal-screen PLAY: tap on release; configured HOLD fires once. t0 = press time | 1,
  * bit 1 = fired (or swallowed: then the release is no tap either) */
 enum { BT_NONE, BT_TAP, BT_HOLD };
 static uint32_t btn_hold(uint32_t *t0, uint32_t label, uint32_t now, int hold_ok)
@@ -2350,11 +2355,10 @@ static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
     if (project_transfer_busy) {
-        if(gn_ui.down || (fm1_in.buttons & (1u<<panel.btn[B_PLAY])))gn_ui.blocked=1;
-        gn_ui.down=0;
+        gn_ui.nav=gn_ui.enter=gn_ui.play_at=0;
         for (uint32_t i = 0; i < NE; i++) (void)fm1_enc_take(i);
         kb_prev = fm1_in.notes;
-        return;
+        goto gen_done;
     }
     uint32_t home, save;
     int rec_own;
@@ -2386,17 +2390,17 @@ static void ui_input(void)
     ml_poll();                                          /* ((1.3) MIDI LEARN: a CC came for the picked parameter) */
     free_hint();                                        /* ((2.5) a phrase played stopped: how to keep it, once) */
     if (scr_input(pressed, notes)) {                    /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
-        if (gn_ui.down || ((fm1_in.buttons >> panel.btn[B_PLAY]) & 1u)) gn_ui.blocked = 1;
-        gn_ui.down = 0;
+        gn_ui.nav=gn_ui.enter=gn_ui.play_at=0;
         if (((pressed >> panel.btn[B_PLAY]) & 1u) && (song.playing || seq_counting()))
             transport_req = 2;                          /* (Undertow U1) .. but PLAY still stops the music */
-        return;                                         /* (before the buttons' timers: no tap or hold after it) */
+        goto gen_done;                                         /* (before the buttons' timers: no tap or hold after it) */
     }
-    if(gen_input(pressed,notes,now)){home_long=0;return;}
+    if(gen_input(pressed,notes,now)){home_long=0;goto gen_done;}
+    if(gn_ui.enter|gn_ui.play_at)pressed&=~(1u<<panel.btn[B_PLAY]);
     if (practice_active()) {
         practice_input(pressed);
         home_long = 0;
-        return;
+        goto gen_done;
     }
     if (((pressed >> panel.btn[B_OCTUP]) & 1u) &&      /* ((1.3) MOMENTARY: OCT+ with LFO held: kept (no octave); (2.0, */
         (mom_keep(mom_down(), fx_map()) | (layer_open() == LAYER_PERF && throw_keep()))) {   /* D 2A) */
@@ -2575,7 +2579,7 @@ static void ui_input(void)
         ui.pg_down = 0;
         if (!ui.home_t0)
             menu_input(oct);
-        return;
+        goto gen_done;
     }
     if (name_on() && !ui.confirm) {                     /* NAME: the keys type, KNOB 1 / 2, OCT+ / OCT- (ui_name.c); */
         if (ui.save_t0)                                 /* SAVE does nothing */
@@ -2585,7 +2589,7 @@ static void ui_input(void)
                                                          * editor) so the name can be saved; it never starts one */
         ui.pg_down = 0;
         name_input(notes, oct);
-        return;
+        goto gen_done;
     }
     if (fr.on) {                                        /* ((2.5) a FREE TAKE's picker (ui_take.c): KNOB 1..4 and PLAY; OCT+
                                                          * keeps it, OCT- puts the track back; nothing else reacts */
@@ -2601,7 +2605,7 @@ static void ui_input(void)
             play_press();
         ui.pg_down = 0;
         enc_drop();
-        return;
+        goto gen_done;
     }
     if (save == BT_HOLD)                                /* SAVE held: undo, one level back (ui.c undo_step) */
         undo_step(0);                                   /* (Undertow: one level back; OCT- / OCT+ then: ui.undo_w) */
@@ -2670,7 +2674,7 @@ static void ui_input(void)
         }
         ui.pg_down = 0;
         enc_drop();
-        return;
+        goto gen_done;
     }
     if (lytap)                                          /* a layer's button acts on release (held: the layer) */
         layer_tap(lytap);
@@ -2715,7 +2719,7 @@ static void ui_input(void)
                                                          * ((1.3) MIDI LEARN: below) */
                 break;
             if (home_practice() && !lay && !shift_held() && !fr.on) {
-                if (b == B_OCTUP) { practice_open(); enc_drop(); return; }
+                if (b == B_OCTUP) { practice_open(); enc_drop(); goto gen_done; }
                 break;
             }
             if (shift_held() && song.seq_mode && !ui.home &&   /* ((2.0) SHIFT + OCT- / OCT+ on NOTES, FEEL: COPY, */
@@ -2869,6 +2873,8 @@ static void ui_input(void)
         }
     }
     ui_notices();
+gen_done:
+    gen_finish_input();
 }
 
 /* ---------------------------------------------------- panel setup --- */

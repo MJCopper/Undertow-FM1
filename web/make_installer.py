@@ -3,7 +3,7 @@
 # (custom) undertow's installer page for its GitHub Pages site, from Undertow's web/index_pkg.html: the same installer
 # (package, USB transfer and current backup modules inlined, as web/make_site.py does) with the fork's package, name and
 # links. The site's layout is flat (installer/, editor/, firmware/), not make_site.py's webapp/installer/.
-#   web/make_installer.py build/undertow.fwsc "Undertow v2.7.2" site
+#   web/make_installer.py build/undertow.fwsc "v1.1" site
 #     -> site/installer/index.html, site/firmware/undertow.fwsc (+ LICENSE, LICENSING.md, LICENSES/)
 import html as H
 import json

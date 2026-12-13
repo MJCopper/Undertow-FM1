@@ -181,9 +181,10 @@ static void ed_load_after(const ed_load_t *b)
             ed_w.v[i] = TSEL->p[i];
 }
 static int ed_room(void) { return so_w - so_r + 8u <= SXQ / 2u; }
-static void ed_known(uint32_t k, uint32_t id)            /* the editor's own change of trk[k].p[id]: no push */
+static __attribute__((noinline,minsize)) void ed_known(uint32_t k, uint32_t id)            /* the editor's own change of trk[k].p[id]: no push */
 {
     uint32_t j;
+    if(id==P_MUTE&&!trk[k].p[id])gen_unmute(k);
     if (k == song.sel) {
         ed_w.v[id] = trk[k].p[id];
         return;
@@ -657,7 +658,8 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
                 }
             }
             ui.force = 1;
-            ed_w.v[a[0] == 1u ? P_COUNT + a[1] : ED_TID(a[0], a[1])] = *vp;   /* the editor's own change: no push */
+            if(a[0]==1u)ed_w.v[P_COUNT+a[1]]=*vp;
+            else ed_known(song.sel,ED_TID(a[0],a[1])); /* includes explicit unmute, even at the same value */
         }
         ed_b(a[0]);
         ed_b(a[1]);
@@ -967,6 +969,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         if (na >= 10u) {
             ed_step_put(st, a + 2, na - 2u);
             gen_vis_clear(a[0]);
+            gn.event_valid[a[0]]=0;
         }
         if (a[0] == song.sel)
             ed_w.st[a[1]] = ed_step_sig(st);

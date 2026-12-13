@@ -18,7 +18,7 @@ static int gen_bipolar(unsigned page,unsigned col){return (0x24bu>>(page*4+col))
 /* Signed quadratic response: half travel gives a quarter of full effect. */
 static __attribute__((noinline)) int gen_amount(int v,int scale){return v*(v<0?-v:v)/scale;}
 typedef struct {
- volatile uint8_t on,running,armed,cue,pending,finish,dirty;
+ volatile uint8_t on,visible,running,armed,cue,pending,finish,dirty;
  uint8_t targets,page,span,active_span,meter,follow,interval,lead[2],drums,protect,locked;
  struct {uint32_t start,end;uint8_t active,pending;} overlay[2];
  int16_t value[4][4];
@@ -33,6 +33,11 @@ typedef struct {
  uint32_t time_ms; /* Start tick while running/armed; elapsed milliseconds in READY. */
 } gen_t;
 static gen_t gn;
+static uint32_t gen_silent_keys;
+/* Explicit mixer edits can release a performance latch; automation never does. */
+static void gen_unmute(unsigned k){gn.muted&=(uint8_t)~(1u<<k);gn.dirty=1;}
+static int gen_muted(unsigned k){return trk[k].p[P_MUTE]|((gn.muted>>k)&1u);}
+
 _Static_assert(__builtin_offsetof(gen_t,break_fade)==__builtin_offsetof(gen_t,fade)+sizeof gn.fade,"adjacent fade phases");
 /* Display-only history: one bounded page per track, never used by playback. */
 enum { GV_SOURCE=1,GV_TRIGGER=2,GV_MISS=4,GV_TIE=8,GV_REPEAT=16,GV_CHORD=32,GV_VALID=64,GV_LATE=128 };
@@ -64,16 +69,16 @@ static inline __attribute__((always_inline)) void gen_restore(void) {gen_reset_c
 static __attribute__((noinline)) void gen_stopped(void) {
  if(gn.on){gn.time_ms=gen_elapsed_ms(&gn);gn.running=gn.armed=0;gen_reset_cues(0);memset(gn.break_fade,0,sizeof gn.break_fade);}
 }
-static void gen_exit(void) {gen_restore();gn.on=gn.running=gn.armed=0;}
+static void gen_exit(void) {gen_restore();gn.on=gn.visible=gn.running=gn.armed=0;}
 static __attribute__((noinline)) void gen_enter(void) {
- memset(&gn,0,sizeof gn);gen_vis_reset();gn.on=1;gn.span=gn.active_span=8;gn.interval=4;gn.targets=3;gn.lead[1]=1;gn.drums=5;gn.protect=1;gn.seed=0x534b4946u;
+ memset(&gn,0,sizeof gn);gen_silent_keys=0;gen_vis_reset();gn.on=gn.visible=1;gn.span=gn.active_span=8;gn.interval=4;gn.targets=3;gn.lead[1]=1;gn.drums=5;gn.protect=1;gn.seed=0x534b4946u;
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=32768;gn.dirty=1;
 }
 static __attribute__((noinline)) void gen_started(void) {
  if(!gn.on)return;
- gen_vis_reset();gn.running=1;gn.armed=0;gn.samples=gn.step=gn.bar=gn.start=0;gn.cue=GN_INTRO;gn.active_span=gn.span; /* STOP/entry already cleared queued actions. */
+ unsigned direct=gn.armed==2;gen_vis_reset();gn.running=1;gn.armed=0;gn.samples=gn.step=gn.bar=gn.start=0;gn.cue=direct?GN_MAIN:GN_INTRO;gn.active_span=gn.span; /* STOP/entry already cleared queued actions. */
  memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);
- for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=0;gn.dirty=1;
+ for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=direct?32768:0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) void gen_request(uint32_t cue) {
  if(!gn.on||cue<GN_INTRO||cue>=GN_TAIL)return;

@@ -1859,10 +1859,10 @@ static void mix_block(int32_t *out, uint32_t n)
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_e[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
-    if (thr_out && !gn.on)
+    if (thr_out)
         throw_on(n);                                    /* (Undertow) the throws on for the block, its events too */
     events_block(n);
-    if(gn.on&&gn.cue==GN_TAIL&&gn.tail_clear){gen_tail_audio(out,n);return;}
+    if(gn.on&&gn.cue==GN_TAIL&&gn.tail_clear){if(thr_on)throw_off();gen_tail_audio(out,n);return;}
     gen_on();
     dblock++;                                           /* (custom) the MD kits' metal bank: once a block (md/dm_metal.c) */
     duck_block(n);                                      /* (Undertow) the ducking's gains (duck.c) */
@@ -1899,12 +1899,11 @@ static void mix_block(int32_t *out, uint32_t n)
     for (i = 0; i < NPART; i++)
         MIX_PART(&trk[i], n);
 #endif
-    if (thr_on)
-        throw_off();                                    /* (Undertow) .. and off: nothing else sees them */
     if (perf)                                           /* ((2.5) a stereo delay: THROW and DUB left and right) */
         AUDIO_FAR(perf_pre)(mix_l, mix_r, send_d, song.g[G_DMODE] != DM_MONO ? send_e : 0, send_r, n);
     fx_buses(send_c, send_d, send_e, send_r, wet, n);
     gen_off();
+    if(thr_on)throw_off();
     if (hl.side)
         rev_side_mix(mix_l, mix_r, n);                  /* HALL, (2.5) a stereo delay and chorus: stereo */
     if (song.g[G_MBMIX])

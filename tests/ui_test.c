@@ -243,6 +243,15 @@ static void press(uint32_t label)                 /* a tap: down, a frame, up, a
     fm1_in.buttons &= ~(1u << panel.btn[label]);
     frame();
 }
+/* General editor/transport regressions step through the new Performance entry
+ * before toggling transport, then leave that temporary test session.
+ * Raw PLAY navigation and its press/release lifecycle are covered by the
+ * generative panel/session tests, which use press(B_PLAY). */
+static void transport_tap(void){
+    unsigned session=gn.on;
+    press(B_PLAY);
+    if(!session&&gn.on){press(B_PLAY);gen_exit();ui.force=1;frame();}
+}
 static void frames(uint32_t ms) { uint32_t i; for (i = 0; i < ms / 16u; i++) frame(); }
 /* (2.0, D 2A) MENU > CONTROL > RETURN set */
 static void ret_set(uint32_t m) { menu_put(MI_RETURN, m); }
@@ -1039,7 +1048,7 @@ static int test_clock_wait(void)
     ui_power_on();
     song.g[G_CLOCK] = 1;
     events_block(CTL);
-    press(B_PLAY); events_block(CTL);
+    transport_tap(); events_block(CTL);
     frames_ev(400, 0);
     ok = song.playing && !msg_is("WAITING FOR USB CLOCK");
     frames_ev(300, 0);                                  /* ((2.2) 0.5 s without one: stopped, and it says so) */
@@ -1047,7 +1056,7 @@ static int test_clock_wait(void)
     ui.msg_t = 0; ui.msg2[0] = 0;
     frames_ev(2000, 0);
     ok &= !msg_is("WAITING FOR USB CLOCK");             /* (once) */
-    press(B_PLAY); events_block(CTL);
+    transport_tap(); events_block(CTL);
     frames_ev(1500, 1);                                 /* (the clock comes) */
     ok &= song.playing && !msg_is("WAITING FOR USB CLOCK");
     song.g[G_CLOCK] = 0;
@@ -1501,7 +1510,7 @@ static int test_menu_tabs(void)
                  "tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
                  mtab_rows(MTAB_DISPLAY) == 6u && mtab_rows(MTAB_CONTROL) == 7u && mtab_rows(MTAB_AUDIO) == 9u &&   /* (#27; (2.0) RETURN; (2.5) KEEP SENDS; AUDIO: SYNC OUT, PPQN, INVERT) */
-                 mtab_rows(MTAB_SYSTEM) == 6u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && mtab_rows(MTAB_PRACTICE) == 0u);   /* ((Undertow) SYSTEM: CPU
+                 mtab_rows(MTAB_SYSTEM) == 8u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && mtab_rows(MTAB_PRACTICE) == 0u);   /* ((Undertow) SYSTEM: CPU
                                                          * CLOCK; (Undertow 2.0) USB SERIAL with the console only; (2.2)
                                                          * MIDI: CLOCK OUT, AUTO CHANNEL, NOTES OUT, CC OUT, THRU, REMOTE) */
 
@@ -1716,7 +1725,7 @@ static int test_menu_tabs(void)
     hold(B_HOME);
     bad += check("MENU: HOME pressed closes it, held too (no reopen); held opens it again at the same tab and row",
                  ok && ui.menu == 1 && ui.menu_sel == MI_USB);
-    turn(EN_ALGO, 1); turn(EN_PRESET, -1);            /* SYSTEM: ABOUT */
+    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); /* SYSTEM: past END PERFORMANCE and PROJECTS to ABOUT */
     ok = ui.menu_sel == MI_ABOUT;
     frame();
     ok &= oct_leds() == OCT_BREATH;                     /* (OCT+ opens, OCT- does nothing: dark) */
@@ -2155,7 +2164,7 @@ static int test_product_ux(void)
     ui_power_on(); song.rec = 1; seq_start(); go_home();
     int16_t baseline = TSEL->p[P_E0]; turn(EN_K1, 1);
     bad += check("REC plus a sound knob records motion through the UI", motion_count(TSEL) == 1 && motion_enabled(TSEL));
-    press(B_PLAY); events_block(32);
+    transport_tap(); events_block(32);
     bad += check("stopping returns the original sound after a recorded knob gesture", TSEL->p[P_E0] == baseline);
     go_page(GR_EVENTS); turn(EN_K1, -20); turn(EN_K2, -1);   /* ((U3, R5) the list's top row: PLAY OFF) */
     bad += check("#93 the page is AUTOMATION (U3: the list, its top row)", str_eq(cur_page()->title, "AUTOMATION") && ui.ev_top);
@@ -2181,7 +2190,7 @@ static int test_product_ux(void)
         song.rec = 1; seq_start(); go_home(); turn(EN_K1, 1); frame();
         ok &= card_motion(0) && !card_motion(1) && !card_motion(2) && !card_motion(3);
         bad += check("MOTION: a recorded knob marks its HOME card (and no other)", ok && motion_count(TSEL) == 1);
-        song.rec = 0; press(B_PLAY); events_block(32); frame();
+        song.rec = 0; transport_tap(); events_block(32); frame();
         ok = card_motion(0);
         auto_top(); turn(EN_K2, -1); go_home(); frame();
         ok &= !card_motion(0) && motion_count(TSEL) == 1;
@@ -2501,7 +2510,7 @@ static int test_layer(void)
     /* buttons in the layer: PLAY works, SAVE, HOME, a page button are swallowed */
     ui_power_on();
     btn_down(B_FX); frame();
-    press(B_PLAY);
+    transport_tap();
     ok = transport_req == 1u && ui.layer == LAYER_FX;
     transport_req = 0;
     press(B_SAVE); ok &= ui.home;
@@ -3121,13 +3130,13 @@ static int test_quick_layers(void)
                      str_eq(cur_page()->title, "ENV"));
     }
     song.playing = 1; transport_req = 0;
-    btn_down(B_GLO); frame(); press(B_PLAY);
+    btn_down(B_GLO); frame(); transport_tap();
     ok = transport_req == 3u;
     events_block(CTL);
     ok &= song.playing && transport_req == 0u;
     btn_up(B_GLO); frame();
     stop_transport();
-    btn_down(B_GLO); frame(); press(B_PLAY);
+    btn_down(B_GLO); frame(); transport_tap();
     ok &= transport_req == 1u;
     btn_up(B_GLO); frame(); transport_req = 0;
     bad += check("GLO + PLAY: RESTART playing (from the top, not stopped); stopped: PLAY", ok);
@@ -3141,7 +3150,7 @@ static int test_quick_layers(void)
         bank_put(0, 1, 0);
         lists.song = 1;
         song.playing = 1; transport_req = 0;
-        btn_down(B_GLO); frame(); press(B_PLAY);
+        btn_down(B_GLO); frame(); transport_tap();
         ok = bank_cur(0) == 0u && trk[0].step[0].note[0] == 50 && transport_req == 1u;
         btn_up(B_GLO); frame(); transport_req = 0;
         lists.song = 0;
@@ -3149,15 +3158,15 @@ static int test_quick_layers(void)
         bad += check("  SONG on: every track from its list's first entry (T1 on B: A), then PLAY", ok);
         (void)ent_go(0, 1);                             /* ((2.0, #47) SONG ONCE: PLAY alone from the top; playing, */
         lists.song = SONG_ONCE;                         /* a stop) */
-        press(B_PLAY);
+        play_press();frame();frame();
         ok = bank_cur(0) == 0u && trk[0].step[0].note[0] == 50 && transport_req == 1u;
         song.playing = 1; transport_req = 0;
-        press(B_PLAY);
+        play_press();frame();frame();
         ok &= transport_req == 2u && bank_cur(0) == 0u;
         lists.song = 0;
         transport_req = 0;
         stop_transport();
-        bad += check("  SONG ONCE: PLAY from every track's first entry (T1 on B: A); playing, PLAY stops", ok);
+        bad += check("  SONG ONCE transport action starts from every track's first entry (T1 on B: A); playing, PLAY stops", ok);
     }
     usb.config = 0;
 
@@ -3311,9 +3320,9 @@ static int test_bughunt_ui(void)
                  name_on() && !song.rec && !transport_req && !song.playing);
     ui_power_on(); hold(B_HOME); press(B_REC);
     bad += check("REC in the menu does nothing", ui.menu && !song.rec && !transport_req);
-    press(B_PLAY);                                      /* (Undertow U1) PLAY works over the menu */
+    transport_tap();                                      /* (Undertow U1) PLAY works over the menu */
     bad += check("..PLAY there starts the music (U1), the menu stays", ui.menu && transport_req == 1u);
-    frames(4); press(B_PLAY);
+    frames(4); transport_tap();
     bad += check("..and stops it", ui.menu && (transport_req == 2u || !song.playing));
     ui_power_on();
     up_ui(2, 5);
@@ -3638,7 +3647,7 @@ static int test_step_rec(void)
     cursor_set(4);                                                    /* (an empty step, away from the play head) */
     step_clear(&t->step[4]);
     frame();
-    press(B_PLAY);
+    transport_tap();
     events_block(CTL);
     ok = song.playing && live_rec_sel() && t->seq_idx < 2u;
     key_down(7); frame(); key_up(7); frame();
@@ -3824,7 +3833,7 @@ static int test_bughunt_ui2(void)
         uint32_t ok;
         ui_power_on(); go_page(GR_USER); ui.uslot = 3; press(B_OCTUP);
         ok = name_on();
-        press(B_PLAY); frame();
+        transport_tap(); frame();
         ok &= !transport_req && !song.playing && name_on();          /* stopped: PLAY starts nothing */
         press(B_REC); frame();
         ok &= !song.rec && !transport_req && name_on();
@@ -3833,7 +3842,7 @@ static int test_bughunt_ui2(void)
         ok &= name_on() && msg_is("STOP TO SAVE");
         press(B_REC); frame();
         ok &= !song.rec && !transport_req;
-        press(B_PLAY); frame();
+        transport_tap(); frame();
         ok &= transport_req == 2u && name_on();                       /* PLAY stops it, NAME stays */
         stop_transport();
         press(B_OCTUP);
@@ -4671,7 +4680,7 @@ static int test_screen_off(void)
     ok &= host_pw_n == n && host_bl;
     scr_idle(15000u);
     ok &= host_pw_n == n + 1u && !host_bl;
-    press(B_PLAY); frames(300u);                      /* PLAY wakes it, does not start the transport */
+    transport_tap(); frames(300u);                      /* PLAY wakes it, does not start the transport */
     ok &= scr_woke(n + 1u) && !song.playing && !transport_req;
     bad += check("SCREEN OFF: NEVER stays on for hours; 5 MIN goes dark after 5; PLAY to wake starts nothing", ok);
 
@@ -5642,7 +5651,7 @@ static int test_layer_lock(void)
     ui_power_on();
     go_title("ENV"); frame();
     shift_lock(B_FX); frames(100);
-    press(B_PLAY);
+    transport_tap();
     ok &= song.playing || transport_req;
     ok &= ui.lock == LAYER_FX;
     stop_transport();
@@ -5659,16 +5668,16 @@ static int test_layer_lock(void)
             shift_lock(PB[i]); frames(100);
             transport_req = 0;
             okk = ui.lock == PL[i];
-            press(B_PLAY);                              /* stopped: PLAY */
+            transport_tap();                              /* stopped: PLAY */
             okk &= transport_req == 1u;
             events_block(CTL);
             okk &= song.playing != 0;
             for (k = 0; k < 2u; k++) {                  /* playing: PLAY stops, twice over */
-                press(B_PLAY);
+                transport_tap();
                 okk &= transport_req == 2u;
                 events_block(CTL);
                 okk &= !song.playing && ui.lock == PL[i];
-                press(B_PLAY);
+                transport_tap();
                 okk &= transport_req == 1u;
                 events_block(CTL);
                 okk &= song.playing != 0;
@@ -5745,7 +5754,7 @@ static int test_rec_layer(void)
     bad += check("  (U2) REC arms / disarms on its press (HOME starts PLAY, STEP: step recording); held, no layer", ok);
     ui_power_on();
     btn_down(B_REC); frame();
-    press(B_PLAY);                                      /* REC + PLAY: armed, PLAY stops what REC started */
+    transport_tap();                                      /* REC + PLAY: armed, PLAY stops what REC started */
     ok = song.rec == 1u && !ui.layer;
     btn_up(B_REC); frame();
     ok &= song.rec == 1u && !ui.layer;
@@ -5879,7 +5888,7 @@ static int test_rec_layer(void)
     go_title("ENV"); frame();
     n = ui.page;
     rec_open(); frames(100);
-    press(B_PLAY);
+    transport_tap();
     ok = transport_req == 1u && ui.lock == LAYER_REC && ui.page == n && layer_locked();
     transport_req = 0;
     rec_close();
@@ -6631,7 +6640,7 @@ static int test_click_menu(void)
     frame();
     press(B_REC);                                       /* (#133: on STEP REC arms step recording, stopped) */
     ok = (song.rec & 1u) && transport_req == 0u && !live_rec_sel();
-    press(B_PLAY);
+    transport_tap();
     ok &= transport_req == 1u;
     events_block(CTL);
     ok &= seq_counting() && !song.playing && cin_left == 4u && live_rec_sel();
@@ -6651,20 +6660,20 @@ static int test_click_menu(void)
         ok &= (fm1_led[8] & 2u) != 0u;
     }
     bad += check("count-in from the UI: REC on STEP arms, PLAY counts in (STEP entry paused); 4 3 2 1 on screen; PLAY's green on the beats", ok);
-    press(B_PLAY);
+    transport_tap();
     ok = transport_req == 2u;
     events_block(CTL);
     frame();
     ok &= !seq_counting() && !song.playing && (song.rec & 1u) && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
     bad += check("PLAY while counting in stops it: nothing plays, still armed, the page back", ok);
-    press(B_PLAY);
+    transport_tap();
     events_block(CTL);
     ok = seq_counting() && cin_left == 4u;
     for (i = 0; i < 4u; i++) cin_beat();
     frame();
     ok &= !seq_counting() && song.playing && trk[0].seq_idx == 0u && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
     bad += check("PLAY armed and stopped: the count-in again; at its end the sequencer plays from step 1, the page back", ok);
-    press(B_PLAY);
+    transport_tap();
     events_block(CTL);
     menu_put(MI_COUNTIN, 0u);
     stop_transport();
@@ -7590,7 +7599,7 @@ static int test_u1(void)
     const param_desc_t *d;
     ui_power_on();
     confirm_open(CF_CLEAR_SEQ, 0);
-    press(B_PLAY);
+    transport_tap();
     bad += check("U1: PLAY over a dialog starts the music, the dialog stays", transport_req == 1u && ui.confirm == CF_CLEAR_SEQ);
     press(B_OCTDN); stop_transport();
 

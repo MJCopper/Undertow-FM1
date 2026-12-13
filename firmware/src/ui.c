@@ -1680,6 +1680,7 @@ static void load_end(track_t *t)
             motion_set_enabled(t, 1);
         load_mo = 0;
     }
+    gn.event_valid[trk_index(t)]=0;
     motion_rebase(t);
     undo.after = track_sig(t);
     undo.keep = 1;

@@ -28,25 +28,8 @@ static int neutral_render(void) {
 }
 int main(void) {
  int bad=0;
- /* Exercise held frames, not just down/up edges: ticks are microseconds here,
-  * and 24 ticks/us on the device. A tap must never meet the hold threshold. */
- for(uint32_t ms=16;ms<=560;ms+=136) {
-  fresh();material();btn_down(B_PLAY);frame();frames(ms);
-  bad+=check("GEN: short PLAY stays outside Performance until release",!gn.on&&!song.playing&&!transport_req);
-  btn_up(B_PLAY);frame();events_block(CTL);
-  bad+=check("GEN: short PLAY release starts normal playback",song.playing&&!gn.on);
- }
- fresh();material();btn_down(B_PLAY);frame();frames(576);frame();
- bad+=check("GEN: 592 ms held is below the Performance threshold",!gn.on&&!song.playing&&!transport_req);
- frame();bad+=check("GEN: 608 ms held enters stopped Performance",gn.on&&gn.cue==GN_READY&&!song.playing&&!transport_req);
- btn_up(B_PLAY);frame();bad+=check("GEN: releasing a true hold does not start playback",gn.on&&!song.playing&&!transport_req);
- fresh();material();host_ticks=UINT32_MAX-300000u;hold_play();
- bad+=check("GEN: PLAY hold survives hardware timer wrap",gn.on&&gn.cue==GN_READY&&!song.playing);
- fresh();material();
- btn_down(B_PLAY);frame();
- bad+=check("GEN: stopped PLAY press does not start audio",!song.playing&&!transport_req&&!gn.on);
- frames(640);bad+=check("GEN: hold PLAY enters READY without a start",gn.on&&!gn.running&&gn.cue==GN_READY&&!song.playing&&!transport_req);
- btn_up(B_PLAY);frame();bad+=check("GEN: long-press release cannot become a tap",!song.playing&&!transport_req);
+ fresh();material();press(B_PLAY);
+ bad+=check("GEN: single PLAY enters stopped Performance",gn.on&&gn.visible&&!song.playing&&!transport_req);
  key(0);events_block(CTL);bad+=check("GEN: INTRO starts the transport and cue",song.playing&&gn.running&&gn.cue==GN_INTRO);
  bars(7);bad+=check("GEN: default INTRO remains active through seven bars",gn.cue==GN_INTRO);
  bars(1);bad+=check("GEN: default INTRO lasts eight bars",gn.cue==GN_MAIN&&gn.bar==8);
@@ -60,7 +43,7 @@ int main(void) {
  bad+=check("GEN: OUTRO waits for effect tails",song.playing&&gn.cue==GN_TAIL);
  int32_t tail[2*CTL];for(unsigned j=0;j<FS*9/CTL&&song.playing;j++)mix_block(tail,CTL);
  bad+=check("GEN: OUTRO stops and stays READY",!song.playing&&gn.on&&gn.cue==GN_READY&&!gn.pending&&!gn.overlay[0].active);
- hold_play();bad+=check("GEN: hold PLAY exits stopped",!gn.on&&!song.playing);
+ hold_play();bad+=check("GEN: a held PLAY in READY requests one direct start",gn.on&&gn.visible&&transport_req==1);
  fresh();material();gen_enter();gen_request(GN_INTRO);seq_start();gen_restore();
  int curve=gen_amount(63,63)==63&&gen_amount(-63,63)==-63&&gen_amount(0,100)==0&&gen_amount(50,100)==25&&gen_amount(-50,100)==-25&&gen_amount(100,100)==100&&gen_amount(-100,100)==-100;
  for(int v=-99;v<=100;v++)curve&=gen_amount(v,100)>=gen_amount(v-1,100);
@@ -83,8 +66,7 @@ int main(void) {
  bad+=check("GEN: Repeats displays its actual curved probability",str_eq(value,"25"));
  gn.page=GN_DYNAMICS;gn.value[GN_DYNAMICS][1]=-32;gen_value(value,1,&gn);bad+=check("GEN: Gate displays its signed effective offset",str_eq(value,"-16"));
  seq_stop();gen_exit();
- fresh();material();press(B_PLAY);events_block(CTL);bad+=check("GEN: normal PLAY tap still starts",song.playing&&!gn.on);
- hold_play();bad+=check("GEN: holding from playback stops then enters",gn.on&&!song.playing);
+ fresh();material();seq_start();press(B_PLAY);bad+=check("GEN: PLAY enters over normal playback without stopping",gn.on&&gn.running&&song.playing);
  for(uint32_t k=0;k<27;k++) {key_down(k);keyboard_block();key_up(k);keyboard_block();}
  bad+=check("GEN: keyboard controls cannot sound notes or MIDI",!gates()&&!trk[0].nheld);
  fresh();material();gen_enter();gen_request(GN_INTRO);seq_start();gen_restore();
@@ -149,12 +131,12 @@ int main(void) {
  fm1_ms+=600;events_block(CTL);bad+=check("GEN: clock loss stops generated notes and returns READY",!song.playing&&gn.cue==GN_READY&&!gn.pending);
  gen_key(0);events_block(CTL);for(uint32_t j=0;j<110;j++){fm1_ms+=21;midi_enqueue(0x0fu|(0xF8u<<8),1);events_block(CTL);}
  bad+=check("GEN: INTRO recovers after external clock loss",gn.running&&song.playing&&gn.bar>=1);
- fresh();btn_down(B_PLAY);frame();project_transfer_busy=1;frames(640);project_transfer_busy=0;frame();btn_up(B_PLAY);frame();
+ fresh();project_transfer_busy=1;btn_down(B_PLAY);frame();frames(640);project_transfer_busy=0;frame();btn_up(B_PLAY);frame();
  bad+=check("GEN: a hold spanning a file transfer cannot trigger later",!gn.on&&!transport_req);gen_exit();
  fresh();material();for(unsigned k=0;k<NTRK;k++){trk[k].p[P_DLY]=30;trk[k].p[P_REV]=20;}
  bad+=check("GEN: full neutral render and DAC low bits match normal playback",neutral_render());
  fresh();material();gen_enter();press(B_PLAY);events_block(CTL);
- bad+=check("GEN: READY PLAY explains INTRO without starting",gn_ui.intro_hint&&!song.playing&&!gn.armed);
+ bad+=check("GEN: READY PLAY starts directly in MAIN",song.playing&&gn.running&&gn.cue==GN_MAIN);
  gen_request(GN_INTRO);seq_start();gen_restore();gen_request(GN_FILL);gen_request(GN_BUILD);
  bad+=check("GEN: BUILD and FILL queue independently",gn.pending==GN_BUILD&&gn.overlay[0].pending==1&&!gn.overlay[0].active);
  gen_request(GN_FILL);gen_request(GN_FILL);bad+=check("GEN: repeating pending FILL adds a bar",gn.pending==GN_BUILD&&gn.overlay[0].pending==3);
@@ -181,7 +163,7 @@ int main(void) {
  bad+=check("GEN: tail finish keeps mode latched in READY",gn.on&&!song.playing&&gn.cue==GN_READY&&!gn.tail_clear);
  fresh();material();cin_bars=1;song.rec=1;transport_req=1;events_block(CTL);
  bad+=check("GEN: ordinary armed PLAY still starts count-in",seq_counting()&&!song.playing);
- hold_play();events_block(CTL);bad+=check("GEN: holding PLAY cancels count-in and enters stopped READY",gn.on&&!seq_counting()&&!song.playing);
+ hold_play();events_block(CTL);bad+=check("GEN: normal PLAY hold stops count-in without entering Performance",!gn.on&&!seq_counting()&&!song.playing);seq_stop();gen_enter();
  gen_request(GN_INTRO);transport_req=1;events_block(CTL);
  bad+=check("GEN: explicit INTRO starts directly without record count-in",song.playing&&gn.running&&!seq_counting());cin_bars=0;
  gn.cue=GN_TAIL;gn.tail_clear=33;gn.finish=1;gen_restore();events_block(CTL);

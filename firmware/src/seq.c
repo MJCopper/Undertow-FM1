@@ -1341,7 +1341,8 @@ static void kb_outer(void)
  * with every small change in what it inlines (#74; a key's note to MIDI OUT here) */
 static __attribute__((noinline)) void keyboard_block(void)
 {
-    uint32_t cur = fm1_in.notes, ch, k;
+    gen_silent_keys&=fm1_in.notes;
+    uint32_t cur = fm1_in.notes&~gen_silent_keys, ch, k;
     uint32_t lay, fx;
 #if BOARD_SMK37
     kb_outer();
@@ -1355,7 +1356,6 @@ static __attribute__((noinline)) void keyboard_block(void)
         if ((ch & cur) >> k & 1u)
             cast_rec('V', k, fm1_in.key_vel[kb_bed(k)]);
 #endif
-    if (gn.on) { kb_prev = cur; return; }
     if (practice_active()) {
         for (k = 0; k < 27u; k++)
             if ((ch >> k) & 1u)
@@ -1376,6 +1376,8 @@ static __attribute__((noinline)) void keyboard_block(void)
         if (!((ch >> k) & 1u))
             continue;
         if ((cur >> k) & 1u) {                    /* the selected track; the key-up goes to the same one */
+            /* Performance owns new presses; the shared release path still owns existing notes. */
+            if(gn.visible){kb_note[k]=KB_SILENT;continue;}
             kb_again(k);
             kb_trk[k] = song.sel;
             if (kb_asleep) {                      /* (SCREEN OFF: the wake press is swallowed) */
@@ -1431,8 +1433,9 @@ static void mo_rt(uint32_t b, uint32_t due) { (void)mo_put(0x0Fu | b << 8, due);
 static void seq_start(void)
 {
     uint32_t i;
-    if (practice_active() || (gn.on && !gn.armed))
+    if (practice_active())
         return;
+    if(gn.on&&!gn.armed)gen_request(GN_INTRO);
     gen_started();
     if (clock_out()) {                             /* ((2.2) Start, and the first pulse with this block, step 0's) */
         mo_rt(0xFAu, mo.tick);
