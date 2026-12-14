@@ -23,7 +23,8 @@ typedef struct {
  struct {uint32_t start,end;uint8_t active,pending;} overlay[2];
  int16_t value[4][4];
  uint32_t samples,step,bar,start,seed;
- uint32_t pass[NTRK],lock_epoch[NTRK];
+ uint32_t pass[NTRK],lock_epoch[NTRK],melody_section[NTRK];
+ int8_t melody_pos[NTRK]; /* -1, 0, +1 steps from the original melody */
  step_t event[NTRK];uint8_t event_valid[NTRK];
  int32_t gain[NTRK];
  int16_t saved[NTRK][6],put[NTRK][6],feedback;
@@ -48,12 +49,12 @@ static __attribute__((noinline,minsize)) void gen_vis_reset(void){memset(&gv,0,s
 _Static_assert(sizeof gv<=416,"bounded Performance display history");
 static uint32_t gen_hash(uint32_t x) {x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;return x^(x>>16);}
 static uint32_t gen_random(uint32_t k,uint32_t i) {
- uint32_t epoch=gn.locked?gn.lock_epoch[k]:(gn.pass[k]?gn.pass[k]-1u:0u)/(gn.interval?gn.interval:4u);
+ uint32_t epoch=(gn.locked?gn.lock_epoch[k]:(gn.pass[k]?gn.pass[k]-1u:0u))/(gn.interval?gn.interval:4u);
  return gen_hash(gn.seed^(k*0x9e3779b9u)^(i*0x85ebca6bu)^(epoch*0xc2b2ae35u));
 }
 /* C5 clears the four effect banks, never performance/session state. */
 static __attribute__((noinline)) void gen_clear_effects(void) {
- memset(gn.value,0,sizeof gn.value);memset(gn.event_valid,0,sizeof gn.event_valid);gn.dirty=1;
+ memset(gn.value,0,sizeof gn.value);memset(gn.melody_pos,0,sizeof gn.melody_pos);memset(gn.melody_section,0,sizeof gn.melody_section);memset(gn.event_valid,0,sizeof gn.event_valid);gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) uint32_t gen_elapsed_ms(const gen_t*g){
  return g->running||g->armed?fm1_ms-g->time_ms:g->time_ms;
@@ -77,7 +78,7 @@ static __attribute__((noinline)) void gen_enter(void) {
 static __attribute__((noinline)) void gen_started(void) {
  if(!gn.on)return;
  unsigned direct=gn.armed==2;gen_vis_reset();gn.running=1;gn.armed=0;gn.samples=gn.step=gn.bar=gn.start=0;gn.cue=direct?GN_MAIN:GN_INTRO;gn.active_span=gn.span; /* STOP/entry already cleared queued actions. */
- memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);
+ memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);memset(gn.melody_section,0,sizeof gn.melody_section);
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=direct?32768:0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) void gen_request(uint32_t cue) {
@@ -227,18 +228,31 @@ static __attribute__((noinline,minsize)) void gen_fill_phrase(step_t *s,uint32_t
  s->hit|=(uint8_t)(2u|(1u<<(beat-last<3u?5u:6u)));s->acc|=2u;
  step_set_ratchet(s,1u);
 }
-/* At most one bounded source-pattern pass per chord voice; no audio-rate work. */
-static __attribute__((noinline,minsize)) int gen_melody_pitch(const track_t*t,int pitch,unsigned voice,unsigned h,unsigned distance){
- unsigned len=(unsigned)t->p[P_SLEN],near=h%len;
- for(unsigned n=0;n<len;n++){
-  const step_t *src=&t->step[near];
-  if(src->time==ST_NOTE&&src->n){
-   int candidate=src->note[voice%src->n],delta=candidate-pitch;
-   if(delta&&delta>=-(int)distance&&delta<=(int)distance)return candidate;
+/* One melody choice per track and two-bar section, independent of note density. */
+static uint32_t gen_melody_random(unsigned k){
+ uint32_t section=gn.bar/2u;
+ return gen_hash(gn.seed^(k*0x9e3779b9u)^(section*0xc2b2ae35u)^0x6d656c6fu);
+}
+/* Chord voices share one shift; only the supported pitch limits clip it. */
+static __attribute__((noinline,minsize)) int gen_melody_pitch(int pitch,int semitones,int octaves){
+ return clamp(pitch+semitones+octaves*12,24,108);
+}
+static __attribute__((noinline,minsize)) void gen_melody_apply(step_t *s,unsigned k){
+  if(s->time!=ST_NOTE)return;
+  uint32_t section=gn.bar/2u+1u;
+  if(gn.melody_section[k]!=section){
+   gn.melody_section[k]=section;
+   uint32_t mh=gen_melody_random(k);
+   if(!gn.locked&&(int)(mh%100u)<gn.value[GN_MELODY][0]){
+    int pos=gn.melody_pos[k];
+    /* One full-distance step: outer positions can only step back to centre. */
+    gn.melody_pos[k]=(int8_t)(pos?0:(gen_hash(mh^0x70697463u)&1u)?-1:1);
+   }
   }
-  if(++near==len)near=0;
- }
- return pitch;
+  int pos=gn.melody_pos[k],shift=pos*gn.value[GN_MELODY][1];
+  int octaves=pos?gn.value[GN_MELODY][2]:0;
+  for(uint32_t j=0;j<s->n;j++)
+   s->note[j]=(uint8_t)gen_melody_pitch(s->note[j],shift,octaves);
 }
 static __attribute__((noinline,minsize)) const step_t *gen_event(track_t *t,uint32_t idx) {
  uint32_t k=(uint32_t)(t-trk),len=(uint32_t)t->p[P_SLEN],h=gen_random(k,idx),drum=k==gn.drums&&drum_engine(t->engine);
@@ -265,18 +279,7 @@ static __attribute__((noinline,minsize)) const step_t *gen_event(track_t *t,uint
   if(!thin&&k==gn.lead[1]&&t->step[idx].time==ST_REST&&s->time==ST_REST&&a->step[idx%alen].time==ST_REST&&(int)(h%100u)<gn.value[GN_MELODY][3]) {
    for(uint32_t back=1;back<=alen;back++){const step_t*src=&a->step[(idx+alen-back)%alen];if(src->time==ST_NOTE&&src->n){*s=*src;s->n=1;s->vel=64;s->flags&=(uint8_t)~SF_ACCENT;step_set_ratchet(s,1);break;}}
   }
-  int vary=(int)((h>>8)%100u)<gn.value[GN_MELODY][0];
-  if(vary&&s->time==ST_NOTE) {
-   uint32_t distance=(uint32_t)gn.value[GN_MELODY][1];
-   for(uint32_t j=0;j<s->n;j++) {
-    int pitch=s->note[j];
-    if(vary){
-     if(distance)pitch=gen_melody_pitch(t,pitch,j,h>>16,distance);
-     pitch+=gn.value[GN_MELODY][2]*12;
-    }
-    s->note[j]=(uint8_t)clamp(pitch,24,108);
-   }
-  }
+  gen_melody_apply(s,k);
  }
  if(s->time==ST_NOTE) {
   int accent=selected?gn.value[GN_DYNAMICS][0]:0;

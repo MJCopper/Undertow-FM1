@@ -4,7 +4,15 @@ The product name is **Undertow**. Use `UNDERTOW_` for firmware build options,
 `undertow` for filenames, generated tables, firmware packages and WebAssembly
 modules, and `Undertow` for JavaScript namespaces. The source entry point is
 `firmware/src/undertow.c`; the installable package is `build/undertow.fwsc`.
-The master artwork is `UndertowLogo.png`.
+The website master artwork is `UndertowLogo.png`. The boot screen uses
+`UndertowLogoFirmware.png`: a 240 × 240 PNG with black background and artwork
+inside the central 240 × 138 area (rows 51–188). It is stored as compressed
+pixels at native resolution, with sixteen colours including shaded edges.
+Regenerate just the firmware artwork with:
+
+```sh
+python3 -c "from tools.make_logo import firmware; firmware()"
+```
 
 New portable files use `undertow-project`, `undertow-backup`,
 `undertow-library` and `undertow-patch`. Importers also accept their previous

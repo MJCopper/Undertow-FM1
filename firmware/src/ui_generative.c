@@ -50,7 +50,7 @@ static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  } else if(j<8)gn.page=(uint8_t)(j-4);
  else if(j==8)gen_request(GN_FILL);
  else if(j==9)gen_request(GN_BREAK);
- else if(j==10){gn.locked^=1;if(gn.locked)for(uint32_t k=0;k<NTRK;k++)gn.lock_epoch[k]=(gn.pass[k]?gn.pass[k]-1u:0u)/gn.interval;}
+ else if(j==10){gn.locked^=1;if(gn.locked){for(uint32_t k=0;k<NTRK;k++)gn.lock_epoch[k]=gn.pass[k]?gn.pass[k]-1u:0u;}}
  else if(j==11)gen_clear_effects();
  else if(j==12)gn.targets=(uint8_t)((1u<<gn.lead[0])|(1u<<gn.lead[1]));
  else if(j==13){gn.targets=(uint8_t)(1u<<gn.drums);}

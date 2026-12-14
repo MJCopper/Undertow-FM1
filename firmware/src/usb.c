@@ -477,6 +477,7 @@ static uint8_t usb_cdc_on = UNDERTOW_CDC_DEFAULT != 0;      /* the console is pr
 #endif
 #define UAC_AS_IF (AUD_IF + 2u - UNDERTOW_UAC_MIDI_LAST)        /* ((2.2) MIDI last: the audio streaming one is 1) */
 static const uint8_t STR0[4] = {4, 3, 0x09, 0x04};
+/* Preserve the original USB identity for flashing-tool compatibility. */
 static const uint8_t STR1[] = {42, 3, 'H', 0, 0xFC, 0, 'g', 0, 'e', 0, 'l', 0, 't', 0, 'o', 0, 'n', 0, ' ', 0, 'I', 0,
                                'n', 0, 's', 0, 't', 0, 'r', 0, 'u', 0, 'm', 0, 'e', 0, 'n', 0, 't', 0, 's', 0};
 #ifdef UNDERTOW_LOADER

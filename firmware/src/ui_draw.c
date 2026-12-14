@@ -1207,29 +1207,21 @@ static void draw_columns(void)
     }
 }
 
-/* Undertow master artwork, traced by tools/make_logo.py. Uses only the
- * existing canvas; no extra persistent RAM. */
+/* Native-resolution firmware artwork, compressed by tools/make_logo.py.
+ * Uses the existing canvas; no extra persistent RAM. */
 #include "undertow_logo.h"
 static void draw_splash(void) __attribute__((noinline));
 static void draw_splash(void)
 {
-    const uint8_t *p = UNDERTOW_SHAPE;
+    const uint8_t *p = UNDERTOW_RUN;
+    uint32_t pixel = 0;
     lcd_fill(0, 0, 240, 240, 0);
     cv_begin(UNDERTOW_W, UNDERTOW_H, 0);
-    while (p < UNDERTOW_SHAPE + sizeof UNDERTOW_SHAPE) {
-        uint32_t n = *p++, col = swap16(UNDERTOW_COL[*p++]);
-        const uint8_t *end = p + n*2u;
-        int32_t ax=end[-2], ay=end[-1];
-        /* Even/odd fill, including the inner contours of letters. */
-        do {
-            int32_t bx=p[0], by=p[1], y=ay<by?ay:by, stop=ay>by?ay:by;
-            p += 2;
-            for (; y < stop; y++) {
-                int32_t x=ax+(y-ay)*(bx-ax)/(by-ay);
-                for (; x < UNDERTOW_W; x++) cv_px[y*UNDERTOW_W+x] ^= col;
-            }
-            ax=bx; ay=by;
-        } while (p < end);
+    while (p < UNDERTOW_RUN + sizeof UNDERTOW_RUN) {
+        uint32_t run = *p++, col = swap16(UNDERTOW_COL[run & 15u]);
+        uint32_t count = (run >> 4) + 1u;
+        if (count == 16u) count += *p++;
+        while (count--) cv_px[pixel++] = col;
     }
     cv_blit((240u - UNDERTOW_W) / 2u, (240u - UNDERTOW_H) / 2u);
     lcd_sync();

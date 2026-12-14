@@ -98,9 +98,7 @@ int main(int argc,char**argv){
  for(unsigned page=0;page<GN_NPAGE;page++){gn.page=(uint8_t)page;before.page=(uint8_t)page;ui.force=1;gen_draw();immutable&=!memcmp(&before,&gn,sizeof gn);if(argc>1)picture(argv[1],names[page]);}
  gn.page=GN_RHYTHM;gn.value[GN_RHYTHM][2]=45;ui.force=1;gen_draw();
  int progress=1;for(unsigned y=19;y<25;y++){unsigned raw=host_screen[y*240+234];progress&=(((raw>>8)|(raw<<8))&65535)==T_SURF;}
- unsigned dot=84+((2*((gn.step%GN_METER[gn.meter])/2*2)+1)*152/32);
- for(unsigned y=27;y<31;y++)for(int dx=-4;dx<=4;dx++){unsigned raw=host_screen[y*240+dot+dx];uint16_t want=ux_mix(T_BG,T_MID,(4-(dx<0?-dx:dx))*25);progress&=(((raw>>8)|(raw<<8))&65535)==want;}
- bad+=check("GRAPH: the raised bar and white beat dot keep their height and fade to the background",progress);
+ bad+=check("GRAPH: the raised progress bar keeps its height",progress);
  int shaded=1;for(unsigned k=0;k<NTRK;k++){
   unsigned y=32+k*20+18,mid=host_screen[y*240+88],edge=host_screen[y*240+84],outside=host_screen[y*240+94];
   shaded&=(((mid>>8)|(mid<<8))&65535)==T_SURF&&(((edge>>8)|(edge<<8))&65535)==T_BG&&(((outside>>8)|(outside<<8))&65535)==T_BG;
@@ -108,26 +106,17 @@ int main(int argc,char**argv){
  unsigned previousLuma=0;for(unsigned x=84;x<=88;x++){unsigned raw=host_screen[50*240+x];unsigned luma=ux_luma(((raw>>8)|(raw<<8))&65535);shaded&=luma>=previousLuma;previousLuma=luma;}
  bad+=check("GRAPH: all six lanes share a dark beat column with smoothly faded edges",shaded);
  unsigned savedMeter=gn.meter,savedStep=gn.step;int aligned=1;
- for(unsigned m=0;m<4;m++)for(unsigned step=0;step<GN_METER[m];step++){
+ for(unsigned m=0;m<4;m++)for(unsigned step=0;step<32;step++){
   gn.meter=(uint8_t)m;gn.step=step;ui.force=1;gen_draw();
-  unsigned expected=84+(2*(step/2*2)+1)*152/32,dotFirst=240,dotLast=0,dotCount=0,peakCount=0,peak=0;
+  unsigned expected=84+(2*(step%16)+1)*152/32,peakCount=0,peak=0;
   for(unsigned x=84;x<236;x++){
-   unsigned raw=host_screen[27*240+x],colour=((raw>>8)|(raw<<8))&65535;
-   if(colour==T_MID){if(x<dotFirst)dotFirst=x;dotLast=x;dotCount++;}
-   raw=host_screen[50*240+x];colour=((raw>>8)|(raw<<8))&65535;
+   for(unsigned y=27;y<31;y++)aligned&=host_screen[y*240+x]==swap16(T_BG);
+   unsigned raw=host_screen[50*240+x],colour=((raw>>8)|(raw<<8))&65535;
    if(colour==T_SURF){peak=x;peakCount++;}
   }
-  aligned&=dotCount==1&&dotFirst+dotLast==2*expected&&peakCount==1&&peak==expected;
-  for(unsigned beat=0;beat<GN_METER[m];beat+=2){
-   unsigned centre=84+(2*beat+1)*152/32;
-   for(int dx=-4;dx<=4;dx++){
-    unsigned raw=host_screen[28*240+centre+dx];uint16_t want=ux_mix(T_BG,T_MID,(4-(dx<0?-dx:dx))*25);
-    aligned&=(((raw>>8)|(raw<<8))&65535)==want;
-    if(beat!=step/2*2){raw=host_screen[27*240+centre+dx];aligned&=(((raw>>8)|(raw<<8))&65535)==T_BG;}
-   }
-  }
+  aligned&=peakCount==1&&peak==expected;
  }
- bad+=check("GRAPH: white feathered dots match the column width and centres at every step and meter",aligned);
+ bad+=check("GRAPH: dots stay absent and the highlight aligns at every column, meter and page wrap",aligned);
  gn.meter=(uint8_t)savedMeter;gn.step=savedStep;ui.force=1;gen_draw();
  unsigned fill=host_screen[210*240+50],empty=host_screen[210*240+60];
  bad+=check("GRAPH: Repeat bar matches the displayed twenty-percent probability",(((fill>>8)|(fill<<8))&65535)==ux.trk[2]&&(((empty>>8)|(empty<<8))&65535)==T_SURF);

@@ -8,48 +8,65 @@ static void melody_fixture(unsigned len){
  gn.value[GN_MELODY][0]=100;
 }
 int main(void){
- int bad=0,changed=1,bounded=1,immutable=1;
- for(unsigned len=1;len<=NSTEP;len++)for(unsigned distance=1;distance<=12;distance++){
-  melody_fixture(len);gn.value[GN_MELODY][1]=distance;
-  trk[0].step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
-  if(len>1)trk[0].step[len-1]=(step_t){.time=ST_NOTE,.n=1,.note={60+distance},.vel=80};
-  step_t source[NSTEP];memcpy(source,trk[0].step,sizeof source);
-  for(unsigned pass=1;pass<=32;pass++){
-   gn.pass[0]=pass;const step_t*s=gen_event(&trk[0],0);
-   changed&=s->note[0]==(len>1?60+distance:60);bounded&=abs(s->note[0]-60)<=(int)distance;
+ int bad=0,exact=1,immutable=1,both=1,held=1;
+ for(unsigned amount=1;amount<=12;amount++){
+  melody_fixture(16);gn.value[GN_MELODY][1]=amount;
+  for(unsigned j=0;j<16;j++)trk[0].step[j]=(step_t){.time=ST_NOTE,.n=3,.note={60,64,67},.vel=80};
+  step_t source=trk[0].step[0];int up=0,down=0,previous=0;
+  for(unsigned section=0;section<512;section++){
+   gn.bar=section*2;int delta=(int)gen_event(&trk[0],0)->note[0]-60;
+   exact&=(delta==0||abs(delta)==(int)amount)&&abs(delta-previous)==(int)amount;previous=delta;
+   up|=delta>0;down|=delta<0;
+   for(unsigned bar=0;bar<2;bar++)for(unsigned j=0;j<16;j++){
+    gn.bar=section*2+bar;gn.pass[0]++;const step_t*n=gen_event(&trk[0],j);
+    held&=n->note[0]==60+delta&&n->note[1]==64+delta&&n->note[2]==67+delta&&n->n==3;
+   }
+   immutable&=!memcmp(&source,&trk[0].step[0],sizeof source);
   }
-  immutable&=!memcmp(source,trk[0].step,sizeof source);
+  both&=up&&down;
  }
- bad+=check("MELODY: every sparse pattern length and semitone limit finds a distant eligible note",changed&&bounded);
- bad+=check("MELODY: repeated full-pattern searches never edit source notes",immutable);
- melody_fixture(16);gn.value[GN_MELODY][1]=3;
- for(unsigned j=0;j<16;j++)trk[0].step[j]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
- trk[0].step[7].note[0]=72;int unchanged=1;
- for(unsigned pass=1;pass<=512;pass++){gn.pass[0]=pass;unchanged&=gen_event(&trk[0],0)->note[0]==60;}
- bad+=check("MELODY: identical and out-of-range candidates leave the source pitch intact",unchanged);
- trk[0].step[15].note[0]=62;gn.value[GN_MELODY][0]=50;int chance=1;unsigned count=0;
- for(unsigned pass=1;pass<=4096;pass++){
-  gn.pass[0]=pass;int expected=((gen_random(0,0)>>8)%100u)<50;unsigned note=gen_event(&trk[0],0)->note[0];
-  chance&=note==(expected?62:60);count+=note!=60;
+ bad+=check("MELODY: each move is exactly the full amount between -amount, zero and +amount",exact&&both);
+ bad+=check("MELODY: all notes and chords hold the position for two bars",held);
+ bad+=check("MELODY: source patterns remain unchanged",immutable);
+ int rate=1,stable=1,missholds=1,heldaway=0;
+ for(unsigned track=0;track<NTRK;track++){
+  melody_fixture(16);gn.targets=1u<<track;gn.value[GN_MELODY][1]=7;gn.value[GN_MELODY][0]=30;
+  trk[track].engine=trk[track].eng_req=ENGI_SYNTH;trk[track].p[P_SLEN]=16;
+  for(unsigned j=0;j<16;j++)trk[track].step[j]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
+  unsigned moves=0,previous=60;
+  for(unsigned section=0;section<8192;section++){
+   gn.bar=section*2;unsigned note=gen_event(&trk[track],0)->note[0];
+   int triggered=gen_melody_random(track)%100u<30;
+   rate&=(note==53||note==60||note==67)&&((note!=previous)==triggered);
+   if(triggered)rate&=abs((int)note-(int)previous)==7;
+   else {missholds&=note==previous;heldaway|=note!=60;}
+   moves+=note!=previous;previous=note;
+   for(unsigned j=0;j<16;j++){gn.bar=section*2+(j&1u);gn.pass[track]++;stable&=gen_event(&trk[track],j)->note[0]==note;}
+  }
+  rate&=moves>2293&&moves<2622;
  }
- bad+=check("MELODY: Chance gates real changes exactly when an eligible alternative exists",chance&&count>1800&&count<2300);
- gn.value[GN_MELODY][0]=0;gn.value[GN_MELODY][2]=1;
- bad+=check("MELODY: zero Chance bypasses both semitone substitution and octave shift",gen_event(&trk[0],0)->note[0]==60);
- gn.value[GN_MELODY][0]=100;gn.value[GN_MELODY][1]=0;
- bad+=check("MELODY: zero Semitones still permits the separate Chance-controlled octave shift",gen_event(&trk[0],0)->note[0]==72);
- gn.value[GN_MELODY][1]=3;
- bad+=check("MELODY: octave shift follows the bounded note substitution",gen_event(&trk[0],0)->note[0]==74);
- gn.value[GN_MELODY][2]=0;gn.targets=0;
- bad+=check("MELODY: untargeted tracks retain original pitches",gen_event(&trk[0],0)->note[0]==60);
- gn.targets=1;gn.locked=1;gn.lock_epoch[0]=2;trk[0].step[8].note[0]=61;unsigned note=gen_event(&trk[0],0)->note[0];int locked=1;
- for(unsigned pass=1;pass<=512;pass++){gn.pass[0]=pass;locked&=gen_event(&trk[0],0)->note[0]==note;}
- bad+=check("MELODY: LOCK repeats the same eligible alternative across passes",locked);
- melody_fixture(64);gn.value[GN_MELODY][1]=3;
- trk[0].step[0]=(step_t){.time=ST_NOTE,.n=3,.note={60,64,67},.vel=80};
- trk[0].step[63]=(step_t){.time=ST_NOTE,.n=3,.note={62,65,69},.vel=80};
- const step_t*s=gen_event(&trk[0],0);
- bad+=check("MELODY: all chord voices find suitable source voices without changing chord size",s->n==3&&s->note[0]==62&&s->note[1]==65&&s->note[2]==69);
- trk[0].engine=trk[0].eng_req=ENGI_DRUM;trk[0].step[0].hit=8;
- bad+=check("MELODY: drum patterns never receive pitch substitution",!memcmp(gen_event(&trk[0],0),&trk[0].step[0],sizeof(step_t)));
+ bad+=check("MELODY: 30 percent moves 28..32 percent of sections on each track",rate);
+ bad+=check("MELODY: missed rolls hold the current offset including shifted positions",missholds&&heldaway);
+ bad+=check("MELODY: no additional movement occurs inside a two-bar section",stable);
+ melody_fixture(1);trk[0].step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
+ gn.value[GN_MELODY][1]=7;gn.bar=6;gn.pass[0]=7;
+ unsigned note=gen_event(&trk[0],0)->note[0];uint32_t other=gen_random(0,0);gen_key(GN_WHITE[10]);int locked=1;
+ for(unsigned bar=7;bar<512;bar++){gn.bar=bar;gn.pass[0]=bar+1;locked&=gen_event(&trk[0],0)->note[0]==note&&gen_random(0,0)==other;}
+ bad+=check("MELODY: LOCK holds the current position and other effect choices",locked);
+ gn.locked=0;gn.value[GN_MELODY][0]=0;int frozen=1;
+ for(unsigned bar=512;bar<1024;bar++){gn.bar=bar;frozen&=gen_event(&trk[0],0)->note[0]==note;}
+ bad+=check("MELODY: zero Chance freezes current pitch instead of resetting it",frozen);
+ gn.value[GN_MELODY][1]=0;gn.value[GN_MELODY][2]=0;
+ bad+=check("MELODY: zero pitch amounts bypass the stored position",gen_event(&trk[0],0)->note[0]==60);
+ gn.melody_pos[0]=1;gn.value[GN_MELODY][2]=1;
+ bad+=check("MELODY: zero semitones still supports octave-only shifts",gen_event(&trk[0],0)->note[0]==72);
+ gn.value[GN_MELODY][1]=7;
+ bad+=check("MELODY: octave and exact step combine",gen_event(&trk[0],0)->note[0]==79);
+ gn.targets=0;bad+=check("MELODY: untargeted tracks retain original pitch",gen_event(&trk[0],0)->note[0]==60);
+ gn.targets=1;trk[0].engine=trk[0].eng_req=ENGI_DRUM;trk[0].step[0].hit=8;
+ bad+=check("MELODY: drums remain unchanged",!memcmp(gen_event(&trk[0],0),&trk[0].step[0],sizeof(step_t)));
+ gen_clear_effects();bad+=check("MELODY: Clear recentres pitch state",gn.melody_pos[0]==0&&gn.melody_section[0]==0);
+ gn.page=GN_MELODY;gen_knob(1,-100);bad+=check("MELODY: knob minimum is zero",gn.value[GN_MELODY][1]==0);
+ gen_knob(1,100);bad+=check("MELODY: knob maximum is twelve",gn.value[GN_MELODY][1]==12);
  gen_exit();printf("Generative Melody: %s\n",bad?"FAILED":"passed");return !!bad;
 }

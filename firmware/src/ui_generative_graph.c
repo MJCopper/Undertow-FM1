@@ -36,17 +36,17 @@ static void gen_trace(const gen_screen_t*s,unsigned k,int y){
   }
  }
 }
-/* Dots and their column share the same width and edge-fade profile. */
+/* Feathered edges keep the current-step column subtle. */
 static void gen_feathered_strip(int centre,int top,int height,uint16_t peak){
  for(int dx=-4;dx<=4;dx++){
   int strength=4-(dx<0?-dx:dx);
   cv_rect(centre+dx,top,1,height,ux_mix(T_BG,peak,strength*25));
  }
 }
-/* A display-only feathered column, following the active global beat dot. */
+/* A display-only feathered column, following the global performance step. */
 static void gen_beat_column(const gen_screen_t*s,int offset){
  if(!s->g.running||s->g.cue==GN_TAIL)return;
- unsigned step=(s->g.step%GN_METER[s->g.meter])/2u*2u;
+ unsigned step=s->g.step%16u;
  gen_feathered_strip(gen_step_center(step),32-offset,120,T_SURF);
 }
 
@@ -105,7 +105,6 @@ static void gen_draw(void){
  gen_time_text(b,g->time_ms);cv_text_r(235,3,&AF_S,b,T_TEXT,T_BG);
  unsigned meter=GN_METER[g->meter],pos=g->step-g->start*meter,total=(g->cue>=GN_INTRO&&g->cue<=GN_FILL?g->active_span:1)*meter;
  cv_rect(5,19,230,6,T_SURF);if(g->running&&g->cue!=GN_TAIL)cv_rect(5,19,(int)((pos%total)*230/total),6,ux.trk[1]);
- for(unsigned beat=0;beat<meter;beat+=2){int hot=(g->step%meter)/2==beat/2;gen_feathered_strip(gen_step_center(beat),hot?27:28,hot?4:2,T_MID);}
  gen_beat_column(&s,0);gen_lanes(&s,0);cv_blit(0,0);
  cv_begin(240,s.full?112:40,T_BG);gen_beat_column(&s,112);gen_lanes(&s,112);
  if(!s.full){cv_blit(0,112);return;}

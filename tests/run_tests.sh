@@ -29,6 +29,11 @@ $CC -o "$OUT/project_file_test" tests/project_file_test.c -lm
 "$OUT/project_file_test" "$OUT/project-file-fixture.json"
 node web/test_project.mjs "$OUT/project-file-fixture.json"
 # Optional stereo resampler plus long 44.1-kHz ring/load/drift simulations.
+echo "== USB product names"
+$CC -DT_CDC=0 -DT_UAC=1 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_string_test" tests/usb_string_test.c
+"$OUT/usb_string_test"
+$CC -DUNDERTOW_LOADER=1 -DT_CDC=0 -DT_UAC=0 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_loader_string_test" tests/usb_string_test.c
+"$OUT/usb_loader_string_test"
 echo "== uac"
 $CC -DHALF_FRAMES=128 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
 "$OUT/uac_test"

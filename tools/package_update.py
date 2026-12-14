@@ -8,6 +8,7 @@ import re
 import shutil
 import sys
 import zipfile
+from current_firmware import firmware_version
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,4 +76,4 @@ hardware acceptance checks. See STORAGE.md and the licence files.
     print(f'{output}: {count} projects, device editor, firmware and licences; {output.stat().st_size} bytes')
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else '1.2')
+    main(sys.argv[1] if len(sys.argv) > 1 else firmware_version())

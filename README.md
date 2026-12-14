@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo/undertow-logo.svg" alt="Undertow" width="520"></p>
 
-# Undertow 1.2
+# Undertow 1.3
 
 Turn your **M-VAVE FM-1** into a six-track groovebox. Create beats and melodies, shape your sounds, and perform live variations with the keyboard and four knobs.
 

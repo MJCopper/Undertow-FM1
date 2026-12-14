@@ -52,7 +52,7 @@ int main(void) {
   gn.page=(uint8_t)p;gen_knob(c,1000);rangeLimits&=gn.value[p][c]==GN_MAX[p][c];
   gen_knob(c,-2000);rangeLimits&=gn.value[p][c]==(gen_bipolar(p,c)?-GN_MAX[p][c]:0);
  }bad+=check("GEN: every encoder obeys the shared musical range",rangeLimits);gen_restore();
- gn.page=GN_MELODY;gen_knob(1,100);bad+=check("GEN: Distance clamps to twelve semitones",gn.value[GN_MELODY][1]==12);
+ gn.page=GN_MELODY;gen_knob(1,100);bad+=check("GEN: Semitone range clamps to twelve",gn.value[GN_MELODY][1]==12);
  gn.page=GN_RHYTHM;gen_knob(3,-100);int early=1,seenEarly=0;
  for(unsigned j=0;j<16;j++){int n=gen_nudge(&trk[0],j);early&=n>=-8&&n<=0;seenEarly|=n<0;}
  bad+=check("GEN: negative Timing produces bounded early shifts",early&&seenEarly);
