@@ -39,6 +39,8 @@ for p in ROOT.rglob('*'):
         for value in STABLE:s=s.replace(value,'')
         if name in ALIASES:
             s=re.sub(r'(?i)(?:felucca|skiff)(?=[|"\x27])','',s)
+        if name == 'tests/usb_string_test.c':
+            s=s.replace('Felucca Update','').replace('Felucca','')  # required USB flashing identity
         if name in ARCHIVE_TESTS:
             for tag in STABLE:s=s.replace(tag,'')
         # Explicit upstream credit requested for Undertow 1.2; product branding stays Undertow.

@@ -210,6 +210,12 @@ static void con_status(void)
     con_kv("cpu_pct", (int32_t)(song.cpu_q8 * 100u / 256u));
     con_kv("audio_max_us", (int32_t)undertow_dbg.max_us);
     con_kv("audio_late", (int32_t)undertow_dbg.late);
+#if UNDERTOW_PROFILE
+    con_kv("profile_samples",(int32_t)opt_profile.samples);
+    con_kv("profile_prejoin_us",(int32_t)(opt_profile.max[0]/24u));
+    con_kv("profile_join_us",(int32_t)(opt_profile.max[1]/24u));
+    con_kv("profile_shared_us",(int32_t)(opt_profile.max[2]/24u));
+#endif
     con_kv("voices_shed", (int32_t)shed_count);
     con_kv("unison_tight", (int32_t)uni_tight);         /* ((custom) 1: UNISON's notes take 8 now (voice.c) */
 #if UNDERTOW_CPU2
@@ -471,6 +477,11 @@ static void con_exec(const char *p)
 #endif
     else if (con_word(&p, "status"))
         con_status();
+#if UNDERTOW_PROFILE
+    else if(con_word(&p,"profile-reset")){
+        runtime_profile_reset();con_puts("profile counters reset\r\n");
+    }
+#endif
     else if (con_word(&p, "crash"))
         con_crash();
 #if UNDERTOW_CON_FULL

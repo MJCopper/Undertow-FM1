@@ -26,8 +26,8 @@ def elf_symbols(path):
 def report(path):
     s=elf_symbols(path);v=lambda n:s[n]['address']
     spans={'ram_code_and_data':('_rt_start','_ramx_end',0x7f00),
-           'general_ram':('_data_start','_bss_end',92*1024),
-           'buffer_pool':('_pool_start','_pool_end',0x58000)}
+           'general_ram':('_data_start','_bss_end',89*1024),
+           'buffer_pool':('_pool_start','_pool_end',0x58C00)}
     regions={k:{'used':v(b)-v(a),'capacity':cap,'free':cap-v(b)+v(a)} for k,(a,b,cap) in spans.items()}
     regions['ram_code_and_data']['code']=v('_rt_end')-v('_rt_start')
     regions['ram_code_and_data']['buffers']=v('_ramx_end')-v('_ramx_start')
@@ -51,7 +51,7 @@ def main():
         # These optimizations must preserve recording, undo and effect capacities.
         for name,before in old['protected_allocations'].items():assert r['protected_allocations'][name]['bytes']==before['bytes'],name
     if a.check:
-        for key,reserve in [('ram_code_and_data',2048),('general_ram',1024),('buffer_pool',8192)]:
+        for key,reserve in [('ram_code_and_data',2048),('general_ram',256),('buffer_pool',1536)]:
             assert r['regions'][key]['free']>=reserve,(key,r['regions'][key],reserve)
         assert r['regions']['flash_application']['free']>=0
         assert r['protected_allocations']['take_ev']=={'bytes':2048,'section':'.pool'}

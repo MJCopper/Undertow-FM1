@@ -58,10 +58,32 @@ int main(void){
  bad+=check("MELODY: zero Chance freezes current pitch instead of resetting it",frozen);
  gn.value[GN_MELODY][1]=0;gn.value[GN_MELODY][2]=0;
  bad+=check("MELODY: zero pitch amounts bypass the stored position",gen_event(&trk[0],0)->note[0]==60);
- gn.melody_pos[0]=1;gn.value[GN_MELODY][2]=1;
+ gn.melody_pos[0]=1;gn.value[GN_MELODY][0]=100;gn.value[GN_MELODY][2]=1;
  bad+=check("MELODY: zero semitones still supports octave-only shifts",gen_event(&trk[0],0)->note[0]==72);
  gn.value[GN_MELODY][1]=7;
  bad+=check("MELODY: octave and exact step combine",gen_event(&trk[0],0)->note[0]==79);
+ /* Keep semitones stationary while octave rolls vary within the same section. */
+ gn.value[GN_MELODY][0]=30;trk[0].p[P_SLEN]=16;
+ for(unsigned j=0;j<16;j++)trk[0].step[j]=(step_t){.time=ST_NOTE,.n=3,.note={60,64,67},.vel=80};
+ gn.bar=0;gn.melody_section[0]=1;gn.melody_pos[0]=1;unsigned octaveCount=0;int perNote=1,octaveChoices=0;
+ for(unsigned pass=1;pass<=1024;pass++){
+  gn.pass[0]=pass;unsigned mask=0;
+  for(unsigned j=0;j<16;j++){
+   const step_t*n=gen_event(&trk[0],j);int shift=(int)n->note[0]-67;
+   perNote&=(shift==0||shift==12)&&n->note[1]==71+shift&&n->note[2]==74+shift&&gn.melody_pos[0]==1;
+   octaveCount+=shift!=0;if(shift)mask|=1u<<j;
+  }
+  octaveChoices|=mask!=0&&mask!=65535;
+ }
+ bad+=check("MELODY: octave Chance is per event within a fixed semitone section, preserving chords",perNote&&octaveChoices&&octaveCount>4587&&octaveCount<5243);
+ gn.value[GN_MELODY][0]=0;
+ bad+=check("MELODY: zero Chance bypasses octaves while retaining the semitone position",gen_event(&trk[0],0)->note[0]==67);
+ gn.value[GN_MELODY][0]=30;gn.pass[0]=17;unsigned lockedNotes[16];
+ for(unsigned j=0;j<16;j++)lockedNotes[j]=gen_event(&trk[0],j)->note[0];
+ gen_key(GN_WHITE[10]);int octaveLock=1;
+ for(unsigned pass=18;pass<50;pass++){gn.pass[0]=pass;gn.bar=pass;for(unsigned j=0;j<16;j++)octaveLock&=gen_event(&trk[0],j)->note[0]==lockedNotes[j];}
+ bad+=check("MELODY: LOCK repeats per-note octave choices and holds semitones",octaveLock);
+ gn.locked=0;
  gn.targets=0;bad+=check("MELODY: untargeted tracks retain original pitch",gen_event(&trk[0],0)->note[0]==60);
  gn.targets=1;trk[0].engine=trk[0].eng_req=ENGI_DRUM;trk[0].step[0].hit=8;
  bad+=check("MELODY: drums remain unchanged",!memcmp(gen_event(&trk[0],0),&trk[0].step[0],sizeof(step_t)));

@@ -1509,7 +1509,7 @@ static int test_menu_tabs(void)
                  "tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
                  mtab_rows(MTAB_DISPLAY) == 6u && mtab_rows(MTAB_CONTROL) == 7u && mtab_rows(MTAB_AUDIO) == 9u &&   /* (#27; (2.0) RETURN; (2.5) KEEP SENDS; AUDIO: SYNC OUT, PPQN, INVERT) */
-                 mtab_rows(MTAB_SYSTEM) == 8u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && 1);   /* ((Undertow) SYSTEM: CPU
+                 mtab_rows(MTAB_SYSTEM) == 9u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && 1);   /* ((Undertow) SYSTEM: CPU
                                                          * CLOCK; (Undertow 2.0) USB SERIAL with the console only; (2.2)
                                                          * MIDI: CLOCK OUT, AUTO CHANNEL, NOTES OUT, CC OUT, THRU, REMOTE) */
 
@@ -1724,7 +1724,7 @@ static int test_menu_tabs(void)
     hold(B_HOME);
     bad += check("MENU: HOME pressed closes it, held too (no reopen); held opens it again at the same tab and row",
                  ok && ui.menu == 1 && ui.menu_sel == MI_USB);
-    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); /* SYSTEM: past END PERFORMANCE and PROJECTS to ABOUT */
+    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); /* SYSTEM: past Diagnostics, End Performance and Projects to About */
     ok = ui.menu_sel == MI_ABOUT;
     frame();
     ok &= oct_leds() == OCT_BREATH;                     /* (OCT+ opens, OCT- does nothing: dark) */
@@ -1758,6 +1758,13 @@ static int test_menu_tabs(void)
     press(B_HOME);
     ok &= !ui.menu && ui.home;
     hold(B_HOME); ok &= ui.menu == 1 && ui.menu_sel == MI_ABOUT;   /* (opened at the tabs, ABOUT's row) */
+    for (unsigned i = 0; i < 3; i++) turn(EN_PRESET, 1);
+    int diagnostics = ui.menu_sel == MI_DIAG;
+    press(B_OCTUP); diagnostics &= ui.menu == 3;
+    press(B_OCTUP); diagnostics &= ui.menu == 3;
+    press(B_OCTDN); diagnostics &= ui.menu == 1 && ui.menu_sel == MI_DIAG;
+    bad += check("MENU: Diagnostics opens, resets and returns to System", diagnostics);
+    for (unsigned i = 0; i < 3; i++) turn(EN_PRESET, -1);
     turn(EN_ALGO, -1); frame();
     {   /* a value row: OCT- and OCT+ both breathe, each while that way has a value to go to; none lit */
         uint32_t r = ui.menu_sel, want = (menu_step(r, -1) != menu_get(r) ? OCT_BREATH_DN : 0u) |

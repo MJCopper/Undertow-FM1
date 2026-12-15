@@ -5,11 +5,12 @@
  * each synth part -> dist -> level / pan -> sends -> buses -> master) -> USB audio (uac_tap) -> the metronome's
  * click (click.c, the DAC only) -> 24-bit stereo. */
 /* registers: hal/fm1_audio.h */
+#define AUDIO_DIAGNOSTICS 1
 #define HALF_WORDS (HALF_FRAMES * 2u)
 #define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~93 ms whatever the half */
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
 
-static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
+static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4), section(".pool")));
 
 /* diagnostics, kept across resets and UBOOT entry: read with `fm1t memr` */
 #define DBG_MAGIC 0x44424731u                       /* "DBG1" */
@@ -19,7 +20,11 @@ struct undertow_dbg {
     uint32_t stage, page, home;           /* where the main loop is (breadcrumbs) */
     uint32_t prev_stage, prev_page, prev_home, prev_rst, prev_frames;   /* as found at boot */
 } undertow_dbg __attribute__((section(".noinit")));
-static volatile uint32_t audio_halves, audio_max_us;
+static uint32_t core0_load, core1_load;
+#if UNDERTOW_PEAK_TRACE
+static uint32_t peak_detail[5];
+#endif
+static volatile uint32_t audio_halves, audio_max_us, audio_elapsed_ticks;
 static volatile uint32_t t5_nested_ticks;              /* TIMER4 ticks TIMER5 spent nested in this ISR (main.c) */
 static uint32_t audio_cpu_rem;                         /* keep the fractional IIR step: no low-load bias */
 #define SCOPE_N 512u
@@ -30,6 +35,9 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
 {
     uint32_t i;
     mix_block(out, n);
+#if UNDERTOW_PEAK_TRACE
+    if (peak_shared_at) peak_shared_ticks += fm1_ticks() - peak_shared_at;
+#endif
 #if UNDERTOW_UAC
     uac_tap(out, dac_lo, n);                            /* the USB audio input: the same master output */
 #endif
@@ -136,13 +144,39 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
 #if UNDERTOW_UAC
         uac_render_start();
 #endif
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+        worker_ticks = worker_wait_ticks = 0;
+#if UNDERTOW_PEAK_TRACE
+        peak_track_ticks = peak_shared_ticks = 0;
+#endif
+#endif
         for (b = 0; b < HALF_FRAMES; b += CTL) {
             mo.tick = t0 + (HALF_FRAMES + b) * DAC_TICKS;   /* when this block plays ((2.2) MIDI OUT, usb.c; seq.c kb_lat) */
             audio_block(o + 2u * b, CTL);
         }
         fm1_audio_ack_half();
         audio_halves++;
-        us = shed_check(fm1_ticks() - t0);
+        uint32_t elapsed = fm1_ticks() - t0;
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+        core0_load = (core0_load*7u + (elapsed-worker_wait_ticks)/8u)/8u;
+        core1_load = (core1_load*7u + worker_ticks/8u)/8u;
+#else
+        core0_load = (core0_load*7u + elapsed/8u)/8u;
+#endif
+        if (elapsed > audio_elapsed_ticks) {
+            audio_elapsed_ticks = elapsed;
+#if UNDERTOW_PEAK_TRACE
+            peak_detail[0] = peak_track_ticks;
+            peak_detail[1] = worker_ticks;
+            peak_detail[2] = worker_wait_ticks;
+            peak_detail[3] = peak_shared_ticks;
+            peak_detail[4] = t5_nested_ticks;
+#endif
+        }
+#if UNDERTOW_PROFILE
+        opt_record(5, elapsed);
+#endif
+        us = shed_check(elapsed);
         uni_load(us);                                   /* ((custom) UNISON's room) */
         if (us > audio_max_us)
             audio_max_us = us;
@@ -170,3 +204,36 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
         abuf[i] = 0;
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
 }
+
+#if UNDERTOW_PROFILE
+static void runtime_profile_values(uint32_t v[17]){
+ fm1_irq_off();
+ v[0]=opt_profile.samples;for(unsigned i=0;i<3;i++)v[i+1]=opt_profile.max[i]/24u;
+ v[4]=undertow_dbg.max_us;v[5]=undertow_dbg.late;v[6]=shed_count;
+ v[7]=C1_ON();
+#if UNDERTOW_CPU2
+ v[8]=fm1_c1_wait_max/24u;
+#else
+ v[8]=0;
+#endif
+ v[9]=fm1_ms;v[10]=opt_profile.max[3]/24u;v[11]=opt_profile.max[4]/24u;
+ v[12]=opt_profile.max[5]/24u;
+#if UNDERTOW_UAC
+ v[13]=uac.underruns;v[14]=uac.overruns;v[15]=uac.missed;v[16]=uac.stalls;
+#else
+ for(unsigned i=13;i<17;i++)v[i]=0;
+#endif
+ fm1_irq_on();
+}
+static void runtime_profile_reset(void){
+ fm1_irq_off();memset(&opt_profile,0,sizeof opt_profile);
+ undertow_dbg.max_us=undertow_dbg.late=0;audio_max_us=0;shed_count=0;
+#if UNDERTOW_UAC
+ uac.underruns=uac.overruns=uac.missed=uac.stalls=0;
+#endif
+#if UNDERTOW_CPU2
+ fm1_c1_wait_max=0;
+#endif
+ fm1_irq_on();
+}
+#endif

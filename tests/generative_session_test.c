@@ -103,6 +103,15 @@ int main(void){
  press(B_SAVE);bad+=check("PANEL: SAV opens ordinary project controls",!gn.visible&&cur_fam()==FAM_SAVE&&cur_page()->graph==GR_SLOTS);
  press(B_PLAY);press(B_PLAY);events_block(CTL);press(B_FX);press(B_PLAY);
  bad+=check("PANEL: returning to a stopped session does not start it",gn.visible&&!song.playing&&!transport_req);
+ press(B_HOME);song.master_q12=4096;key_down(7);keyboard_block();
+ int32_t live[2*CTL];int audible=0;
+ for(unsigned block=0;block<32;block++){
+  mix_block(live,CTL);
+  for(unsigned j=0;j<2*CTL;j++)audible|=live[j]!=0;
+ }
+ bad+=check("PANEL: Home plays live notes while the retained Performance session is stopped",
+            !gn.visible&&gn.on&&!song.playing&&kb_note[7]!=KB_SILENT&&audible&&gn.gain[song.sel]>0);
+ key_up(7);keyboard_block();press(B_PLAY);
  press(B_PLAY);events_block(CTL);bad+=check("PANEL: retained session restarts directly in MAIN",gn.running&&gn.cue==GN_MAIN&&gn.value[GN_SPACE][2]==35);
  press(B_FX);key_down(7);keyboard_block();unsigned owner=kb_trk[7];int note=kb_note[7];press(B_PLAY);key_up(7);keyboard_block();
  bad+=check("PANEL: normal held note receives its release in Performance",note!=KB_SILENT&&!trk[owner].nheld);

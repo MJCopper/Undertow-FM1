@@ -46,7 +46,7 @@
 #endif
 #endif
 #ifndef UNDERTOW_VERSION
-#define UNDERTOW_VERSION "v1.3"       /* Undertow's; shown in the menu, the console and the editor; build.py --release X.Y */
+#define UNDERTOW_VERSION "v1.4"       /* Undertow's; shown in the menu, the console and the editor; build.py --release X.Y */
 #endif
 #if UNDERTOW_OTA && !UNDERTOW_FLASH
 #error "UNDERTOW_OTA needs UNDERTOW_FLASH"
@@ -56,7 +56,7 @@
 #endif
 #ifndef UNDERTOW_CPU2
 #define UNDERTOW_CPU2 1           /* (Undertow 1.3, as Undertow 1.6.1) 1: the second core is built in and renders some tracks when
-                                  * MENU > SYSTEM > CPU is 2 CORES (BETA; 1 CORE by default: as 1.2; hal/fm1_cpu1.h, fx.c
+                                  * MENU > SYSTEM > CPU is 2 CORES (default on FM-1; hal/fm1_cpu1.h, fx.c
                                   * mix_block). 0 (UNDERTOW_CPU2=0 build.py): none of it (no core 1 stack, waiting loop or
                                   * buffers). (The same default: core.h) */
 #endif
@@ -85,6 +85,7 @@ static inline __attribute__((always_inline)) void *audio_far(void *p) { void *vo
 #include "fm1_guard.h"
 #if UNDERTOW_CPU2
 #include "fm1_cpu1.h"
+#define UNDERTOW_DEVICE_CPU_TIMING 1
 #define C1_ON() fm1_c1_on                    /* fx.c mix_block: a second core is answering */
 #define C1_RUN(fn, arg) fm1_cpu1_run(fn, arg)
 #define C1_WAIT() fm1_cpu1_wait()

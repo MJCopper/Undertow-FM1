@@ -8,18 +8,37 @@ export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 OUT=build/host
 mkdir -p "$OUT"
 CC="${CC:-cc} -O1 -w -Ibuild/gen -Ifirmware/src -I$OUT"
+python3 tests/runtime_report_test.py
 python3 tools/bundle_editor.py --check
 "${PYTHON:-python3}" tests/branding_assets_test.py
-for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery ui audio dsp_precision fmini_cache stereo mb synth fmini midi_control ties; do
+for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol ui audio dsp_precision fmini_cache stereo sample mb synth fmini midi_control ties; do
     echo "== $test"
     $CC -o "$OUT/${test}_test" "tests/${test}_test.c" -lm
     "$OUT/${test}_test"
 done
+echo "== threaded dual-core smoke"
+$CC -pthread -DVOICES_2CORE=8 -o "$OUT/dualcore_test" tests/dualcore_test.c -lm
+SCENE='mix: PHYS FM6' "$OUT/dualcore_test"
+SCENE='mix: SYNTH FMINI' "$OUT/dualcore_test"
+$CC -pthread -DC1_TEST_FIXED_BUDGET=1 -o "$OUT/dualcore_sixteen" tests/dualcore_test.c -lm
+SCENE='mix: PHYS FM6' "$OUT/dualcore_sixteen"
+BUDGET=1 "$OUT/dualcore_sixteen"
+if [ "${DUALCORE_EXTENDED:-0}" = 1 ]; then "$OUT/dualcore_test"; fi
+if [ "${TSAN:-0}" = 1 ]; then
+    $CC -pthread -DVOICES_2CORE=8 -g -fsanitize=thread -o "$OUT/dualcore_tsan" tests/dualcore_test.c -lm
+    SCENE='mix: PHYS FM6' "$OUT/dualcore_tsan"
+fi
 echo "== flash-time LED refresh"
 $CC -DTEST_FLASH_LED_SCAN=1 -o "$OUT/input_flash_test" tests/input_test.c
 "$OUT/input_flash_test"
 python3 tests/flash_led_target_test.py
 python3 tools/memory_report.py --check --output "$OUT/memory-report.json"
+echo "== muted audio equivalence"
+$CC -o "$OUT/muted_fast" tests/muted_continuity_test.c -lm
+$CC -DUNDERTOW_SILENT_MIX_FASTPATH=0 -o "$OUT/muted_reference" tests/muted_continuity_test.c -lm
+"$OUT/muted_fast" > "$OUT/muted-fast.txt"
+"$OUT/muted_reference" > "$OUT/muted-reference.txt"
+cmp "$OUT/muted-fast.txt" "$OUT/muted-reference.txt"
 echo "== six-track RAM/audio profile"
 $CC -o "$OUT/ram_audio_profile" tests/ram_audio_profile.c -lm
 "$OUT/ram_audio_profile" > "$OUT/ram-audio-profile.jsonl"
@@ -35,7 +54,7 @@ $CC -DT_CDC=0 -DT_UAC=1 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_string_test
 $CC -DUNDERTOW_LOADER=1 -DT_CDC=0 -DT_UAC=0 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_loader_string_test" tests/usb_string_test.c
 "$OUT/usb_loader_string_test"
 echo "== uac"
-$CC -DHALF_FRAMES=128 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
+$CC -DHALF_FRAMES=512 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
 "$OUT/uac_test"
 node web/test_project_import.mjs
 node web/test_web.mjs

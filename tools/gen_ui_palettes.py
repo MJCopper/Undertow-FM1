@@ -64,6 +64,9 @@ PCT = {"MID": 70, "DIM": 42, "LINE": 18, "SEL": 80, "TINT": 12, "KEY": 78}
 RAISE_PCT = 12                     # SURF -> TEXT
 
 
+# Physical performance knobs, left to right: lime, amber, vermilion, red.
+EFFECT_KNOBS = [TRACKS[UNDERTOW][5], TRACKS[UNDERTOW][2], TRACKS[UNDERTOW][0], (255, 64, 64)]
+
 def to565(c, exact=False):
     r, g, b = c
     if r == g == b and not exact:                     # a gray stays on the RGB565 gray axis (G = 2 R)
@@ -184,6 +187,8 @@ def main():
                 f"#define UI_PAL_TAG {PAL_TAG}u          /* before THEME: UI_PAL_TAG + an index into the eleven; below 20: "
                 "Undertow's oldest */"]
         out += [f"#define UI_{k}_PCT {v}" for k, v in PCT.items()] + [f"#define UI_RAISE_PCT {RAISE_PCT}   /* SURF -> TEXT */"]
+        out += ["/* Physical knobs K1..K4: green, yellow, orange, red. */",
+                "static const uint16_t UI_EFFECT_KNOBS[4] = {" + ", ".join(f"0x{to565(c):04x}" for c in EFFECT_KNOBS) + "};"]
         out += [f"#define UI_REC_DARK 0x{to565(REC_DARK):04x}u", f"#define UI_REC_LIGHT 0x{to565(REC_LIGHT):04x}u",
                 f"#define UI_QR_LIGHT 0x{to565(QR_LIGHT):04x}u", f"#define UI_QR_DARK 0x{to565(QR_DARK):04x}u",
                 f"#define UI_CRASH_BG 0x{to565(CRASH_BG):04x}u", f"#define UI_CRASH_INK 0x{to565(CRASH_INK):04x}u", "",

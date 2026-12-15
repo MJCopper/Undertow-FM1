@@ -216,30 +216,36 @@ static int voice_budget(void)
 
 int main(void)
 {
-    if (getenv("BUDGET"))
-        return voice_budget();
+    if (getenv("BUDGET")){c1h_fixed_budget=0;return voice_budget();}
     static scen_t sc[256];
     static char names[256][40];
     static const char *const MASKS[] = {"rot", "auto", "21", "42", "7", "56", "1", "62"};
-    uint32_t n = 0, e, i, k, g, fail = 0;
+    uint32_t n = 0, e, i, k, g, fail = 0, executed = 0;
     for (e = 0; e < NENGINES; e++) {                    /* every preset: six tracks at a time */
         if (!eng_ok(e))                                 /* (a retired number: DIGITAL without 0) */
             continue;
-        for (g = 0; g * NPART < ENGINES[e]->npresets; g++) {
+        uint8_t available[256];unsigned count=0;
+        for(unsigned pi=0;pi<ENGINES[e]->npresets;pi++){
+            if(e==ENGI_SAMPLE&&smp_set_missing((unsigned)ENGINES[e]->presets[pi].e[0])){
+                printf("dualcore: fixture skip SAMPLE preset %u: material absent in this build\n",pi);continue;
+            }
+            available[count++]=(uint8_t)pi;
+        }
+        for (g = 0; g * NPART < count; g++) {
             snprintf(names[n], sizeof names[n], "6 x %s %u..%u", ENGINES[e]->name, g * NPART, g * NPART + NPART - 1u);
             sc[n].name = names[n];
             for (k = 0; k < NPART; k++) {
                 int light = heavy_only(e) && k >= NHEAVY;
-                sc[n].eng[k] = (uint8_t)(light ? 0u : e);
-                sc[n].pre[k] = (uint8_t)(light ? k : (g * NPART + k) % ENGINES[e]->npresets);
+                sc[n].eng[k] = (uint8_t)(light ? ENGI_SYNTH : e);
+                sc[n].pre[k] = (uint8_t)(light ? k : available[(g * NPART + k) % count]);
             }
             sc[n++].morph = 0;
         }
     }
-    sc[n++] = (scen_t){"mix: PHYS FM6 ANALOG DRUM VOICE FM6", {ENGI_PHYS, ENGI_FM6, 0, ENGI_DRUM, 5, ENGI_FM6}, {1, 4, 7, 0, 2, 6}, 0};
-    sc[n++] = (scen_t){"mix: GRAIN NOISE VOICE LOFI VOICE DRUMX", {ENGI_GRAIN, 11, 5, 3, 5, ENGI_DRUMX}, {1, 4, 7, 2, 3, 0}, 0};
-    sc[n++] = (scen_t){"mix: TRIO WHEEL PHASE FM6 WHEEL SAMPLE", {6, 7, 2, ENGI_FM6, 7, ENGI_SAMPLE}, {1, 4, 5, 3, 2, 1}, 0};
-    sc[n++] = (scen_t){"mix: PHYS morph + DRUM GRAIN ..", {ENGI_PHYS, ENGI_DRUM, ENGI_GRAIN, 0, ENGI_DRUMX, 3}, {2, 1, 3, 5, 0, 1}, 1};
+    sc[n++] = (scen_t){"mix: PHYS FM6 SYNTH DRUM VOICE FM6", {ENGI_PHYS, ENGI_FM6, ENGI_SYNTH, ENGI_DRUM, 5, ENGI_FM6}, {1, 4, 7, 0, 2, 6}, 0};
+    sc[n++] = (scen_t){"mix: GRAIN FMINI VOICE LOFI VOICE DRUM", {ENGI_GRAIN, ENGI_FMINI, 5, 3, 5, ENGI_DRUM}, {1, 4, 7, 2, 3, 0}, 0};
+    sc[n++] = (scen_t){"mix: SYNTH FMINI PHASE FM6 SYNTH SAMPLE", {ENGI_SYNTH, ENGI_FMINI, 2, ENGI_FM6, ENGI_SYNTH, ENGI_SAMPLE}, {1, 4, 5, 3, 2, 1}, 0};
+    sc[n++] = (scen_t){"mix: PHYS morph + DRUM GRAIN ..", {ENGI_PHYS, ENGI_DRUM, ENGI_GRAIN, ENGI_SYNTH, ENGI_DRUM, 3}, {2, 1, 3, 5, 0, 1}, 1};
 #if UNDERTOW_SLICE
     sc[n++] = (scen_t){"mix: SAMPLE SLICE GRAIN PHASE SLICE", {ENGI_SAMPLE, ENGI_SLICE, ENGI_GRAIN, 2, ENGI_SLICE, ENGI_DRUM}, {2, 1, 3, 5, 0, 1}, 0};
 #endif
@@ -248,6 +254,7 @@ int main(void)
         uint32_t m, bad = 0, quiet = 0, taken = 0, took = 0;
         if (getenv("SCENE") && !strstr(sc[i].name, getenv("SCENE")))
             continue;
+        executed++;
         ref = render_fork(&sc[i], 0, 0, &taken);
         for (k = 0; k < NPART; k++)
             quiet += peak[k] < 200;
@@ -274,6 +281,7 @@ int main(void)
             printf("dualcore: %-40s the same on two cores, every split   ok\n", sc[i].name);
         fail += bad != 0;
     }
-    printf("dualcore: %u of %u scenes differ\n", fail, n);
-    return fail != 0;
+    printf("dualcore: %u of %u executed scenes differ (%u available), %zu split strategies\n", fail, executed, n, sizeof MASKS / sizeof MASKS[0]);
+    if (!executed) fprintf(stderr,"dualcore: no scenes selected\n");
+    return fail != 0 || !executed;
 }

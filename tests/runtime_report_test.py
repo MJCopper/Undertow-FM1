@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import importlib.util
+import json
+from pathlib import Path
+spec=importlib.util.spec_from_file_location('runtime_report',Path(__file__).resolve().parents[1]/'tools/runtime_report.py')
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+r=m.report('Undertow v1.3\r\naudio_max_us 2100\r\naudio_late 0\r\ncpu2 1\r\n')
+assert r['two_cores_confirmed'] and r['zero_late_buffers'] and 18<r['peak_deadline_percent']<19
+assert 72<m.report(json.dumps(r),128)['peak_deadline_percent']<73
+assert not m.report('audio_max_us 3100\naudio_late 2')['zero_late_buffers']
+try:m.report('desktop timing 100')
+except ValueError:pass
+else:raise AssertionError('Desktop data must not masquerade as device measurements')
+print('Device runtime report: passed')
+
+assert m.report(json.dumps(r))==r
+values=[i*12345 for i in range(len(m.PROFILE_FIELDS))];payload=[0x7d,0x46,0x4c,91,1,len(m.PROFILE_FIELDS)]
+for v in values:payload.extend((v>>(7*j))&127 for j in range(5))
+assert list(m.decode_profile(payload).values())==values
+for malformed in [payload[:-1], [0]*56]:
+    try:m.decode_profile(malformed)
+    except ValueError:pass
+    else:raise AssertionError('Malformed profiling reply accepted')
+print('Profiling MIDI payload and JSON round trip: passed')

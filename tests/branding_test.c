@@ -4,13 +4,14 @@
 int main(int argc, char **argv)
 {
     unsigned bad=0, colours[16]={0}, pixels=0;
-    const uint8_t *p=UNDERTOW_RUN;
-    while(p<UNDERTOW_RUN+sizeof UNDERTOW_RUN){
-        unsigned run=*p++,count=(run>>4)+1;
-        if(count==16){if(p==UNDERTOW_RUN+sizeof UNDERTOW_RUN)return 1;count+=*p++;}
+    unsigned cursor=0,read=0;
+    while(pixels<UNDERTOW_W*UNDERTOW_H){
+        unsigned run=logo_byte(&cursor),count=(run>>4)+1;read++;
+        if(count==16){count+=logo_byte(&cursor);read++;}
         pixels+=count;
+        if(cursor>sizeof UNDERTOW_PACKED*2u)return 1;
     }
-    bad+=pixels!=UNDERTOW_W*UNDERTOW_H;
+    bad+=pixels!=UNDERTOW_W*UNDERTOW_H||read!=UNDERTOW_RUN_SIZE;
     bad+=UNDERTOW_W*UNDERTOW_H>CV_MAX;
     ui_power_on(); draw_splash();
     for(unsigned py=0;py<240;py++)for(unsigned px=0;px<240;px++){

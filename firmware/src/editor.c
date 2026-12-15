@@ -91,7 +91,7 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
     }
     return na ? 0u : n;
 }
-static uint8_t ed_smp_buf[256] __attribute__((aligned(4), section(".pool")));
+static uint8_t ed_smp_buf[256] __attribute__((aligned(4), section(".ramx")));
 #include "editor_samples.c"
 
 /* the engine byte of DUMP / RELOAD / TRACK */
@@ -396,6 +396,9 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     switch (cmd) {
     case ED_PROJECT_FILE: return epf_args(a, n);
+#if UNDERTOW_PROFILE
+    case 91:return n==1u&&a[0]<2u;
+#endif
     case ED_INFO: case ED_DUMP: case ED_SMP_INFO: case ED_PING:
     case ED_UI_STATE: case ED_UI_PALETTES:
         return !n;
@@ -547,6 +550,14 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     ed_begin(cmd);
     epf_poll();
     if (cmd == ED_PROJECT_FILE) { epf_handle(a, na); ed_send(); return; }
+#if UNDERTOW_PROFILE
+    if(cmd==91u){
+        uint32_t values[17];if(a[0])runtime_profile_reset();runtime_profile_values(values);
+        ed_b(1);ed_b(NELEM(values));
+        for(unsigned i=0;i<NELEM(values);i++)for(unsigned j=0;j<5;j++)ed_b(values[i]>>(7u*j));
+        ed_send();return;
+    }
+#endif
     if (project_transfer_busy && cmd != ED_INFO && cmd != ED_PING && !(project_transfer_busy==2 && cmd>=ED_BACKUP_LIST && cmd<=ED_BACKUP_PUT)) return;
 #if UNDERTOW_CAST
     if (cmd == ED_CAST) { cast_cmd(a[0]); ed_send(); return; }

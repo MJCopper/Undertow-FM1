@@ -1,3 +1,7 @@
+#include "runtime_profile.h"
+#ifndef UNDERTOW_SILENT_MIX_FASTPATH
+#define UNDERTOW_SILENT_MIX_FASTPATH 1
+#endif
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Effects: per-track DIST insert, then sends into three
@@ -867,8 +871,8 @@ static __attribute__((noinline)) void dly_stereo(const int32_t *inl, const int32
  * mode starts from silence. dly_tw, dly_ts: that block's return and side */
 #define DLY_NCLR 32u
 _Static_assert(DLY_LEN % (2u * DLY_NCLR) == 0u, "the line in 32 parts to clear, two whole halves");
-static int32_t dly_tw[CTL] __attribute__((section(".pool")));
-static int32_t dly_ts[CTL] __attribute__((section(".pool")));
+static int32_t dly_tw[CTL] __attribute__((section(".ramx")));
+static int32_t dly_ts[CTL] __attribute__((section(".ramx")));
 static __attribute__((noinline)) void dly_switch(const int32_t *in, const int32_t *inr, int32_t *wet, int32_t *sd,
                                                  uint32_t n, int32_t fb, int32_t col, int32_t dmix)
 {
@@ -1023,6 +1027,23 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, 0, 162, 67, 70, 174, 144, 143,
                                              240, 200};   /* ((custom) SYNTH: an estimate, ADD and a filter per voice;
                                                            * FMINI: three oscillators and the ladder) */
 _Static_assert(NENGINES == 17, "ENG_VCOST: a cost per engine");
+/* Compact feature allowances; target calibration can replace these estimates. */
+static uint16_t part_estimate(const track_t*t,unsigned voices){
+ unsigned active=voices||t->tail;
+ return (uint16_t)(voices*ENG_VCOST[t->engine%NENGINES]+active*(60u+
+  (t->p[P_ITYPE]?32u:0u)+(t->p[P_FTYPE]&&t->engine!=ENGI_SYNTH?24u:0u)+
+  (t->spread_on||t->lpan_on?16u:0u)));
+}
+
+/* Refresh new-note work before splitting, rather than one render block late. */
+static void c1_refresh_cost(void){
+ unsigned mask=part_cost_dirty;part_cost_dirty=0;
+ for(unsigned k=0;k<NPART;k++)if((mask>>k)&1u){
+  unsigned voices=0;for(unsigned j=0;j<NVOICE;j++)voices+=trk[k].v[j].active!=0;
+  part_cost[k]=part_estimate(&trk[k],voices);
+ }
+}
+
 #else
 static int32_t send_c[CTL], send_d[CTL], send_e[CTL], send_r[CTL], wet[CTL], mix_l[CTL], mix_r[CTL];
 #endif
@@ -1527,7 +1548,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
 #if UNDERTOW_CPU2
     vs_sm[(uint32_t)(t - trk) % NPART] = sm;            /* ((#21) smx_render's sums) */
     nr = track_render(t, b, n);
-    part_cost[(uint32_t)(t - trk) % NPART] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
+    part_cost[(uint32_t)(t - trk) % NPART] = part_estimate(t,nr);
     if (gn.on) AUDIO_FAR(gen_part_audio)(t, b, n);
     if (nr)
 #else
@@ -1569,6 +1590,11 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             AUDIO_FAR(perf_mute)((uint32_t)(t - trk), b, n);   /* key held, (2.0) a MUTE, the ramp back */
         if ((duck_on >> (t - trk)) & 1u)
             duck_apply((uint32_t)(t - trk), b, n);      /* (Undertow) duck.c: under its source's hits */
+        /* Effects above still advance; exact zero needs no pan/send products. */
+        if(UNDERTOW_SILENT_MIX_FASTPATH&&gn.on&&!gn.gain[(unsigned)(t-trk)]){
+            for(i=0;i<n&&b[i]==0;i++){}
+            if(i==n)goto part_done; /* exact silence only; effects have advanced */
+        }
         for (i = 0; i < n; i++) {
             int32_t x = lvl_mul(b[i], lvl), a = x < 0 ? -x : x;   /* ((2.5, #110) rounded, no bits lost) */
             int32_t xs = clamp(x, -xmax, xmax);         /* sends: mulq15 would overflow */
@@ -1587,6 +1613,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         }
         t->peak = pk;
     }
+part_done:
     if (MOD(t).on)
         mod_end(t);                                     /* the stored values back */
 }
@@ -1607,20 +1634,33 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
 #endif
 static uint32_t c1_blocks;                              /* blocks the second core took tracks of (console) */
 
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+static volatile uint32_t worker_ticks;
+static uint32_t worker_wait_ticks;
+#endif
 static AUDIO_RAM void c1_parts(uint32_t arg)            /* arg: the tracks (bit k = track k) | n << 8 */
 {
     uint32_t i, n = arg >> 8;
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+    uint32_t started = fm1_ticks();
+#endif
     mixsum_t *sm = &mx[1];
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->c[i] = sm->d[i] = sm->e[i] = sm->v[i] = 0;
     for (i = 0; i < NPART; i++)
         if (arg >> i & 1u)
             MIX_PART(&trk[i], n, sm);
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+    worker_ticks += fm1_ticks() - started;
+#endif
 }
 
 /* which tracks go to the second core: the split of the last block's costs that leaves the busier core the least; none
  * when that saves less than handing them over costs (C1_HAND) */
 #define C1_HAND 40u
+#ifndef C1_PRIMARY_BIAS
+#define C1_PRIMARY_BIAS 160u /* Initial allowance in cost-model units, pending device calibration. */
+#endif
 static __attribute__((noinline)) uint32_t mix_split(void)
 {
     static uint16_t previous[NPART];
@@ -1633,14 +1673,14 @@ static __attribute__((noinline)) uint32_t mix_split(void)
     }
     if (!changed) return cached;
     uint32_t best = 0, lo = all, last = 0, a = 0;
-    /* Complementary masks have identical costs. Gray order updates each sum
-     * with one add/subtract; numeric tie-breaking preserves the original split. */
-    for (uint32_t i = 1; i < (1u << (NPART - 1u)); i++) {
+    /* Score both orientations. Gray order updates the worker sum in one step. */
+    for (uint32_t i = 1; i < (1u << NPART); i++) {
         uint32_t m = i ^ (i >> 1), bit = m ^ last, cost = part_cost[__builtin_ctz(bit)];
         a = m & bit ? a + cost : a - cost;
-        uint32_t w = (a > all - a ? a : all - a) + C1_HAND;
-        if (w < lo || (w == lo && best && m < best)) { lo = w; best = m; }
         last = m;
+        uint32_t primary = all - a + C1_PRIMARY_BIAS;
+        uint32_t w = (a > primary ? a : primary) + C1_HAND;
+        if (w < lo || (w == lo && best && m < best)) { lo = w; best = m; }
     }
     valid = 1; cached = best;
     return best;
@@ -1753,15 +1793,17 @@ static int32_t mb_time(int32_t v)       /* a level's way in TIME_MS_X10's time: 
     return (int32_t)(16777216u / (1u + TIME_MS_X10[v & 127] * 441u / 100u));
 }
 /* Parameter-only coefficients survive bypass; envelopes and gains never cache. */
-static struct { int32_t c[8]; int16_t key[8]; uint8_t valid; } mb_coeff;
-static const uint8_t MB_COEFF_IDS[8] = {G_MBXLO,G_MBXHI,G_MBATK0,G_MBREL0,G_MBATK1,G_MBREL1,G_MBATK2,G_MBREL2};
+static struct { int32_t c[8]; int16_t shape[9],key[11]; uint8_t valid; } mb_coeff;
+static const uint8_t MB_COEFF_IDS[11] = {G_MBXLO,G_MBXHI,G_MBATK0,G_MBREL0,G_MBATK1,G_MBREL1,G_MBATK2,G_MBREL2,G_MBAMT0,G_MBAMT1,G_MBAMT2};
 static __attribute__((noinline)) void mb_prepare(void)
 {
-    for (uint32_t i = 0; i < 8u; i++) {
+    for (uint32_t i = 0; i < NELEM(MB_COEFF_IDS); i++) {
         int16_t value = song.g[MB_COEFF_IDS[i]];
         if (!mb_coeff.valid || value != mb_coeff.key[i]) {
             mb_coeff.key[i] = value;
-            mb_coeff.c[i] = i < 2u ? mb_coef(CUTOFF_HZ[value & 127]) : mb_time(value);
+            if(i<8u)mb_coeff.c[i] = i < 2u ? mb_coef(CUTOFF_HZ[value & 127]) : mb_time(value);
+            else {unsigned j=3u*(i-8u);mb_coeff.shape[j]=3840-value*1531/127;
+                  mb_coeff.shape[j+1]=(int16_t)(768*value/(127+3*value));mb_coeff.shape[j+2]=(int16_t)(512*value/127);}
         }
     }
     mb_coeff.valid = 1;
@@ -1779,12 +1821,12 @@ static __attribute__((noinline)) void mb_block(int32_t *l, int32_t *r, int32_t *
         mb.on = 1;
     }
     for (b = 0; b < 3u; b++) {          /* the band's gain for this block, from its level */
-        int32_t a = song.g[G_MBAMT0 + 4u * b], lv = mb_log2(mb.env[b] > 0 ? mb.env[b] : 1);
-        int32_t th = 3840 - a * 1531 / 127, k = 768 * a / (127 + 3 * a), d = song.g[G_MBGAIN0 + 4u * b] * 425 / 10;
+        int32_t lv = mb_log2(mb.env[b] > 0 ? mb.env[b] : 1);
+        int32_t th = mb_coeff.shape[3u*b], k = mb_coeff.shape[1u+3u*b], d = song.g[G_MBGAIN0 + 4u * b] * 425 / 10;
         if (lv > th)
             d -= ((lv - th) * k) >> 8;
         else if (song.g[G_MBUP] && lv > 1289) {   /* (UPWARD: -60 dB the floor, full from -54) */
-            int32_t up = ((th - lv) * k) >> 8, cap = 512 * a / 127;
+            int32_t up = ((th - lv) * k) >> 8, cap = mb_coeff.shape[2u+3u*b];
             up = up < cap ? up : cap;
             d += lv < 1545 ? up * (lv - 1289) >> 8 : up;
         }
@@ -1852,11 +1894,20 @@ static __attribute__((noinline)) void gen_tail_audio(int32_t*out,uint32_t n){
  if(gn.tail_quiet>=FS*2u||gn.tail_samples>=FS*8u){gn.tail_clear=1;gn.dirty=1;}
 }
 
+#if UNDERTOW_PEAK_TRACE
+/* Primary-core sums for the current DMA half. Interrupt time can overlap stages. */
+static uint32_t peak_track_ticks, peak_shared_at, peak_shared_ticks;
+#endif
+
 static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int perf;
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
+    OPT_BEGIN();
+#if UNDERTOW_PEAK_TRACE
+    peak_shared_at = 0;
+#endif
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_e[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
     if (thr_out)
@@ -1870,18 +1921,33 @@ static void mix_block(int32_t *out, uint32_t n)
 #if UNDERTOW_CPU2
     {
         int16_t saved[NPART][NELEM(C1_PARAMS)];
+        if(C1_ON())c1_refresh_cost();
         uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
         if (m) {
             c1_snapshot(m, saved);
             if (!C1_RUN(c1_parts, m | n << 8)) m = 0;
         }
         c1_blocks += m != 0;
+#if UNDERTOW_PEAK_TRACE
+        uint32_t track_at = fm1_ticks();
+#endif
         for (i = 0; i < NPART; i++)
             if (!(m >> i & 1u))
                 MIX_PART(&trk[i], n, &mx[0]);
+#if UNDERTOW_PEAK_TRACE
+        peak_track_ticks += fm1_ticks() - track_at;
+#endif
+        OPT_STAGE(0);
         if (m) {
             const mixsum_t *sm = &mx[1];
-            if (C1_WAIT()) {
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+            uint32_t wait_started = fm1_ticks();
+#endif
+            int failed = C1_WAIT();
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+            worker_wait_ticks += fm1_ticks() - wait_started;
+#endif
+            if (failed) {
                 c1_recover(m, saved);
             } else for (i = 0; i < n; i++) {
                 mix_l[i] += sm->l[i];
@@ -1892,12 +1958,17 @@ static void mix_block(int32_t *out, uint32_t n)
                 send_r[i] += sm->v[i];
             }
         }
+        OPT_STAGE(1);
         for (i = 0; i < NPART; i++)                     /* the LFOs' blocks, track by track (voice.c) */
             track_lfo_end(&trk[i]);
     }
 #else
     for (i = 0; i < NPART; i++)
         MIX_PART(&trk[i], n);
+    OPT_STAGE(0);OPT_STAGE(1);
+#endif
+#if UNDERTOW_PEAK_TRACE
+    peak_shared_at = fm1_ticks();
 #endif
     if (perf)                                           /* ((2.5) a stereo delay: THROW and DUB left and right) */
         AUDIO_FAR(perf_pre)(mix_l, mix_r, send_d, song.g[G_DMODE] != DM_MONO ? send_e : 0, send_r, n);
@@ -1912,6 +1983,7 @@ static void mix_block(int32_t *out, uint32_t n)
         mb.on = 0;
     if (perf) {
         AUDIO_FAR(perf_master)(out, n);
+        OPT_STAGE(2);
         return;
     }
     for (i = 0; i < n; i++) {
@@ -1923,4 +1995,5 @@ static void mix_block(int32_t *out, uint32_t n)
         dac_lo[2u * i + 1u] = (uint8_t)(r & 127);
     }
     if(gn.on&&gn.cue==GN_TAIL)gen_tail_audio(out,n);
+    OPT_STAGE(2);
 }

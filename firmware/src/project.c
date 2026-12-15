@@ -861,8 +861,12 @@ static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, conti
 }
 
 /* what an autosave would hold, hashed (no copy, no RAM): project_capture's values */
+#ifndef AS_HASH_TRACE
+#define AS_HASH_TRACE() ((void)0)
+#endif
 static uint32_t autosave_sig(void)
 {
+    AS_HASH_TRACE();
     uint32_t h = 2166136261u, i, j;
     for (i = 0; i < NTRK; i++) {
         const track_t *t = &trk[i];
@@ -1058,8 +1062,10 @@ static void autosave_poll(void)
     if (!flash_ok || fm1_ms - as.poll < AS_POLL_MS)
         return;
     as.poll = fm1_ms;
+    /* Every mutation is still covered by the fallback hash once quiet. */
+    if (!autosave_quiet()) { as.t = fm1_ms; return; }
     sig = autosave_sig();
-    if (sig != as.seen || !autosave_quiet()) {
+    if (sig != as.seen) {
         as.seen = sig;
         as.t = fm1_ms;
         return;

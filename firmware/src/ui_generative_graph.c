@@ -4,38 +4,64 @@ enum { GEN_STEP_X=84, GEN_STEP_WIDTH=152 };
 static int gen_step_center(unsigned step){return GEN_STEP_X+(int)((2u*step+1u)*GEN_STEP_WIDTH/32u);}
 typedef struct {
  gen_t g;__typeof__(gv) v;
- uint16_t source[NTRK],ties[NTRK];uint8_t mute[NTRK],focus,full;
+ uint16_t source[NTRK],ties[NTRK],up[NTRK],down[NTRK];uint8_t mute[NTRK],focus,full;
 } gen_screen_t;
 static void gen_snapshot(gen_screen_t*s){
+#if UNDERTOW_PROFILE
+ uint32_t irq_at=OPT_TICKS();
+#endif
  fm1_irq_off();memcpy(&s->g,&gn,sizeof gn);s->g.time_ms=gen_elapsed_ms(&s->g);memcpy(&s->v,&gv,sizeof gv);
  s->full=(uint8_t)(ui.force||gn.dirty);gn.dirty=0;ui.force=0;gv.dirty=0;gv.focus=song.sel;
  s->focus=song.sel;
  for(unsigned k=0;k<NTRK;k++){
-  unsigned len=(unsigned)trk[k].p[P_SLEN];s->mute[k]=(uint8_t)trk[k].p[P_MUTE];
+  unsigned melodic=!drum_engine(trk[k].engine),len=(unsigned)trk[k].p[P_SLEN];s->mute[k]=(uint8_t)trk[k].p[P_MUTE];
   if(s->v.page[k]==255)s->v.page[k]=(uint8_t)(trk[k].seq_idx/16u);
-  unsigned base=s->v.page[k]*16u;s->source[k]=s->ties[k]=0;
+  unsigned base=s->v.page[k]*16u;s->source[k]=s->ties[k]=s->up[k]=s->down[k]=0;
   for(unsigned j=0;j<16;j++){
    const step_t*r=base+j<len?&trk[k].step[base+j]:0;
    if(r&&r->time==ST_NOTE&&(r->n||r->hit))s->source[k]|=(uint16_t)(1u<<j);
    if(r&&r->time==ST_TIE)s->ties[k]|=(uint16_t)(1u<<j);
+   /* Gate is not drawn: this private copy reuses that byte for source pitch. */
+   s->v.cell[k][j].gate=(uint8_t)(r&&r->n&&melodic?r->note[0]:0);
   }
  }
+#if UNDERTOW_PROFILE
+ opt_record(3,OPT_TICKS()-irq_at);
+#endif
  fm1_irq_on();
-}
-static void gen_trace(const gen_screen_t*s,unsigned k,int y){
- for(unsigned j=0;j<16;j++){
-  int px=gen_step_center(j)-2;unsigned f=s->v.cell[k][j].flags;
-  if((s->source[k]>>j)&1u)cv_rect(px,y+7,5,2,T_DIM);
-  if((s->ties[k]>>j)&1u)cv_rect(px-1,y+8,7,1,T_DIM);
-  if(f&GV_VALID){
-   if(f&GV_TRIGGER){if(f&GV_SOURCE)cv_rect(px,y+2,5,4,ux.trk[k]);else cv_frame(px,y+1,5,5,ux.trk[4]);}
-   else if(f&GV_SOURCE){if(f&GV_MISS)cv_rect(px,y+2,5,1,T_MID);else cv_line(px,y+1,px+4,y+5,ux.trk[0]);}
-   if(f&GV_TIE)cv_rect(px-1,y+3,7,1,T_TEXT);
-   if(f&GV_REPEAT)cv_rect(px+6,y+1,1,5,ux.trk[2]);
-   if(f&GV_LATE)cv_rect(px+4,y+6,3,1,T_MID);
-  }
+ for(unsigned k=0;k<NTRK;k++)for(unsigned j=0;j<16;j++){
+   const gen_cell_t *cell=&s->v.cell[k][j];
+   unsigned original=cell->gate;
+   if(original&&(cell->flags&(GV_VALID|GV_TRIGGER))==(GV_VALID|GV_TRIGGER)){
+    if(cell->pitch>original)s->up[k]|=(uint16_t)(1u<<j);
+    if(cell->pitch<original)s->down[k]|=(uint16_t)(1u<<j);
+   }
  }
 }
+/* Seven-pixel note bodies leave a black gap between the sixteen columns. */
+static void gen_trace_at(const gen_screen_t*s,unsigned k,int y,int left){
+ uint16_t c=ux.trk[k],dim=ux_mix(T_BG,c,30);
+ for(unsigned j=0;j<16;j++){
+  int x=gen_step_center(j)-left,px=x-3;unsigned f=s->v.cell[k][j].flags;
+  if(!(f&GV_VALID)&&((s->source[k]>>j)&1u))cv_frame(px,y+3,7,9,dim);
+  if((s->ties[k]>>j)&1u)cv_rect(px,y+7,7,2,dim);
+  if(!(f&GV_VALID))continue;
+  if(f&GV_TRIGGER){
+   if(f&GV_SOURCE){cv_rect(px,y+4,7,7,c);cv_rect(px+1,y+3,5,9,c);}
+   else {cv_frame(px,y+3,7,9,c);cv_rect(px+2,y+6,3,3,c);}
+   if(((s->up[k]|s->down[k])>>j)&1u){
+    int tip=y+(((s->up[k]>>j)&1u)?-1:2),base=y+(((s->up[k]>>j)&1u)?1:0);
+    cv_line(x-2,base,x,tip,T_TEXT);cv_line(x,tip,x+2,base,T_TEXT);cv_rect(x,y,1,2,T_TEXT);
+   }
+  }else if(f&GV_SOURCE){
+   cv_frame(px,y+3,7,9,dim);cv_line(px,y+11,px+6,y+3,(f&GV_MISS)?T_MID:c);
+  }
+  if(f&GV_TIE)cv_rect(px,y+7,7,2,T_TEXT);
+  if(f&GV_REPEAT){cv_rect(px,y+13,3,2,c);cv_rect(px+4,y+13,3,2,c);}
+  if(f&GV_LATE)cv_rect(px+5,y+10,2,2,T_TEXT);
+ }
+}
+static void gen_trace(const gen_screen_t*s,unsigned k,int y){gen_trace_at(s,k,y,0);}
 /* Feathered edges keep the current-step column subtle. */
 static void gen_feathered_strip(int centre,int top,int height,uint16_t peak){
  for(int dx=-4;dx<=4;dx++){
@@ -77,18 +103,29 @@ static void gen_time_text(char*b,uint32_t ms){
  unsigned sec=ms/1000;fmt_int(b,sec/60);unsigned n=str_len(b);
  b[n++]=':';b[n++]=(char)('0'+sec%60/10);b[n++]=(char)('0'+sec%10);b[n]=0;
 }
+#if UNDERTOW_PROFILE
+#define gen_draw gen_draw_impl
+#endif
 static void gen_draw(void){
  uint32_t now=fm1_ms;
- if(!ui.force&&!gn.dirty&&((!gn.running&&!gn.armed)||gn_ui.guide||now-gn_ui.draw_at<67u))return;
+ if(!ui.force&&!gn.dirty&&((!gn.running&&!gn.armed)||gn_ui.guide||now-gn_ui.draw_at<(gv.dirty?33u:67u)))return;
+ int fast=!ui.force&&!gn.dirty&&gv.dirty&&!gn_ui.guide&&now-gn_ui.full_at<67u;
  gen_screen_t s;gen_snapshot(&s);gn_ui.draw_at=now;
+ if(fast){
+  cv_begin(GEN_STEP_WIDTH,120,T_BG);
+  if(s.g.running&&s.g.cue!=GN_TAIL)gen_feathered_strip(gen_step_center(s.g.step%16u)-GEN_STEP_X,0,120,T_SURF);
+  for(unsigned k=0;k<NTRK;k++)gen_trace_at(&s,k,3+(int)k*20,GEN_STEP_X);
+  cv_blit(GEN_STEP_X,32);return;
+ }
+ gn_ui.full_at=now;
  if(gn_ui.guide){
   static const char*const map[2][8]={
    {"F3 INTRO G3 BUILD","A3 DROP B3 OUTRO","C4 RHYTHM D4 MELODY","E4 DYN F4 SPACE","G4 FILL A4 BREAK","B4 LOCK C5 CLR","D5 LEADS E5 DRUM F5 ALL","G5 FORM/ROLES BLACK1-6"},
-   {"ALGO TRACK","PRESET SOUND","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM PLAY RUN","SELECTED FRAME","Original        Added        Skipped"}};
+   {"ALGO TRACK","PRESET SOUND","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM PLAY RUN","ARROWS: PITCH","Original        Added        Skipped"}};
   lcd_fill(0,112,240,16,T_BG);
   for(unsigned half=0;half<2;half++){
    cv_begin(240,112,T_BG);for(unsigned j=0;j<4;j++)cv_text(5,4+j*22,&AF_S,map[gn_ui.guide-1][half*4+j],T_TEXT);
-   if(gn_ui.guide==2&&half){cv_rect(42,76,5,4,ux.trk[s.focus]);cv_frame(92,75,5,5,ux.trk[4]);cv_line(148,75,152,79,ux.trk[0]);}
+   if(gn_ui.guide==2&&half){cv_rect(42,76,7,7,ux.trk[s.focus]);cv_frame(92,75,7,9,ux.trk[s.focus]);cv_rect(94,78,3,3,ux.trk[s.focus]);cv_frame(148,75,7,9,T_DIM);cv_line(148,83,154,75,ux.trk[s.focus]);}
    cv_text(5,94,&AF_S,"OCT HELP; PLAY RUN",T_MID);cv_blit(0,half?128:0);
   }return;
  }
@@ -115,9 +152,9 @@ static void gen_draw(void){
   cv_text(i?195:5,40,&AF_S,b,ux.trk[i]);
  }
  for(unsigned c=0;c<4;c++){
-  int x=(c&1u)*120,y=56+(int)(c>>1)*28;gen_label(b,c,g);cv_text(x+5,y,&AF_S,b,ux.trk[c]);int value=gen_value(b,c,g);cv_text(x+5,y+10,&AF_M,b,T_TEXT);
+  int x=(c&1u)*120,y=56+(int)(c>>1)*28;gen_label(b,c,g);cv_text(x+5,y,&AF_S,b,UI_EFFECT_KNOBS[c]);int value=gen_value(b,c,g);cv_text(x+5,y+10,&AF_M,b,T_TEXT);
   if(g->page<GN_FORM){int v=value,bipolar=gen_bipolar(g->page,c),max=GN_MAX[g->page][c];
-   cv_rect(x+40,y+14,70,12,T_SURF);int zero=x+40+(bipolar?34:0),point=zero+v*(bipolar?34:68)/max;cv_rect(point<zero?point:zero,y+14,(point<zero?zero-point:point-zero)+2,12,ux.trk[c]);cv_rect(zero,y+14,1,12,T_DIM);
+   cv_rect(x+40,y+14,70,12,T_SURF);int zero=x+40+(bipolar?34:0),point=zero+v*(bipolar?34:68)/max;cv_rect(point<zero?point:zero,y+14,(point<zero?zero-point:point-zero)+2,12,UI_EFFECT_KNOBS[c]);cv_rect(zero,y+14,1,12,T_DIM);
   }
  }
  cv_blit(0,112);
@@ -127,3 +164,8 @@ static void gen_draw(void){
  fmt_int(b,song.g[G_BPM]);str_cpy(b+str_len(b)," BPM",8);if(120+text_w(&AF_S,b)/2+2>status_left)fmt_int(b,song.g[G_BPM]);int bpm_left=120-text_w(&AF_S,b)/2;cv_text(bpm_left,-2,&AF_S,b,T_TEXT);
  b[0]='T';b[1]=(char)('1'+s.focus);b[2]=' ';sound_name(&trk[s.focus],b+3);cv_text_fit(5,-2,&AF_S,b,ux.trk[s.focus],T_BG,bpm_left-10);cv_blit(0,224);
 }
+
+#if UNDERTOW_PROFILE
+#undef gen_draw
+static void gen_draw(void){uint32_t at=OPT_TICKS();gen_draw_impl();opt_record(4,OPT_TICKS()-at);}
+#endif

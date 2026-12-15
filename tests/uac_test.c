@@ -340,7 +340,7 @@ static void test_ring(void)
     cons_bad = cons_rep = 0;
     base_p = uac.underruns + uac.overruns;
     run(3000, 0, 1, 1);
-    check("restart: primed again, in order, no glitch", cons_n > 3000u * 44u && cons_bad == 0 && cons_rep == 0 &&
+    check("restart: primed again, in order, no glitch", cons_n > 3000u * 44u - HALF_FRAMES - UA_PRIME && cons_bad == 0 && cons_rep == 0 &&
           uac.underruns + uac.overruns == base_p);
 }
 
@@ -810,9 +810,31 @@ static void test_ring48(void)
     uac_rate_set(44100);
 }
 
+/* Four missing producer milliseconds fit the reserve at either stream rate. */
+static void test_reserve(void){
+ for(unsigned rate=0;rate<2;rate++){
+#if !UNDERTOW_UAC_48K
+  if(rate)continue;
+#endif
+  memset(&uac,0,sizeof uac);uac.go=1;uac.r48=uac.ring48=(uint8_t)rate;
+  unsigned prime=UA_PRIME;
+#if UNDERTOW_UAC_48K
+  if(rate)prime=UA_PRIME48;
+#endif
+  ua_r=0;ua_w=prime;uac.fill_min=prime;
+  for(unsigned i=0;i<prime;i++)ua_ring[UA_AT(i)]=i;
+  uint32_t packet[UA_MAXF];unsigned count=0;
+  for(unsigned ms=0;ms<4;ms++)count+=uac_packet(packet);
+  check(rate?"48 kHz reserve covers a 4 ms producer gap":"44.1 kHz reserve covers a 4 ms producer gap",
+        !uac.underruns&&count==(rate?192u:176u)&&ua_w>ua_r);
+ }
+ memset(&uac,0,sizeof uac);ua_r=ua_w=0;
+}
+
 int main(void)
 {
     printf("-- USB audio input, CDC %s\n", T_CDC ? "on" : "off");
+    test_reserve();
     test_descriptors();
     test_ring();
     test_rate();

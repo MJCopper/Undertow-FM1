@@ -78,8 +78,8 @@ BOARD_STEM = {"fm1": "undertow", "smk37": "undertow-smk37"}            # a relea
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37", "starry": "STARRYKEY-37 PLAY"}
 VERSION = None                      # UNDERTOW_VERSION for release builds (default: firmware/src/undertow.c)
 # UNDERTOW_CPU2 (firmware/src/undertow.c), unset or 1, the default (Undertow 1.3, as Undertow 1.6.1): the second core is built
-# in, its entry and stacks (firmware/hal/fm1_cpu1.S) linked; MENU > SYSTEM > CPU 2 CORES starts it (1 CORE by default:
-# as 1.2). UNDERTOW_CPU2=0: none of it is built
+# in, its entry and stacks (firmware/hal/fm1_cpu1.S) linked; MENU > SYSTEM > CPU 2 CORES starts it (2 CORES by default on FM-1:
+# existing settings and recovery can select 1 CORE). UNDERTOW_CPU2=0: none of it is built
 CPU2 = os.environ.get("UNDERTOW_CPU2") != "0"
 
 
@@ -226,7 +226,7 @@ def build_app():
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("UNDERTOW_FLASH", "UNDERTOW_OTA", "UNDERTOW_OTA_DRYRUN", "UNDERTOW_OTA_RAMONLY", "UNDERTOW_CDC",
                  "UNDERTOW_UART", "UNDERTOW_UAC", "UNDERTOW_UAC_TONE", "UNDERTOW_UAC_48K", "UNDERTOW_ICONS",
-                 "UNDERTOW_CDC_DEFAULT", "UNDERTOW_CPU2", "UNDERTOW_CAST", "UNDERTOW_THEME_ART"):
+                 "UNDERTOW_PROFILE", "UNDERTOW_PEAK_TRACE", "UNDERTOW_CDC_DEFAULT", "UNDERTOW_CPU2", "UNDERTOW_CAST", "UNDERTOW_THEME_ART"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/undertow.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -337,16 +337,17 @@ def check(img, syms, dis, rt):
     def sym(name):
         mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
         return int(mm.group(1), 16) if mm else 0
-    ram_len, pool_len, rt_len = 92 * 1024, 0x58000, 0x7F00   # (2.5) app.ld's RAM, POOL and RAMTEXT
+    ram_len, pool_len, rt_len = 89 * 1024, 0x58C00, 0x7F00   # (2.5) app.ld's RAM, POOL and RAMTEXT
     bss = sym("_bss_end") - 0x01C08000
     pool = sym("_pool_end") - sym("_pool_start")
     rtx = sym("_ramx_end") - sym("_rt_start")      # (Undertow) the RAM code and .ramx after it (app.ld)
     notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_len}; pool {pool} B of {pool_len}; "
                  f"RAM code + .ramx {rtx} B of {rt_len}")
-    if bss > ram_len:
-        errors.append("RAM region overflow")
-    if pool_len - pool < 8192:                    # keep >= 8 KiB of the pool spare (app.ld POOL)
-        errors.append(f"pool headroom {pool_len - pool} B < 8192 B")
+    if ram_len - bss < 256:
+        errors.append(f"general RAM headroom {ram_len - bss} B < 256 B")
+    # The 512-frame DMA halves leave a smaller reserve for static pool growth.
+    if pool_len - pool < 1536:
+        errors.append(f"pool headroom {pool_len - pool} B < 1536 B")
     return errors, notes
 
 

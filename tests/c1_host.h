@@ -18,6 +18,10 @@ static pthread_mutex_t c1h_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t c1h_cv = PTHREAD_COND_INITIALIZER;
 static void (*c1h_fn)(uint32_t);
 static uint32_t c1h_arg, c1h_job, c1h_done, c1h_up, c1h_blocks, c1h_taken;
+#ifndef C1_TEST_FIXED_BUDGET
+#define C1_TEST_FIXED_BUDGET 0
+#endif
+static int c1h_fixed_budget=C1_TEST_FIXED_BUDGET;
 static int c1h_off;                                 /* 1: no second core (the reference renders) */
 
 static void *c1h_main(void *x)
@@ -71,6 +75,7 @@ static uint32_t mix_split(void);
 static uint32_t c1h_split(void)
 {
     static const char *e;
+    if(c1h_off)return 0; /* sixteen-voice reference may advertise a worker but render locally */
     uint32_t b = c1h_blocks++;
     if (!b)
         e = getenv("C1_MASK");
@@ -82,7 +87,7 @@ static uint32_t c1h_split(void)
                                                      * patterns */
 }
 
-#define C1_ON() (!c1h_off)
+#define C1_ON() (c1h_fixed_budget || !c1h_off)
 #define C1_RUN(fn, arg) c1h_run(fn, arg)
 #define C1_WAIT() c1h_wait()
 #define C1_SPLIT() c1h_split()

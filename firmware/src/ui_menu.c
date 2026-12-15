@@ -414,12 +414,90 @@ static uint32_t menu_split(uint32_t n)
         s = mr_y(--k) - 1;
     return (uint32_t)(s < 240 - 124 ? 240 - 124 : s);
 }
+static void draw_diagnostics(void)
+{
+    static uint32_t last;
+    if (!ui.force && fm1_ms - last < 500u) return;
+    last = fm1_ms;
+    uint32_t values[] = {
+#if AUDIO_DIAGNOSTICS
+        audio_elapsed_ticks / FM1_TICKS_PER_US, undertow_dbg.late, shed_count,
+#else
+        0, 0, 0,
+#endif
+#if AUDIO_DIAGNOSTICS && UNDERTOW_UAC
+        uac.underruns, uac.overruns, uac.missed, uac_gap_ticks / FM1_TICKS_PER_US
+#else
+        0, 0, 0, 0
+#endif
+    };
+    static const char *const labels[] = {
+        "AUDIO PEAK US", "LATE HALVES", "VOICES SHED",
+        "USB UNDERRUN", "USB OVERRUN", "USB MISSED", "USB GAP US"
+    };
+#if UNDERTOW_PEAK_TRACE
+    if (ui.menu_scroll) {
+        uint32_t snapshot[5], total;
+        fm1_irq_off();
+        memcpy(snapshot, peak_detail, sizeof snapshot);
+        total = audio_elapsed_ticks;
+        fm1_irq_on();
+        static const char *const stages[] = {
+            "TOTAL", "CORE 1 TRACKS", "CORE 2 TRACKS", "CORE 2 WAIT", "SHARED FX / MIX", "INTERRUPTS"
+        };
+        cv_begin(240, 120, T_BG);
+        cv_text(8, 0, &AF_M, "WORST BUFFER US", T_TEXT);
+        for (unsigned i = 0; i < 6; i++) {
+            char value[16];
+            int y = 22 + (int)i * 15;
+            fmt_int(value, (int32_t)((i ? snapshot[i-1] : total) / FM1_TICKS_PER_US));
+            cv_text(8, y, &AF_S, stages[i], T_MID);
+            cv_text_r(230, y, &AF_S, value, T_TEXT, T_BG);
+        }
+        cv_blit(0, 0);
+        cv_begin(240, 120, T_BG);
+        cv_text(8, 8, &AF_S, "PRESETS: COUNTERS", T_TEXT);
+        cv_text(8, 109, &AF_S, "OCT- BACK    OCT+ RESET", T_TEXT);
+        cv_blit(0, 120);
+        return;
+    }
+#endif
+    for (unsigned half = 0; half < 2; half++) {
+        cv_begin(240, 120, T_BG);
+        if (!half) cv_text(8, 4, &AF_M, "DIAGNOSTICS", T_TEXT);
+        for (unsigned i = half*4; i < (half ? 7u : 4u); i++) {
+            char value[16];
+            int y = 28 + (int)(i%4)*21;
+            fmt_int(value, (int32_t)values[i]);
+            cv_text(8, y, &AF_S, labels[i], T_MID);
+            cv_text_r(230, y, &AF_S, value, T_TEXT, T_BG);
+        }
+        if (half) {
+#if AUDIO_DIAGNOSTICS
+            char value[16];
+            for (unsigned core=0;core<2;core++) {
+                fmt_int(value, (int32_t)((core ? core1_load : core0_load) /
+                    ((HALF_FRAMES * 1000000u / FS) * FM1_TICKS_PER_US / 800u)));
+                cv_text(8+120*core, 94, &AF_S, core ? "CORE 2 %" : "CORE 1 %", T_MID);
+                cv_text(76+120*core, 94, &AF_S, value, T_TEXT);
+            }
+#endif
+        }
+        #if UNDERTOW_PEAK_TRACE
+        if (half) cv_text(8, 83, &AF_S, "PRESETS: WORST BUFFER", T_TEXT);
+#endif
+        if (half) cv_text(8, 109, &AF_S, "OCT- BACK    OCT+ RESET", T_TEXT);
+        cv_blit(0, half*120);
+    }
+}
+
 static void draw_menu(void)
 {
     static const khint_t KEYS[2][3] = {{{KC_ALGO, "TAB"}, {KC_PRESETS, "ROW"}, {KC_OCTPM, "VALUE"}},
                                        {{KC_ALGO, "TAB"}, {KC_PRESETS, "ROW"}, {KC_OCTUP, "OPEN"}}};
     uint32_t pass, k, first, n, split, sig;
     int32_t pos0 = mt.pos;
+    if (ui.menu == 3) { draw_diagnostics(); return; }
     if (ui.menu == 1)
         mt_follow();
     sig = ui.menu * 7u + ui.menu_sel * 131u + ui_prefs * 4099u + song.rec * 65537u + song.sel * 13u +
@@ -541,7 +619,26 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
     if (ui.menu >= 2) {                                /* ABOUT: PRESETS scrolls (bounded), OCT- back to the tabs */
         if (dn)
             ui.menu = 1, ui.force = 1;
-        else if ((s = panel_enc(EN_PRESET)) != 0)
+        else if (ui.menu == 3 && up) {
+            fm1_irq_off();
+#if AUDIO_DIAGNOSTICS
+            audio_elapsed_ticks = undertow_dbg.late = shed_count = 0;
+#endif
+#if AUDIO_DIAGNOSTICS && UNDERTOW_UAC
+            uac.underruns = uac.overruns = uac.missed = uac.stalls = 0;
+            uac_gap_ticks = uac_service_at = 0;
+#endif
+#if UNDERTOW_PEAK_TRACE
+            memset(peak_detail, 0, sizeof peak_detail);
+#endif
+            fm1_irq_on();
+            ui.force = 1;
+#if UNDERTOW_PEAK_TRACE
+        } else if (ui.menu == 3 && panel_enc(EN_PRESET)) {
+            ui.menu_scroll ^= 1u;
+            ui.force = 1;
+#endif
+        } else if (ui.menu == 2 && (s = panel_enc(EN_PRESET)) != 0)
             ui.menu_scroll = (uint16_t)clamp((int32_t)ui.menu_scroll + clamp(s, -128, 128) * 18, 0, menu_scroll_max());
         enc_drop();
         return;
@@ -580,7 +677,7 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         } else if (ui.menu_sel == MI_LCLEAR) {         /* ((1.3) every learned CC) */
             ui_message(ml_clear_all() ? "LEARN CLEARED" : "NOTHING LEARNED");
         } else {                                       /* MI_ABOUT */
-            ui.menu = 2;
+            ui.menu = ui.menu_sel == MI_DIAG ? 3 : 2;
             ui.menu_scroll = 0;
             ui.force = 1;
         }

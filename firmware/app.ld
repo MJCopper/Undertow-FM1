@@ -9,7 +9,7 @@
  * idle core 1 never fetches from the flash; the PC window covers it, it calls only its job); .ramx follows it there (Undertow: zero-initialised data,
  * the take log and the undo copy: the region's rest was unused). (2.5) RAMTEXT ends at 0x01C07F00, where crt0's STATUS
  * words are (it took the 0x01C06000.. gap kept for RAM-run debug, unused).
- * RAM  : .data/.bss (92 KiB; (2.5) 4 KiB of its spare went to the POOL)
+ * RAM  : .data/.bss (89 KiB; 3 KiB transferred to POOL for audio buffer headroom)
  * POOL : big zero-initialised buffers (FX lines, canvases), section .pool
  * STACKS with 256-byte guard bands (Undertow: the main loop's 11.75 KiB, about 3x the deepest use measured in
  * the emulator, 4.1 KiB; its other 12 KiB went to the POOL; the interrupts' 7.75 KiB as they were: they carry USB
@@ -20,8 +20,8 @@ MEMORY
 {
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x7F00
-    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 92K
-    POOL   (rw)  : ORIGIN = 0x01C1F000, LENGTH = 0x58000
+    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 89K
+    POOL   (rw)  : ORIGIN = 0x01C1E400, LENGTH = 0x58C00
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D20
 }
 SECTIONS

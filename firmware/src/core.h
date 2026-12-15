@@ -19,6 +19,9 @@
 #define UNDERTOW_CPU2 1           /* (Undertow 1.3) the second core (src/undertow.c): 1 = built in, MENU > CPU 2 CORES lets it
                                   * render some tracks; 0 = none of it */
 #endif
+#if UNDERTOW_CPU2
+static uint8_t part_cost_dirty; /* primary-core note events invalidate estimates */
+#endif
 #define C1_NP (UNDERTOW_CPU2 ? NPART : 1)   /* the copies of the state a track's render writes that tracks shared before the
                                             * second core (mod.c, eng_formant.c, eng_phys.c): one each with two cores,
                                             * one for all with one, as up to 1.2 */
@@ -44,7 +47,7 @@
 _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPART,
                "a track mask is a uint8_t; each part protects one voice (voice.c)");
 #define NSTEP 64
-#define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
+#define HALF_FRAMES 512          /* I2S half buffer: 11.61 ms at 44.1 kHz. */
 #define DAC_TICKS 544u           /* TIMER4 ticks per I2S frame (24 MHz / 44,117.6 Hz): (2.2) MIDI OUT's times (usb.c mo) */
 #ifndef AUDIO_RAM
 #define AUDIO_RAM                /* (Undertow) audio code run from RAM on the unit (undertow.c); host builds: nothing */

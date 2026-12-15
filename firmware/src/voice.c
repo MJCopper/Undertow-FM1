@@ -312,6 +312,10 @@ static void glide_set(track_t *t, voice_t *v, int glide)
 
 static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int glide)
 {
+#if UNDERTOW_CPU2
+    part_cost_dirty|=(uint8_t)(1u<<(unsigned)(t-trk));
+#endif
+
     const engine_t *e = ENGINES[t->engine];
     int sounding = v->active && v->stage != 0;
     uint32_t ph0 = v->ph[0], ph1 = v->ph[1], ph2 = v->ph[2];

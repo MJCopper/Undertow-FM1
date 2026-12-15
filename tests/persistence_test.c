@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Firmware save flows against NOR flash: deferred settings, retries, and failed-save rollback. */
+static unsigned autosave_hash_calls;
+#define AS_HASH_TRACE() (++autosave_hash_calls)
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -143,6 +145,14 @@ static void reset(void)
 int main(void)
 {
     int bad = 0, ok;
+    reset();flash_ok=1;song.playing=1;as.poll=0;fm1_ms=AS_POLL_MS;
+    unsigned hash_before=autosave_hash_calls;autosave_poll();
+    bad+=check("playing skips project hashing and flash writes",autosave_hash_calls==hash_before&&!erases);
+    song.playing=0;fm1_in.notes=fm1_in.buttons=0;
+    for(unsigned k=0;k<NTRK;k++)memset(trk[k].v,0,sizeof trk[k].v);
+    fm1_ms+=AS_POLL_MS;autosave_poll();
+    bad+=check("quiet polling retains complete project hash coverage",autosave_hash_calls==hash_before+1);
+
     uint32_t before;
     sks_t p;
     project_store_t old, got;

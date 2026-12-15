@@ -1,7 +1,7 @@
 static void song_rewind(void);
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* PLAY owns the gesture; all performance settings are session-only. */
-static struct {uint8_t track_down,track_long,guide,enter;uint32_t nav,play_at,held_keys,draw_at,track_at[NTRK];} gn_ui;
+static struct {uint8_t track_down,track_long,guide,enter;uint32_t nav,play_at,held_keys,draw_at,full_at,track_at[NTRK];} gn_ui;
 static uint32_t gen_cue_key(uint32_t cue){
  return cue>=GN_INTRO&&cue<=GN_OUTRO?1u<<GN_WHITE[cue-GN_INTRO]:cue==GN_TAIL?1u<<6:0;
 }

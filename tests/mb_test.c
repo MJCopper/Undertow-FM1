@@ -67,7 +67,7 @@ int main(void)
         for (unsigned pass=0;pass<2;pass++) {
             mb_reset(); hash[pass]=1469598103934665603ull;
             for (unsigned block=0;block<96;block++) {
-                if (!(block%7)) for(unsigned j=0;j<8;j++)
+                if (!(block%7)) for(unsigned j=0;j<NELEM(MB_COEFF_IDS);j++)
                     song.g[MB_COEFF_IDS[j]]=(block*13+j*11)&127;
                 if(pass) mb_coeff.valid=0;
                 for(unsigned j=0;j<CTL;j++) {

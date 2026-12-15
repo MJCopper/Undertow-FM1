@@ -140,20 +140,28 @@ static __attribute__((noinline)) unsigned gen_rank_at(const gen_t*g,unsigned k){
  return rank;
 }
 static int gen_gain_at(const gen_t*g,uint32_t k,int p) {
- if(!g->running||g->cue==GN_TAIL)return 0;
+ if(!g->running)return g->visible?0:127; /* Home still plays live notes in a stopped session. */
+ if(g->cue==GN_TAIL)return 0;
  int lead=k==g->lead[0]||k==g->lead[1];
  if(g->cue==GN_INTRO)return clamp(k==g->drums?80+p/3:lead?(k==g->lead[0]?p*2-50:p*3-170):p*2,0,127);
  if(g->cue==GN_OUTRO)return clamp(127-p*(int)NTRK+(int)gen_rank_at(g,k)*127,0,127);
  return 127;
 }
 static unsigned gen_outro_rank(unsigned k){return gen_rank_at(&gn,k);}
-static int gen_gain(uint32_t k){return gen_gain_at(&gn,k,gen_progress());}
+static int gen_gain(uint32_t k){
+ unsigned cue=gn.cue;
+ int progress=(cue==GN_INTRO||cue==GN_OUTRO)?gen_progress():0;
+ return gen_gain_at(&gn,k,progress);
+}
+/* Cold exact-silence clear stays outside the gain-ramp loop. */
+static __attribute__((noinline,minsize)) void gen_zero(int32_t*b,uint32_t n){memset(b,0,n*sizeof *b);}
 /* No per-sample cost at neutral unity. Each part owns its ramp, including core 1. */
 static __attribute__((noinline)) void gen_audio(uint32_t k,int32_t *b,uint32_t n) {
  int32_t target=gen_gain(k)*32768/127,g=gn.gain[k];
  target=target*(FS-gn.fade[k])/FS;
  target=target*(FS-gn.break_fade[k])/FS;
  if(g==32768&&target==g)return;
+ if(!g&&!target){gen_zero(b,n);return;}
  for(uint32_t i=0;i<n;i++) {int32_t d=target-g;g+=d>64?64:d< -64?-64:d;b[i]=(int32_t)(((int64_t)b[i]*g)>>15);}
  gn.gain[k]=g;
 }
@@ -178,7 +186,7 @@ static __attribute__((noinline)) void gen_on(void) {
    }
    d[2]=gn.value[GN_SPACE][0];d[3]=gn.value[GN_SPACE][2];
    if(drop&&!drum_engine(t->engine))d[3]+=(int16_t)(drop*48>>8);
-   d[4]=(int16_t)(((int)(gen_random(k,256u+trk[k].seq_idx/4u)%129u)-64)*gn.value[GN_SPACE][3]/100);
+   if(gn.value[GN_SPACE][3])d[4]=(int16_t)(((int)(gen_random(k,256u+trk[k].seq_idx/4u)%129u)-64)*gn.value[GN_SPACE][3]/100);
   }
   if(build>=0&&entry){
    int v=t->p[P_FCUT],from=t->p[P_FTYPE]||(selected&&gn.value[GN_DYNAMICS][3])?v+d[0]:127;
@@ -237,7 +245,7 @@ static uint32_t gen_melody_random(unsigned k){
 static __attribute__((noinline,minsize)) int gen_melody_pitch(int pitch,int semitones,int octaves){
  return clamp(pitch+semitones+octaves*12,24,108);
 }
-static __attribute__((noinline,minsize)) void gen_melody_apply(step_t *s,unsigned k){
+static __attribute__((noinline,minsize)) void gen_melody_apply(step_t *s,unsigned k,unsigned idx){
   if(s->time!=ST_NOTE)return;
   uint32_t section=gn.bar/2u+1u;
   if(gn.melody_section[k]!=section){
@@ -250,12 +258,19 @@ static __attribute__((noinline,minsize)) void gen_melody_apply(step_t *s,unsigne
    }
   }
   int pos=gn.melody_pos[k],shift=pos*gn.value[GN_MELODY][1];
-  int octaves=pos?gn.value[GN_MELODY][2]:0;
+  int octaves=0;
+  if(gn.value[GN_MELODY][2]){
+   /* Independent roll per note event and pattern pass; LOCK repeats the choices. */
+   uint32_t pass=gn.locked?gn.lock_epoch[k]:(gn.pass[k]?gn.pass[k]-1u:0u);
+   uint32_t oh=gen_hash(gn.seed^(k*0x9e3779b9u)^(idx*0x85ebca6bu)^(pass*0xc2b2ae35u)^0x6f637461u);
+   if((int)(oh%100u)<gn.value[GN_MELODY][0])octaves=gn.value[GN_MELODY][2];
+  }
   for(uint32_t j=0;j<s->n;j++)
    s->note[j]=(uint8_t)gen_melody_pitch(s->note[j],shift,octaves);
 }
 static __attribute__((noinline,minsize)) const step_t *gen_event(track_t *t,uint32_t idx) {
- uint32_t k=(uint32_t)(t-trk),len=(uint32_t)t->p[P_SLEN],h=gen_random(k,idx),drum=k==gn.drums&&drum_engine(t->engine);
+ uint32_t k=(uint32_t)(t-trk),len=(uint32_t)t->p[P_SLEN],h=gen_random(k,idx);
+ int kit=drum_engine(t->engine),drum=k==gn.drums&&kit;
  int fill=drum&&gen_fill_active();
  step_t *s=&gn.event[k];int selected=(gn.targets>>k)&1u,rot=selected?gn.value[GN_RHYTHM][1]:0;
  *s=t->step[(idx+len+(rot%((int)len)))%len];gn.event_valid[k]=1;
@@ -268,18 +283,19 @@ static __attribute__((noinline,minsize)) const step_t *gen_event(track_t *t,uint
   if(drum&&gn.protect){s->hit&=3u;if(!s->hit)s->time=ST_REST;}
   else{s->n=s->hit=0;s->time=ST_REST;}
  }
- if(!thin&&density>0&&s->time==ST_REST&&(int)(h%100u)<density) {
-  if(drum){s->time=ST_NOTE;s->hit=1u<<3;s->vel=48;}
+ /* At positive density, ties can re-articulate the held phrase. */
+ if(!thin&&density>0&&s->time!=ST_NOTE&&(int)(h%100u)<density) {
+  if(kit){s->time=ST_NOTE;s->hit=1u<<3;s->vel=48;}
   else for(uint32_t j=1;j<=len;j++){const step_t *src=&t->step[(idx+len-j)%len];if(src->time==ST_NOTE&&src->n){*s=*src;s->vel=(uint8_t)clamp((src->vel?src->vel:96)/2,1,64);s->flags&=(uint8_t)~SF_ACCENT;step_set_ratchet(s,1);break;}}
  }
- if(!drum_engine(t->engine)&&selected) {
+ if(!kit&&selected) {
   /* A response may occupy an original B rest only while A is also resting.
    * Borrow the latest preceding A note, not a future note over its lead-in. */
   const track_t *a=&trk[gn.lead[0]];uint32_t alen=(uint32_t)a->p[P_SLEN];
   if(!thin&&k==gn.lead[1]&&t->step[idx].time==ST_REST&&s->time==ST_REST&&a->step[idx%alen].time==ST_REST&&(int)(h%100u)<gn.value[GN_MELODY][3]) {
    for(uint32_t back=1;back<=alen;back++){const step_t*src=&a->step[(idx+alen-back)%alen];if(src->time==ST_NOTE&&src->n){*s=*src;s->n=1;s->vel=64;s->flags&=(uint8_t)~SF_ACCENT;step_set_ratchet(s,1);break;}}
   }
-  gen_melody_apply(s,k);
+  gen_melody_apply(s,k,idx);
  }
  if(s->time==ST_NOTE) {
   int accent=selected?gn.value[GN_DYNAMICS][0]:0;

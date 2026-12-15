@@ -130,9 +130,9 @@ static void dma(void)
     fm1_alnk0_irq();
     check("an auxiliary interrupt does not render a DMA half", !host_acks && !audio_halves && !undertow_dbg.in_audio);
     host_pending = FM1_AUDIO_HALF;
-    host_us = 5000;
+    host_us = 12000;
     fm1_alnk0_irq();
-    check("one slow half records elapsed load but does not shed yet", host_acks == 1u && !shed_req && undertow_dbg.last_us == 5000u && !undertow_dbg.late);
+    check("one slow half records elapsed load but does not shed yet", host_acks == 1u && !shed_req && undertow_dbg.last_us == 12000u && !undertow_dbg.late);
     fm1_alnk0_irq();
     check("a second slow half in a row requests shedding", host_acks == 2u && shed_req);
     shed_req = 0;
@@ -145,8 +145,8 @@ static void dma(void)
     fm1_alnk0_irq(); fm1_alnk0_irq();
     check("TIMER5 nested in the render counts toward the deadline", shed_req && undertow_dbg.last_us == host_us - host_nest);
     fresh();
-    host_us = 5000;
-    fm1_alnk0_irq(); host_us = 100; fm1_alnk0_irq(); host_us = 5000; fm1_alnk0_irq();
+    host_us = 12000;
+    fm1_alnk0_irq(); host_us = 100; fm1_alnk0_irq(); host_us = 12000; fm1_alnk0_irq();
     check("slow halves that are not consecutive do not shed", !shed_req);
     fresh();
     host_us = 580;

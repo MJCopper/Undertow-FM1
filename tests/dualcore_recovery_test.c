@@ -35,10 +35,11 @@ static uint32_t reference_split(void)
     uint32_t all=0,best=0;
     for(uint32_t k=0;k<NPART;k++)all+=part_cost[k];
     uint32_t lo=all;
-    for(uint32_t m=1;m<(1u<<NPART)-1;m++) {
+    for(uint32_t m=1;m<(1u<<NPART);m++) {
         uint32_t a=0;
         for(uint32_t k=0;k<NPART;k++)if(m>>k&1)a+=part_cost[k];
-        uint32_t cost=(a>all-a?a:all-a)+C1_HAND;
+        uint32_t primary=all-a+C1_PRIMARY_BIAS;
+        uint32_t cost=(a>primary?a:primary)+C1_HAND;
         if(cost<lo){lo=cost;best=m;}
     }
     return best;

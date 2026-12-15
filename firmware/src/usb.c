@@ -79,25 +79,21 @@ static struct {
 #endif
 
 #if UNDERTOW_UAC
-/* USB audio input. The I2S clock is not locked to USB (about 44,117.6 Hz against the host's 44,100):
- * the endpoint is asynchronous, so each 1 ms packet carries what the ring holds, 44 or 45 frames
- * (the 44.1 pattern) and one more or one fewer while the ring's fill drifts out of its band.
- * The render writes HALF_FRAMES (128) frames every 2.9 ms; the fill measured when a render starts is
- * the low point of that saw tooth, and is kept in UA_LO..UA_HI. A frame waits in the ring for that fill
- * plus its place in the render: 80..256 frames, ~3.8 ms on average (256-frame halves and a 96..160
- * band: ~5.8 ms). Measured under load (65 % CPU): a 64..112 band started renders at
- * 48..119 with no glitch; one render was once seen 29 frames under the floor: a packet (46) must
- * still be in hand then. */
-#define UA_N 512u                /* ring, frames (16-bit L | R << 16); a power of two */
-#define UA_PRIME 104u            /* silence ahead of the first rendered frame */
-#define UA_LO 80u                /* a render may start late: keep a packet and more in hand */
-#define UA_HI 128u
+/* USB audio input. I2S and USB clocks drift independently; packet sizes keep
+ * the render-start fill inside this band. A 192-frame startup reserve (~4.35 ms)
+ * gives USB more jitter tolerance without changing I2S latency or ring storage.
+ * Capacity must cover the high-water band, a complete render and a USB packet. */
+#define UA_N 1024u               /* ring, stereo frames (4 KiB) */
+#define UA_PRIME 192u
+#define UA_LO 160u
+#define UA_HI 224u
+_Static_assert(UA_LO <= UA_PRIME && UA_PRIME <= UA_HI, "USB reserve is inside its drift band");
 #define UAC_RATE 44100u
 #if UNDERTOW_UAC_48K
-/* 48 kHz: the same times in 48 kHz frames (x 160 / 147); a render of HALF_FRAMES gives 139..140 frames */
-#define UA_PRIME48 113u
-#define UA_LO48 87u
-#define UA_HI48 139u
+/* 48 kHz: the same times in 48 kHz frames (x 160 / 147); the render size scales likewise */
+#define UA_PRIME48 209u
+#define UA_LO48 174u
+#define UA_HI48 244u
 #define UA_REND48 ((HALF_FRAMES * 160u + 146u) / 147u)
 #define UA_MAXF 49u              /* frames in the largest packet: 48 + 1 */
 _Static_assert(UA_HI48 + UA_REND48 + UA_MAXF < UA_N, "the ring holds the band, a render and a packet (48 kHz)");
@@ -1418,11 +1414,20 @@ static uint32_t uac_packet(uint32_t *d)
  * next one as soon as the last has gone (TxPktRdy clear). Not paced on SOF-pending (see usb_poll).
  * The ring is fed only while the host reads: it often selects alt 1 long before its first IN token,
  * and a recorder may stop reading without going back to alt 0 (a packet waiting > 20 ms). */
+#ifdef FM1_TICKS_PER_US
+static uint32_t uac_service_at, uac_gap_ticks;
+#endif
 static void uac_service(void)
 {
     uint32_t csr, n;
     if (!usb.up || !usb.config || !uac.alt)
         return;
+#ifdef FM1_TICKS_PER_US
+    uint32_t now = fm1_ticks();
+    uint32_t gap = now - uac_service_at;
+    if (uac.flowing && uac_service_at && gap > uac_gap_ticks) uac_gap_ticks = gap;
+    uac_service_at = now;
+#endif
     sie_wr(S_INDEX, 4);
     csr = sie_rd(S_TXCSR1);
     if (csr & 0x01u) {                                  /* still queued */
@@ -1516,6 +1521,9 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
         sie_wr(S_INTRTX1E, 0x01);
         sie_wr(S_INTRRX1E, 0);
     }
+#if UNDERTOW_UAC
+    uac_service();
+#endif
     if (it & 0x01u)
         ep0_service();
     if (ir & 0x02u)
@@ -1533,9 +1541,6 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
         if (cdc.dtr)
             ep3_tx();
     }
-#endif
-#if UNDERTOW_UAC
-    uac_service();
 #endif
 }
 

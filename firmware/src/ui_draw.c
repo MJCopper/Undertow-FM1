@@ -1210,17 +1210,19 @@ static void draw_columns(void)
 /* Native-resolution firmware artwork, compressed by tools/make_logo.py.
  * Uses the existing canvas; no extra persistent RAM. */
 #include "undertow_logo.h"
+static unsigned logo_nibble(unsigned *at){unsigned i=(*at)++;return (UNDERTOW_PACKED[i/2]>>(i&1u?0:4))&15u;}
+static unsigned logo_byte(unsigned *at){unsigned v=logo_nibble(at);if(v==15u){v=logo_nibble(at)<<4;v|=logo_nibble(at);}else v=UNDERTOW_DICT[v];return v;}
 static void draw_splash(void) __attribute__((noinline));
 static void draw_splash(void)
 {
-    const uint8_t *p = UNDERTOW_RUN;
+    unsigned cursor=0;
     uint32_t pixel = 0;
     lcd_fill(0, 0, 240, 240, 0);
     cv_begin(UNDERTOW_W, UNDERTOW_H, 0);
-    while (p < UNDERTOW_RUN + sizeof UNDERTOW_RUN) {
-        uint32_t run = *p++, col = swap16(UNDERTOW_COL[run & 15u]);
+    while (pixel < UNDERTOW_W*UNDERTOW_H) {
+        uint32_t run = logo_byte(&cursor), col = swap16(UNDERTOW_COL[run & 15u]);
         uint32_t count = (run >> 4) + 1u;
-        if (count == 16u) count += *p++;
+        if (count == 16u) count += logo_byte(&cursor);
         while (count--) cv_px[pixel++] = col;
     }
     cv_blit((240u - UNDERTOW_W) / 2u, (240u - UNDERTOW_H) / 2u);
