@@ -37,17 +37,17 @@ int main(void){
  bad+=check("DROP: an independent manual Fill continues into MAIN",gen_fill_active()&&gen_event(&trk[5],12)->time==ST_NOTE&&gn.overlay[0].end==gn.bar+3);
 
  drop_fixture();unsigned period=div_samples(2);seq_fire(&trk[0],0,period,0);
- bad+=check("DROP: melodic notes keep their pitch with an accent and longer gate",trk[0].seq_n&&trk[0].seq_notes[0]==60&&trk[0].seq_off==period*112u/128u&&gv.cell[0][0].vel>80&&gv.cell[0][0].gate==112&&trk[0].p[P_SGATE]==48);
+ bad+=check("DROP: melodic notes keep their pitch with an accent and longer gate",trk[0].seq_n&&trk[0].seq_notes[0]==60&&trk[0].seq_off==period*112u/128u&&gn.event[0].vel>80&&gen_gate(&trk[0],trk[0].p[P_SGATE])==112&&trk[0].p[P_SGATE]==48);
  trk[0].p[P_SGATE]=127;seq_fire(&trk[0],1,period,0);bad+=check("DROP: an authored longer gate is never shortened",trk[0].seq_off==period*127u/128u&&trk[0].p[P_SGATE]==127);
  gn.targets=63;seq_fire(&trk[5],0,period,0);bad+=check("DROP: drum gate ratios stay authored while its Fill can add repeats",gen_gate(&trk[5],48)==48&&trk[5].seq_off==period/step_ratchet(&gn.event[5])*48u/128u&&trk[5].p[P_SGATE]==48);
  trk[0].p[P_SGATE]=48;step_set_ratchet(&trk[0].step[2],2);seq_fire(&trk[0],2,period,0);unsigned firstGate=trk[0].seq_off;trk[0].rat_pos=period/2;seq_ratchet(&trk[0],period);
  bad+=check("DROP: repeated melodic hits use the same longer gate ratio",firstGate==period/2*112u/128u&&trk[0].seq_off==firstGate&&trk[0].p[P_SGATE]==48);
- drop_fixture();gn.cue=GN_MAIN;gn.value[GN_DYNAMICS][1]=-63;step_set_ratchet(&trk[0].step[2],2);
+ drop_fixture();gn.cue=GN_MAIN;gn.value[GN_DYNAMICS][1]=-100;step_set_ratchet(&trk[0].step[2],2);
  seq_fire(&trk[0],2,period,0);unsigned shortGate=trk[0].seq_off;trk[0].rat_pos=period/2;seq_ratchet(&trk[0],period);
- bad+=check("GATE: first/repeated hits and display share the same calculation without source edits",shortGate==period/2/128u&&trk[0].seq_off==shortGate&&gv.cell[0][2].gate==1&&trk[0].p[P_SGATE]==48);
+ bad+=check("GATE: first/repeated hits share the same calculation without source edits",shortGate==period/2/128u&&trk[0].seq_off==shortGate&&gen_gate(&trk[0],trk[0].p[P_SGATE])==1&&trk[0].p[P_SGATE]==48);
  drop_fixture();gn.cue=GN_BUILD;gn.span=gn.active_span=2;gn.step=31;gn.bar=1;gn.start=0;gn.samples=period-CTL;gn.cue_fade=GN_FADE;gn.value[GN_DYNAMICS][3]=100;
  song.playing=1;trk[0].seq_idx=15;trk[0].seq_pos=period-CTL;gen_clock(CTL);seq_tick(&trk[0],CTL);gen_on();
- bad+=check("DROP: the automatic BUILD handoff lands on an open accented sustained downbeat",gn.cue==GN_DROP&&gn.bar==2&&trk[0].seq_n&&trk[0].seq_notes[0]==60&&trk[0].p[P_FTYPE]==1&&trk[0].p[P_FCUT]==127&&trk[0].p[P_REV]==56&&gv.cell[0][0].gate==112&&gv.cell[0][0].vel>80);gen_off();
+ bad+=check("DROP: the automatic BUILD handoff lands on an open accented sustained downbeat",gn.cue==GN_DROP&&gn.bar==2&&trk[0].seq_n&&trk[0].seq_notes[0]==60&&trk[0].p[P_FTYPE]==1&&trk[0].p[P_FCUT]==127&&trk[0].p[P_REV]==56&&gen_gate(&trk[0],trk[0].p[P_SGATE])==112&&gn.event[0].vel>80);gen_off();
  for(unsigned i=0;i<16;i++)gen_clock(period);
  bad+=check("DROP: the automatic landing completes its one bar and returns MAIN",gn.cue==GN_MAIN&&gn.bar==3);
  gen_exit();printf("Generative Drop landing: %s\n",bad?"FAILED":"passed");return !!bad;

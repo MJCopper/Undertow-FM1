@@ -506,11 +506,15 @@ EXPORT int32_t web_restore_object(uint32_t id, uint32_t n)
     if(id>=45u && id<93u) return ps_backup_restore(id-45u,web_obj,n);
 #endif
     if (id==32u) {
+#if UNDERTOW_USER_SAMPLES
         const smp_user_hdr_t *h=(const smp_user_hdr_t *)web_obj;
         if(n!=SMP_USER_BYTES || !smp_header_valid(h) || st_crc32(web_obj+512,h->data_len)!=h->crc)return -1;
         for(uint32_t off=0;off<SMP_USER_SIZE;off+=4096u)if(st_erase(SMP_USER_BASE+off))return -1;
         if(st_prog(SMP_USER_BASE+512,web_obj+512,n-512) || st_prog(SMP_USER_BASE,web_obj,sizeof *h))return -1;
         smp_user_scan(0);return usr_nz[0]?0:-1;
+#else
+        return -1;
+#endif
     }
     if (id >= 16u && id < 32u)
         return PS_ENABLED ? 0 : bank_restore(id - 16u, web_obj, n);

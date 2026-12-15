@@ -121,7 +121,7 @@ tests/run_tests.sh
 ```
 
 Run after `./build.sh` to check current settings, presets, projects, atomic flash storage, input, MIDI,
-editor transfers, sample storage, UI and audio. Node checks the current web protocol, sample encoding and bundle.
+editor transfers, sample storage, UI and audio. Node checks the current web protocol and bundle.
 `EXTENDED=1 tests/run_tests.sh` additionally checks screen goldens and runs sanitizers with bounded fuzzing.
 The retired-engine, old-format conversion and duplicate build matrices are removed.
 
@@ -135,7 +135,9 @@ that grew or shrank.
 
 ## Install
 
-Use the web installer in Chrome or Edge:
+For the first installation of the expanded FM-1 firmware, use M-Flasher after backing
+up the device; older updaters reject the larger image. See
+[storage and migration](docs/shared-storage.md). For later updates, use the web installer in Chrome or Edge:
 <https://hugelton.github.io/Felucca/webapp/installer/>. It installs the released package.
 
 From the command line (needs `pip3 install mido python-rtmidi`):
@@ -157,16 +159,15 @@ cd /tmp/undertow-site && python3 -m http.server 8000
 Installing firmware is at your own risk. If an install fails and the FM-1 no longer
 starts, recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).
 
-### Web bundle and user samples
+### Web bundle and storage
 
 `python tools/bundle_editor.py` embeds binary helpers, backups and portable projects
 in `web/editor.html` for offline use. `--check` verifies the generated copy and
 `--output PATH` creates a separate editor copy for the desktop plugin.
 
-User sample uploads use one 16 KiB bank reclaimed from the application partition. The first
-boot of 1.2 clears all shared musical storage; later boots retain it. Sample capacity,
-header-last commits, flash boundaries and interrupted transfers are covered by the native
-and browser tests. See [storage](docs/shared-storage.md).
+The FM-1 app uses the former 16 KiB user-sample bank. User samples cannot be
+uploaded or restored on FM-1; built-in sample sources remain. The first installation
+requires M-Flasher and a backup beforehand. See [storage](docs/shared-storage.md).
 
 ## LED refresh during flash writes
 

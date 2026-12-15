@@ -185,7 +185,7 @@ static uint32_t scale_mask(const track_t *t)
 }
 
 /* note n moved down onto the track's scale (ROOT, SCALE): QNT SNAP's keys and QNT SEQ's sequenced notes */
-static int32_t scale_snap(const track_t *t, int32_t n)
+static __attribute__((noinline,minsize)) int32_t scale_snap(const track_t *t, int32_t n)
 {
     uint32_t mask = scale_mask(t), guard = 12;
     while (guard-- && !((mask >> (uint32_t)((n - t->p[P_ROOT] + 120) % 12)) & 1u))
@@ -378,7 +378,7 @@ static int rec_on(const track_t *t) { return ((song.rec >> trk_index(t)) & 1u) &
 enum { DIR_FWD, DIR_REV, DIR_PING, DIR_RAND };
 enum { NUD_LATE = 1, NUD_EARLY = 2, NUD_DONE = 4 };   /* (Undertow) a track's NUDGE pending (track_t nud: seq_enter) */
 /* the step after step i (< len) in direction d (PING: down, on its way down; RAND: no one can know, i) */
-static uint32_t seq_after(uint32_t d, uint32_t i, uint32_t down, uint32_t len)
+static __attribute__((noinline,minsize)) uint32_t seq_after(uint32_t d, uint32_t i, uint32_t down, uint32_t len)
 {
     switch (d) {
     case DIR_REV:
@@ -448,7 +448,7 @@ static volatile uint8_t seq_fill;                   /* Undertow: FILL held (GLO 
  * without one always does. No random number taken (the CHANCE roll after it).
  * Not inlined, and called only for a step that has one: kept out of the audio ISR's loop (tests/target_budget.py) */
 static uint8_t tc_pre[NTRK];                       /* (custom) the track's last condition passed (PRE): 1 */
-static __attribute__((noinline)) int step_cond_ok(const track_t *t, const step_t *s, uint32_t ahead)
+static __attribute__((noinline,minsize)) int step_cond_ok(const track_t *t, const step_t *s, uint32_t ahead)
 {
     static const uint8_t A[TC_PRE] = {0, 0, 0, 1, 2, 1, 2, 3, 1, 2, 3, 4};
     static const uint8_t B[TC_PRE] = {1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 4};
@@ -1424,7 +1424,7 @@ static __attribute__((noinline)) void keyboard_block(void)
 static int clock_out(void) { return !song.g[G_CLOCK] && !(MSET(15, 17) & MO_CLOCK_OFF); }
 static void mo_rt(uint32_t b, uint32_t due) { (void)mo_put(0x0Fu | b << 8, due); }
 
-static void seq_start(void)
+static __attribute__((noinline,minsize)) void seq_start(void)
 {
     uint32_t i;
     if(gn.on&&!gn.armed)gen_request(GN_INTRO);
@@ -1478,7 +1478,7 @@ static void seq_start(void)
 static uint8_t seq_k[NTRK] __attribute__((section(".pool"))), seq_tm[NTRK] __attribute__((section(".pool")));
 static uint32_t seq_h2[NTRK] __attribute__((section(".pool")));
 
-static void seq_release(track_t *t)
+static __attribute__((noinline,minsize)) void seq_release(track_t *t)
 {
     uint32_t i, k = trk_index(t);
     for (i = 0; i < t->seq_n; i++)
@@ -1490,7 +1490,7 @@ static void seq_release(track_t *t)
     seq_h2[k] = 0;
 }
 /* (#25) seq_notes not in keep (bit i) end; the rest stay, in order, their bits along */
-static __attribute__((noinline)) void seq_keep_only(track_t *t, uint32_t keep)
+static __attribute__((noinline,minsize)) void seq_keep_only(track_t *t, uint32_t keep)
 {
     uint32_t k = trk_index(t), i, n = 0, km = 0, tm = 0;
     for (i = 0; i < t->seq_n; i++) {
@@ -1508,7 +1508,7 @@ static __attribute__((noinline)) void seq_keep_only(track_t *t, uint32_t keep)
 }
 /* (#25) the GATE of a step with notes going on (seq_tick): what the next step doesn't tie ends, the notes that went on
  * into this one half a step later; the tied ones stay, held for the next step */
-static __attribute__((noinline)) void seq_gate_end(track_t *t)
+static __attribute__((noinline,minsize)) void seq_gate_end(track_t *t)
 {
     uint32_t k = trk_index(t);
     seq_keep_only(t, seq_k[k] | (seq_h2[k] ? seq_tm[k] : 0u));
@@ -1523,7 +1523,7 @@ static __attribute__((noinline)) void seq_gate_end(track_t *t)
 static const step_t *launch_next(const track_t *t, uint32_t len, const step_t *own);   /* ((2.0, #44) launch.c) */
 /* (#25) the notes of seq_notes the next step s ties (as it will play them: QNT SEQ): bit i, seq_notes[i] goes on into
  * it */
-static uint32_t seq_ties_of(track_t *t, const step_t *s, uint32_t qseq, int32_t qtrn)
+static __attribute__((noinline,minsize)) uint32_t seq_ties_of(track_t *t, const step_t *s, uint32_t qseq, int32_t qtrn)
 {
     uint32_t ties = s->time == ST_TIE ? 0u : step_ties(s), i, j, x, m = 0;
     for (i = 0; ties && i < s->n && i < 4u; i++) {
@@ -1538,7 +1538,7 @@ static uint32_t seq_ties_of(track_t *t, const step_t *s, uint32_t qseq, int32_t 
 }
 
 static void mo_motion_end(void);                   /* ((2.2) motion_end, an EXT track's CCs back with it) */
-static void seq_stop(void)
+static __attribute__((noinline,minsize)) void seq_stop(void)
 {
     uint32_t i;
     song.playing = 0;
@@ -1619,7 +1619,7 @@ static uint32_t sl_at[NTRK] __attribute__((section(".pool"))), sl_pos __attribut
 static volatile uint8_t sl_on __attribute__((section(".pool")));
 /* PLAY's start (events_block, the count-in's end): from the top, or there. Not inlined: events_block and cin_block keep
  * their shape (tests/target_budget.py reads their loops from the layout) */
-static __attribute__((noinline)) void seq_go(void)
+static __attribute__((noinline,minsize)) void seq_go(void)
 {
     if (sl_on) {
         sl_on = 0;
@@ -1647,10 +1647,11 @@ static uint32_t flam_at(const track_t *t, uint32_t period)
     uint32_t h = step_samples(t, period, t->fire_idx) / 2u;
     return h < FLAM_SAMPLES ? h : FLAM_SAMPLES;
 }
-static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint32_t period, uint32_t skip)
+static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t *s, uint32_t period, uint32_t skip)
 {
     uint32_t sgate=(uint32_t)gen_gate(t,t->p[P_SGATE]);
-    uint32_t i, j, gate = period * sgate / 128u;
+    unsigned ornament=s->flags&GEN_ORNAMENT;
+    uint32_t i, j, gate = period * (ornament&&sgate>32u?32u:sgate) / 128u;
     uint32_t vel = (s->flags & SF_ACCENT) ? 127u : (s->vel ? s->vel : 96u);
     uint32_t slide_in = t->seq_hold == 1u && t->seq_n && !(skip & SEQ_REP);   /* ((2.0) 2: held for ties, no slide) */
     uint32_t len = t->p[P_SLEN] ? (uint32_t)t->p[P_SLEN] : 1u, f = t->fire_idx, k = trk_index(t);
@@ -1791,8 +1792,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         t->seq_off = gate;
         /* next step a TIE: keep the notes to it (a ratchet or, Undertow, a flam never slides or ties out); (2.0) a NOTE
          * step tying some of them: those, at the GATE (seq_gate_end; not in RAND: the next one isn't known) */
-        t->seq_hold = hits == 1u && !(s->flags & SF_FLAM) && ((s->flags & SF_SLIDE) != 0 || next_tie);
-        keep = t->seq_hold || t->p[P_DIR] == DIR_RAND ? 0u : seq_ties_of(t, ns, qseq, qtrn);
+        t->seq_hold = hits == 1u && !(s->flags & (SF_FLAM|GEN_ORNAMENT)) && ((s->flags & SF_SLIDE) != 0 || next_tie);
+        keep = ornament || t->seq_hold || t->p[P_DIR] == DIR_RAND ? 0u : seq_ties_of(t, ns, qseq, qtrn);
         if (hits != 1u || (s->flags & SF_FLAM))
             keep &= tm;
         if (t->rat_left)
@@ -1807,7 +1808,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
  * once (aud_req: step << 8 | track + 1; ui_input.c cursor_audition); with the transport stopped it plays here as the
  * sequencer would play it, through the track's sound: its notes or hits, accent, QNT SEQ (not its chance, ratchet repeats
  * or locks), for a 1/16 at the track's GATE (seq_tick lets it go, stopped too). Nothing is recorded */
-static __attribute__((noinline)) void seq_audition(void)
+static __attribute__((noinline,minsize)) void seq_audition(void)
 {
     uint32_t r = aud_req, i = (r & 0xFFu) - 1u, idx = r >> 8;
     track_t *t;
@@ -1856,9 +1857,30 @@ static __attribute__((noinline,minsize)) void seq_ratchet(track_t *t, uint32_t p
     seq_step(t, s, period, skip);
 }
 
+static __attribute__((noinline,minsize)) unsigned gen_effect_marks(track_t*t,const step_t*s,unsigned idx,unsigned k,int triggered,int nudge){
+ unsigned fx=gn.event_fx[k];
+ if(!triggered)return fx&(GF_DENSITY|GF_ROTATE);
+ int authored=t->step[idx].time==ST_NOTE?t->step[idx].nudge:0;
+ int combined=clamp(authored+nudge,-31,31);
+ if(nudge&&combined!=clamp(authored,-31,31)&&(combined>=0||(t->nud&NUD_DONE)))fx|=GF_TIMING;
+ if((gn.targets>>k)&1u){
+  if(gn.value[GN_DYNAMICS][1]){
+   int original=t->p[P_SGATE],effective=gen_gate(t,original);
+   if(original<112&&!drum_engine(t->engine))original+=((112-original)*gen_drop_level())>>8;
+   if(s->flags&GEN_ORNAMENT){if(original>32)original=32;if(effective>32)effective=32;}
+   if(!t->seq_hold&&original!=effective)fx|=GF_GATE;
+  }
+  if(gn.value[GN_DYNAMICS][3])fx|=GF_FILTER;
+  if(gn.value[GN_SPACE][0])fx|=GF_THROW;
+  if(gn.value[GN_SPACE][2])fx|=GF_REVERB;
+  if(gn.value[GN_SPACE][3])fx|=GF_STEREO;
+ }
+ if(gn.value[GN_SPACE][1])fx|=GF_FEEDBACK;
+ return fx;
+}
 /* Observe the final trigger decision, after chance/conditions and note masks.
  * No random calls, allocations, rendering or playback writes. */
-static __attribute__((noinline)) void gen_observe(track_t*t,const step_t*s,unsigned idx,unsigned skip){
+static __attribute__((noinline,minsize)) void gen_observe(track_t*t,const step_t*s,unsigned idx,unsigned skip){
  if(!gn.on||!gn.running)return;
  unsigned k=(unsigned)(t-trk),page=idx/16u;
  if(gv.page[k]!=page)gen_vis_clear(k);
@@ -1866,17 +1888,26 @@ static __attribute__((noinline)) void gen_observe(track_t*t,const step_t*s,unsig
  const step_t*src=&t->step[idx];gen_cell_t*c=&gv.cell[k][idx%16u];
  unsigned hit=s->hit&~(skip>>8),notes=((1u<<s->n)-1u)&~skip;
  unsigned triggered=s->time==ST_NOTE&&!(skip&SEQ_MISS)&&(notes||hit);
+ int nudge=triggered?gen_nudge(t,idx):0;
  c->flags=GV_VALID|(src->time==ST_NOTE&&(src->n||src->hit)?GV_SOURCE:0)|
   (skip&SEQ_MISS?GV_MISS:0)|(s->time==ST_TIE?GV_TIE:0)|
   (triggered?GV_TRIGGER:0)|
-  (triggered&&step_ratchet(s)>1?GV_REPEAT:0)|(s->n>1?GV_CHORD:0)|(triggered&&(gen_nudge(t,idx)||s->nudge)?GV_LATE:0);
+  (triggered&&step_ratchet(s)>1?GV_REPEAT:0)|(s->flags&GEN_ORNAMENT?GV_ORNAMENT:0)|(triggered&&(nudge||s->nudge)?GV_LATE:0);
  c->pitch=(uint8_t)(drum_engine(t->engine)?hit:t->seq_n?t->seq_notes[0]:s->note[0]);
- c->vel=(s->flags&SF_ACCENT)?127:s->vel?s->vel:96;c->gate=(uint8_t)gen_gate(t,t->p[P_SGATE]);
+ c->fx=(uint16_t)gen_effect_marks(t,s,idx,k,triggered,nudge);
+ /* The high bit denotes Echo on ornaments, or Phrase End on original notes. */
+ if((s->flags&GEN_ECHO)||(triggered&&(s->flags&GEN_PHRASE)))c->pitch|=128u;
+}
+static __attribute__((noinline,minsize)) void gen_density_rearticulate(track_t*t,const step_t*s,unsigned idx,unsigned skip){
+ unsigned k=trk_index(t),len=(unsigned)t->p[P_SLEN];
+ if(!gn.on||!gn.running||!(gn.event_fx[k]&GF_DENSITY)||s->time!=ST_NOTE||(skip&SEQ_MISS))return;
+ int rot=gn.value[GN_RHYTHM][1];unsigned at=(idx+len+rot%(int)len)%len;
+ if(t->step[at].time==ST_TIE&&((((1u<<s->n)-1u)&~skip)||(s->hit&~(skip>>8))))seq_release(t);
 }
 /* (Undertow) step idx plays now: its trig condition and chance (ahead: it is played early, its pass not begun), its
  * automation and locks, then its notes (seq_step) */
-static void mo_motion(track_t *t, uint32_t idx, uint32_t play);   /* ((2.2) motion_step, an EXT track's CCs out) */
-static __attribute__((noinline)) void seq_fire(track_t *t, uint32_t idx, uint32_t period, uint32_t ahead)
+static __attribute__((noinline,minsize)) void mo_motion(track_t *t, uint32_t idx, uint32_t play);   /* ((2.2) motion_step, an EXT track's CCs out) */
+static __attribute__((noinline,minsize)) void seq_fire(track_t *t, uint32_t idx, uint32_t period, uint32_t ahead)
 {
     const step_t *s = gn.on && gn.running ? gen_event(t,idx) : &t->step[idx];
     uint32_t skip = SEQ_ROLLED, i, k;
@@ -1904,6 +1935,7 @@ static __attribute__((noinline)) void seq_fire(track_t *t, uint32_t idx, uint32_
         }
         t->rskip_n = 0;
     }
+    if(t->seq_hold)gen_density_rearticulate(t,s,idx,skip);
     seq_step(t, s, period, skip);
     gen_observe(t,s,idx,skip);
 }
@@ -1926,7 +1958,7 @@ static __attribute__((noinline)) uint32_t seq_time(track_t *t, uint32_t idx, uin
         return 0;
     return mod_time(t, s->n ? s->note[0] : DRUM_LANE_NOTE[__builtin_ctz(s->hit) & (NLANE - 1u)], vel, cur);
 }
-static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t period, uint32_t len)
+static __attribute__((noinline,minsize)) void seq_enter(track_t *t, uint32_t period, uint32_t len)
 {
     uint32_t i = t->seq_idx, cur = step_samples(t, period, i), h;
     int32_t d = clamp(step_nudge(&t->step[i])+gen_nudge(t,i),-31,31);
@@ -2138,7 +2170,7 @@ static void mo_ccs_out(const track_t *t, const uint8_t *cc, const uint8_t *id, c
 }
 /* a step's automation and locks (motion.c motion_step: before its notes); on an EXT track what they move goes out as
  * CCs first (an external synth's sound locked per step, as the track's own would be) */
-static __attribute__((noinline)) void mo_motion(track_t *t, uint32_t idx, uint32_t play)
+static __attribute__((noinline,minsize)) void mo_motion(track_t *t, uint32_t idx, uint32_t play)
 {
     uint8_t cc[MO_CCN], id[MO_CCN], v[MO_CCN];
     uint32_t n = trk_ext(trk_index(t)) ? mo_ccs(t, cc, id, v) : 0u;
@@ -2251,7 +2283,7 @@ static __attribute__((noinline)) uint32_t clock_ext_block(void)
 
 /* Keep the cold cue-completion stop path outside the event loop (also stabilises
  * the target loop estimator when the compiler moves its backward branches). */
-static __attribute__((noinline)) void gen_clock(uint32_t n)
+static __attribute__((noinline,minsize)) void gen_clock(uint32_t n)
 {
     uint32_t before=gn.cue;
     gen_tick(n,div_samples(2));
@@ -2264,7 +2296,7 @@ static __attribute__((noinline)) void gen_clock(uint32_t n)
 
 /* Transport is cold and may include count-in setup. Keep its late compiler
  * blocks out of the ISR event loop and its static nesting budget. */
-static __attribute__((noinline)) void transport_block(uint32_t clock_mode)
+static __attribute__((noinline,minsize)) void transport_block(uint32_t clock_mode)
 {
     if (transport_req == 1u) {
         if (clock_mode)

@@ -264,7 +264,12 @@ const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
 const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
 function compatibleProject(bundle, device, engines) {
   if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
-  if(!eq(bundle.compat,SHIPPED_COMPAT)||!eq(device.compat,COMPAT_1_2)||bundle.samples.size)return false;
+  const withoutSamples = c => c.map((v,i)=>i===8?0:v);
+  if(bundle.samples.size)return false;
+  if(bundle.compat[8]===1 && device.compat[8]===0 &&
+     eq(withoutSamples(bundle.compat),device.compat) && eq(bundle.engines,engines))return true;
+  if(!eq(bundle.compat,SHIPPED_COMPAT)||
+     !(eq(device.compat,COMPAT_1_2)||eq(device.compat,withoutSamples(COMPAT_1_2))))return false;
   if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
   return !bundle.graph.enginesByTrack.some(used=>used.has(4));
 }

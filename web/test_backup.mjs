@@ -28,6 +28,14 @@ const corrupt=structuredClone(archive);corrupt.objects[0].crc=(corrupt.objects[0
 calls.length=0;await assert.rejects(()=>restoreBackup(request,corrupt),/checksum/);assert.equal(calls.length,0);
 const sample=structuredClone(archive),o=sample.objects.find(o=>o.id===32);o.size=1;o.data='AA==';o.crc=crc32(Uint8Array.of(0));
 assert.throws(()=>readBackup(sample),/storage layout/);
+const sampleBytes=new Uint8Array(16128),v=new DataView(sampleBytes.buffer);
+v.setUint32(0,0x504d5346,true);v.setUint16(4,1,true);sampleBytes[6]=1;
+v.setUint32(16,1,true);v.setUint32(20,crc32(sampleBytes.subarray(512,513)),true);
+v.setUint32(36,2,true);v.setUint32(44,1,true);v.setUint32(48,32768,true);sampleBytes[58]=127;
+o.size=sampleBytes.length;o.data=btoa(String.fromCharCode(...sampleBytes));o.crc=crc32(sampleBytes);
+calls.length=0;
+await assert.rejects(()=>restoreBackup(async ([cmd,args])=>{calls.push([cmd,args]);if(cmd===65)return manifest(BACKUP_IDS);if(cmd===15)return [0,0];throw Error('write');},sample),/cannot restore user samples/);
+assert(calls.every(([cmd])=>cmd!==67));
 const legacy={...archive,objects:archive.objects.slice(0,29)};
 calls.length=0;await restoreBackup(request,legacy);
 assert(calls.some(([cmd,a])=>cmd===67&&a[0]===0&&a[1]===44&&a.slice(2,7).every(v=>v===0)));

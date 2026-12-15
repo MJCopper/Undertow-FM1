@@ -6,13 +6,20 @@ import vm from 'node:vm';
 import * as UndertowBinary from './fm1binary.js';
 import { logicalImage, productOf } from './fm1pkg.js';
 const html = readFileSync(new URL('./editor.html', import.meta.url), 'utf8');
-assert.ok(html.includes('data-tab="samples"'));
-assert.ok(html.includes('getUserMedia'));
+assert.ok(!html.includes('data-tab="samples"'));
+assert.ok(!html.includes('id="p-samples"'));
+assert.ok(!html.includes('getUserMedia'));
 assert.ok(!html.includes('data-tab="practice"'));
 assert.ok(!html.includes('PracticeDevice'));
 assert.ok(!html.includes('mountPractice'));
+const tabInit = html.slice(html.indexOf('const TABS ='), html.indexOf('const hasTracks ='));
+const initialTab = (hash, stored) => vm.runInNewContext(tabInit + '\n;tab',
+  {UndertowBinary,location:{hash},localStorage:{getItem:()=>stored}});
+assert.equal(initialTab('#samples',null),'sound');
+assert.equal(initialTab('', 'samples'),'sound');
+assert.equal(initialTab('#projects','samples'),'projects');
 const proto = html.slice(html.indexOf('/*PROTO-BEGIN*/'), html.indexOf('/*PROTO-END*/'));
-const E = vm.runInNewContext(proto + '\n;({makeMockDevice,Link,req,parse,CMD,paramKeys,libraryFile,readLibraryFile,FM6,frame,unframe,SMP,buildSlot,imaEncode})',
+const E = vm.runInNewContext(proto + '\n;({makeMockDevice,Link,req,parse,CMD,paramKeys,libraryFile,readLibraryFile,FM6,frame,unframe})',
   {UndertowBinary,setTimeout,clearTimeout,setInterval,clearInterval,console});
 const mock = E.makeMockDevice();
 const inp = [...mock.access.inputs.values()][0], out = [...mock.access.outputs.values()][0];
@@ -96,24 +103,19 @@ console.log('Web: current INFO, parameter descriptors, wide IDs, library and FM6
 
 
 
-// Real upload codec and protocol, using the device-reported reduced bank size.
+// The FM-1 mock reports no sample storage and refuses old upload commands.
 const sampleInfo=await read(E.CMD.SMP_INFO,E.req.smpInfo());
-assert.equal(sampleInfo.nslots,1);assert.equal(sampleInfo.slotKiB,16);assert.equal(E.SMP.MAX_DATA,15616);
-const wave=Int16Array.from({length:1000},(_,i)=>Math.round(12000*Math.sin(i/15)));
-const bank=E.buildSlot('TESTBANK',[{s:wave,root:60}]);
-assert.equal(bank.hdr.length,480);assert.equal(bank.data.length,500);
-assert.throws(()=>E.buildSlot('BIG',[{s:new Int16Array(31234),root:60}]),/too long/);
-await request(E.req.smpBegin(0));
-for(let off=0;off<bank.data.length;off+=256)assert.equal((await read(E.CMD.SMP_WRITE,E.req.smpWrite(0,512+off,bank.data.slice(off,off+256)))).rc,0);
-assert.equal((await read(E.CMD.SMP_END,E.req.smpEnd(0,bank.hdr))).rc,0);
-const uploaded=await read(E.CMD.SMP_INFO,E.req.smpInfo());assert.equal(uploaded.slots[0].zones,1);assert.equal(uploaded.slots[0].name,'TESTBANK');
-await link.request(E.req.smpErase(0),{timeout:2500});assert.equal((await read(E.CMD.SMP_INFO,E.req.smpInfo())).slots[0].zones,0);
-console.log('Web samples: one 16 KiB bank, audio encoding, upload/erase and over-capacity rejection passed');
+assert.equal(sampleInfo.nslots,0);assert.equal(sampleInfo.slotKiB,0);
+assert.equal((await read(E.CMD.SMP_BEGIN,E.req.smpBegin(0))).rc,5);
+assert.equal((await read(E.CMD.SMP_WRITE,E.req.smpWrite(0,512,new Uint8Array([0])))).rc,5);
+assert.equal((await read(E.CMD.SMP_END,E.req.smpEnd(0,new Uint8Array([0])))).rc,5);
+assert.equal((await read(E.CMD.SMP_ERASE,E.req.smpErase(0))).rc,5);
+console.log('Web editor: sample tab removed and FM-1 mock rejects sample uploads');
 
 const {storeSectors,restoreSectors}=await import('./emu/worklet.js');
-const nor=new Uint8Array(1048576).fill(255);nor[0x93000]=42;nor[0xfcf00]=85;nor[0xfdf00]=85;
+const nor=new Uint8Array(1048576).fill(255);nor[0x93000]=42;nor[0x97000]=43;nor[0xfcf00]=85;nor[0xfdf00]=85;
 const sectors=storeSectors(nor),rehydrated=new Uint8Array(nor.length).fill(255);restoreSectors(rehydrated,sectors);
-assert.equal(rehydrated[0x93000],42);assert.equal(rehydrated[0xfcf00],85);assert.equal(rehydrated[0xfdf00],85);
+assert.equal(rehydrated[0x93000],255);assert.equal(rehydrated[0x97000],43);assert.equal(rehydrated[0xfcf00],85);assert.equal(rehydrated[0xfdf00],85);
 restoreSectors(rehydrated,{'598016':new Uint8Array(4096)});assert.equal(rehydrated[0x92000],255);
-console.log('Web persistent flash: sample bank and mirrored owners survive rehydration; application writes refused');
+console.log('Web persistent flash: projects and mirrored owners survive rehydration; application writes refused');
 link.close();process.exit(0);

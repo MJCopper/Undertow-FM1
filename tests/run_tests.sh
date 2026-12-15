@@ -16,6 +16,9 @@ for test in storage shared_reset upreset preset_poly settings input text_ref mid
     $CC -o "$OUT/${test}_test" "tests/${test}_test.c" -lm
     "$OUT/${test}_test"
 done
+echo "== SMK-37 sample path"
+$CC -DBOARD_SMK37=1 -DTEST_SMK_SAMPLES_ONLY=1 '-DSMK_DATA_FAMILY="TEST"' -o "$OUT/smk_samples_test" tests/editor_test.c -lm
+"$OUT/smk_samples_test"
 echo "== threaded dual-core smoke"
 $CC -pthread -DVOICES_2CORE=8 -o "$OUT/dualcore_test" tests/dualcore_test.c -lm
 SCENE='mix: PHYS FM6' "$OUT/dualcore_test"

@@ -15,20 +15,20 @@ int main(void){
  gen_on();neutral&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0;gen_off();
  bad+=check("DYNAMICS: zero preserves exact notes and bypassed filters",neutral);
  gn.value[GN_DYNAMICS][0]=100;
- bad+=check("DYNAMICS: full Accent gives clear quarter/eighth/offbeat contrast",gen_event(t,0)->vel==120&&gen_event(t,2)->vel==100&&gen_event(t,1)->vel==60);
+ bad+=check("DYNAMICS: full Accent gives clear quarter/eighth/offbeat contrast",gen_event(t,0)->vel==127&&gen_event(t,2)->vel==127&&gen_event(t,1)->vel==20);
  gn.value[GN_DYNAMICS][0]=50;
- bad+=check("DYNAMICS: half Accent remains proportional and low settings stay gentle",gen_event(t,0)->vel==100&&gen_event(t,2)->vel==90&&gen_event(t,1)->vel==70);
+ bad+=check("DYNAMICS: half Accent gives moderate contrast",gen_event(t,0)->vel==120&&gen_event(t,2)->vel==100&&gen_event(t,1)->vel==60);
  gn.value[GN_DYNAMICS][0]=5;int gentle=gen_event(t,0)->vel==82&&gen_event(t,1)->vel==79;
  gn.value[GN_DYNAMICS][0]=100;t->step[0].vel=120;t->step[1].vel=5;
  bad+=check("DYNAMICS: gentle travel and MIDI limits never produce zero or overflow",gentle&&gen_event(t,0)->vel==127&&gen_event(t,1)->vel==1);
  t->step[0].vel=t->step[1].vel=80;t->step[0].flags=SF_ACCENT;
  bad+=check("DYNAMICS: explicit source accents retain their flag",(gen_event(t,0)->flags&SF_ACCENT)!=0);t->step[0].flags=0;
- gn.value[GN_DYNAMICS][0]=0;int lo[2]={127,127},hi[2]={0,0};long total[2]={0,0};
+ gn.value[GN_DYNAMICS][0]=0;int lo[2]={127,127},hi[2]={0,0};
  for(unsigned i=0;i<2048;i++)for(unsigned n=0;n<2;n++){
   gn.pass[0]=i+1;gn.value[GN_DYNAMICS][2]=n?100:50;int v=gen_event(t,0)->vel;
-  if(v<lo[n])lo[n]=v;if(v>hi[n])hi[n]=v;total[n]+=v;
+  if(v<lo[n])lo[n]=v;if(v>hi[n])hi[n]=v;
  }
- bad+=check("DYNAMICS: Velocity reaches +/-20 at half and +/-40 at full",lo[0]==60&&hi[0]==100&&lo[1]==40&&hi[1]==120&&labs(total[1]-80*2048)<2*2048);
+ bad+=check("DYNAMICS: Velocity reaches +/-30 at half and the MIDI limits at full",lo[0]==50&&hi[0]==110&&lo[1]==1&&hi[1]==127);
  gn.locked=1;gn.lock_epoch[0]=42;unsigned locked=gen_event(t,0)->vel;int stable=1;
  for(unsigned j=0;j<64;j++){gn.pass[0]++;stable&=gen_event(t,0)->vel==locked;}gn.locked=0;
  bad+=check("DYNAMICS: LOCK keeps repeatable velocity choices",stable);
@@ -36,7 +36,12 @@ int main(void){
  gn.targets=63;gn.value[GN_DYNAMICS][0]=100;trk[5].step[0].hit=3;trk[5].step[0].n=0;
  bad+=check("DYNAMICS: PROTECT retains kick/snare velocity",gen_event(&trk[5],0)->vel==80);
  gn.protect=0;gn.value[GN_DYNAMICS][2]=0;
- bad+=check("DYNAMICS: unprotected drums receive the Accent control",gen_event(&trk[5],0)->vel==120);
+ bad+=check("DYNAMICS: unprotected drums receive the Accent control",gen_event(&trk[5],0)->vel==127);
+ gn.value[GN_DYNAMICS][1]=-25;int shortGate=gen_gate(t,96);
+ gn.value[GN_DYNAMICS][1]=25;int longGate=gen_gate(t,24);
+ gn.value[GN_DYNAMICS][1]=-100;int minimum=gen_gate(t,96);
+ gn.value[GN_DYNAMICS][1]=100;int maximum=gen_gate(t,24);
+ bad+=check("DYNAMICS: Gate stays gentle near zero and reaches both endpoints",shortGate==91&&longGate==30&&minimum==1&&maximum==127);
  dynamics_fixture();t=&trk[0];gn.value[GN_DYNAMICS][3]=100;
  const unsigned phases[]={0,8,16,24,32};const int cutoffs[]={127,77,27,77,127};int sweep=1;
  for(unsigned j=0;j<5;j++){

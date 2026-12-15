@@ -763,12 +763,21 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         break;
     case ED_SMP_BEGIN:                                     /* slot -> slot, rc */
     case ED_SMP_ERASE:
+#if !UNDERTOW_USER_SAMPLES
+        ed_b(na ? a[0] : 127u); ed_b(5); break;
+#else
         if (na < 1u || a[0] >= SMP_USER_SLOTS || !flash_ok)
             return;
         ed_b(a[0]);
         ed_b(ed_flash_stop() || ed_smp_erase(a[0], 1) ? 1u : 0u);
         break;
+#endif
     case ED_SMP_WRITE: {                                   /* slot, off (3 x 7 bit), pack7 data -> slot, off, rc */
+#if !UNDERTOW_USER_SAMPLES
+        ed_b(na ? a[0] : 127u);
+        for (i = 1; i < 4; i++) ed_b(na > i ? a[i] : 0u);
+        ed_b(5); break;
+#else
         uint32_t off, len, rc = 0;
         if (na < 5u || a[0] >= SMP_USER_SLOTS || !flash_ok)
             return;
@@ -797,16 +806,21 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(off >> 14);
         ed_b(rc);
         break;
+#endif
     }
     case ED_SMP_END:                                       /* slot, pack7 header -> slot, rc */
+#if !UNDERTOW_USER_SAMPLES
+        ed_b(na ? a[0] : 127u); ed_b(5); break;
+#else
         if (na < 2u || a[0] >= SMP_USER_SLOTS || !flash_ok)
             return;
         ed_b(a[0]);
         ed_b((uint32_t)ed_smp_end(a[0], a + 1, na - 1u));
         break;
+#endif
     case ED_SMP_INFO:                                      /* -> per slot: zones (0 = empty), name, data KiB */
         ed_b(SMP_SHOWN);
-        ed_b(SMP_USER_SIZE / 1024u);
+        ed_b(SMP_SHOWN ? SMP_USER_SIZE / 1024u : 0u);
         for (i = 0; i < SMP_SHOWN; i++) {
             const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(i);
             char nm[9];

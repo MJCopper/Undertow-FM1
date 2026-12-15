@@ -47,13 +47,13 @@ static uint32_t pow2_q16(int32_t d16)
 #define SMP_USER_SIZE 0x4000u /* common bank image fits the 14-bit project transport */
 #define SMP_USER_BASE FL_SLOT_LO
 _Static_assert(SMP_USER_BASE + SMP_USER_SIZE <= FL_SLOT_HI, "sample bank must fit its physical reservation");
-#define SMP_USER_HAS(k) ((uint32_t)(k) < SMP_USER_SLOTS)
-#define SMP_SHOWN SMP_USER_SLOTS
+#define SMP_USER_HAS(k) (UNDERTOW_USER_SAMPLES && (uint32_t)(k) < SMP_USER_SLOTS)
+#define SMP_SHOWN (UNDERTOW_USER_SAMPLES ? SMP_USER_SLOTS : 0u)
 #define SMP_PICK_MAX (SMP_NALL - 1u)
 #define SMP_USER_DATA 512u
 #define SMP_USER_BYTES (SMP_USER_SIZE - 256u) /* tail page reserved; image fits the 14-bit project transport */
 #define SMP_USER_MAGIC 0x504D5346u                  /* "FSMP" */
-#define SMP_NALL (SMP_NSETS + SMP_USER_SLOTS)
+#define SMP_NALL (SMP_NSETS + SMP_SHOWN)
 typedef struct {
     uint32_t magic;
     uint16_t version;
@@ -74,7 +74,11 @@ static int16_t usr_mix[SMP_USER_SLOTS][3][16] __attribute__((section(".pool")));
 static void (*smx_load)(uint32_t k) __attribute__((section(".pool")));   /* slice_store.c: the slot's stored ones (a
                                                                           * scan) */
 static uint8_t smx_save __attribute__((section(".pool")));   /* bit k: slot k's changed, to flash (slice_store.c) */
-static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT, "USR1"};
+static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT
+#if UNDERTOW_USER_SAMPLES
+    , "USR1"
+#endif
+};
 
 #ifndef SMP_USER_XIP                                /* host tests: a RAM image of the slots */
 #define SMP_USER_XIP(k) fm1_xip_ptr(SMP_USER_BASE + (k) * SMP_USER_SIZE)

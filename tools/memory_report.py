@@ -3,6 +3,7 @@
 """Report actual target ELF memory budgets and largest allocations as JSON."""
 import argparse,json,struct,sys
 from pathlib import Path
+from fm1pkg_make import APP_SLOT
 
 
 def elf_symbols(path):
@@ -34,7 +35,7 @@ def report(path):
     regions['flash_safe_code']={'used':v('_rt_hot')-v('_rt_start')}
     end=max(v('_etext'),v('_rt_load')+v('_rt_end')-v('_rt_start'),v('_data_load')+v('_data_end')-v('_data_start'))
     used=(end-0x02000120+3)&~3
-    regions['flash_application']={'used':used,'capacity':0x8dfbc,'free':0x8dfbc-used}
+    regions['flash_application']={'used':used,'capacity':APP_SLOT,'free':APP_SLOT-used}
     stacks={k:{'capacity':v(top)-v(lo),'guard_bytes':v(lo)-v(guard)} for k,lo,top,guard in
             [('main','_ustack_lo','_ustack_top','_guard0'),('interrupt','_sstack_lo','_sstack_top','_guard1')]}
     sections={name:sorted([dict(name=k,bytes=x['bytes']) for k,x in s.items() if x['section']==name and x['bytes']],key=lambda x:x['bytes'],reverse=True)[:12]

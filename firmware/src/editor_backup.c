@@ -13,8 +13,8 @@ static const uint8_t ED_BK_IDS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 19
 #define ED_BK_PROJECT(id) (((id) >= 2u && (id) <= 5u) || (PROJECT_SLOTS > 4u && (((id) >= 10u && (id) <= 15u) || ((id) >= 35u && (id) <= 44u))))
 static uint32_t ed_bk_slot(uint32_t id) { return id <= 5u ? id - 2u : id <= 15u ? id - 6u : id - 25u; }
 #define ED_BK_PATTERN_STORE(id) (PS_ENABLED && (id)>=45u && (id)<93u)
-#define ED_BK_SAMPLE(id) ((id) == 32u)
-#define ED_BK_RESERVED(id) ((id) == 33u || (id) == 34u)
+#define ED_BK_SAMPLE(id) (UNDERTOW_USER_SAMPLES && (id) == 32u)
+#define ED_BK_RESERVED(id) ((!UNDERTOW_USER_SAMPLES && (id) == 32u) || (id) == 33u || (id) == 34u)
 #define ED_BK_BANK(id) ((id) >= 16u && (id) < 32u)   /* (Undertow) the pattern bank's chunks */
 #define ED_BK_N ((uint32_t)sizeof ED_BK_IDS)
 #define ED_BK_MAX ((uint32_t)sizeof proj_wire_u.raw)

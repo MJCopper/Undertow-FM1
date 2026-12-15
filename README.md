@@ -11,8 +11,8 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 - Make grooves with polyphonic synths, drum kits, sequencing and effects.
 - Save up to **20 projects**, or import ready-to-play [grooves](projects/).
 - Perform intros, builds, drops, fills, breaks and fading outros.
-- Add your own samples: one bank holds up to **16 sounds**, sharing about **1.4 seconds** of audio.
-- Edit sounds, manage projects and back up your music with the [web editor](web/editor.html).
+- Use the built-in SAMPLE and GRAIN sources.
+- Edit sounds, manage projects and back up your music with the [web editor](web/editor.html). It has no user-sample recording or upload controls.
 - Connect through USB MIDI and USB audio, mirror the screen, or use the [DAW plugin](plugin/).
 
 ## Start playing
@@ -25,13 +25,9 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 
 Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 
-## Use your own samples
-
-Connect the FM-1 to the web editor and open **Samples**. Choose audio files or record an input, trim the waveforms, and upload to **USR1**. On the device, choose **SAMPLE → SET USR1**, **GRAIN → SOURCE USR1**, or **DRUM → KIT USR1** for a drum bank.
-
 ## Install and learn more
 
-Use **M-Flasher** when moving from 1.1 to 1.2. **Installing 1.2 clears existing projects, sounds and settings**, so save anything you want to keep first.
+Use **M-Flasher** for the first installation of this expanded FM-1 firmware; older Undertow updaters reject it. Back up projects, sounds and settings first. User samples are no longer supported and USR1 is overwritten. See [storage and migration](docs/shared-storage.md).
 
 - [Setup and installation](BUILDING.md)
 - [Performance controls](docs/generative-performance.md)

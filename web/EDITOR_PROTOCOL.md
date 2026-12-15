@@ -1,8 +1,10 @@
 > Undertow is now the only theme. UI_SET theme selection and COLORS return unsupported;
 > UI_PALETTES reports only UNDERTOW. Old saved palettes and custom colors normalize to Undertow.
 > MENU theme ID 0 is retired; other exported setting IDs keep their meanings.
-> Undertow 1.2 restores one 16 KiB user sample bank. Slice editing and per-zone sample
-> effect mixing remain unavailable. Command 89 is reserved. See [storage](../docs/shared-storage.md).
+> FM-1 user samples are retired; SAMPLE and GRAIN retain built-in sources. SMK-37 retains
+> its separate sample bank. The web editor no longer has sample recording or upload controls.
+> Slice editing and per-zone sample effect mixing remain unavailable. Command 89 is reserved.
+> See [storage](../docs/shared-storage.md).
 
 # Undertow editor protocol (SysEx over USB-MIDI)
 
@@ -240,15 +242,15 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 | 66 BACKUP_GET | id, offset u32, count lo, count hi (≤ 256) | id, rc, offset u32, count lo, count hi, pack7 data |
 | 67 BACKUP_PUT | op 0 begin: 0, id, size u32, crc u32; op 1 data: 1, id, offset u32, pack7 data; op 2 commit: 2, id; op 3 abort: 3, id | op, id, rc |
 
-Legacy sample mutations return unavailable and cannot write flash.
+On FM-1, legacy sample mutations return unavailable and cannot write flash.
 
 **pack7:** groups of up to 7 bytes, each preceded by one byte holding their top bits
 (bit j = bit 7 of byte j). A mask must have at least one following data byte;
 unused mask bits in the last group must be zero. Oversized or incomplete transfers
 are rejected.
 
-User-sample slots, their zone headers and per-sample mix/slice metadata are retired.
-They are not accepted by the current firmware or web utility.
+FM-1 user-sample slots, their zone headers and per-sample mix/slice metadata are retired.
+SMK-37 retains its sample bank.
 
 `fmt` values (`firmware/src/core.h`):
 
@@ -289,7 +291,7 @@ numbered 0..31 (the device shows U01..U32).
   = 4, stored then or sent by `UP_PUT`, is the DRUM engine with its default kit: the device rewrites it (engine 10,
   E1..E8 = DRUM KIT's {0, 64, 70, 64, 64, 100, 0, 0}, the other values and the pattern as they were). Projects
   and `PRESET` 4 / 4 do the same (a project's track keeps its steps). SET 4 itself stays (`DESC` names it "PIANO":
-  an alias, as SET 1; a `SET` of 4 lands on 0), and USR1 is source 5; 6 and 7 are unavailable; GRAIN's SRC 4 plays PIANO.
+  an alias, as SET 1; a `SET` of 4 lands on 0). FM-1 offers no user source; SMK-37 retains USR1 as source 5.
   (Undertow 2.0) Both rewrites are the converter's (web/conv): 2.0 stores neither kind (a record by `UP_PUT` stays as it is
   sent), and `PRESET` 4 / 4 loads SAMPLE's PIANO.
 - **DRUM KIT 1..3** were HAND, CYM and H+CYM until 1.0.4 (STD with a conga / claves, a cymbal, both). Since 1.0.5
@@ -760,7 +762,7 @@ Requests name objects, never flash addresses. Only the current 29-object manifes
 | 8 | Reserved; always empty | 0 |
 | 9 | Tagged FM6 user-preset patches | 3728, or 0 |
 | 16–31 | Four-pattern bank chunks, current pattern format | 3552, or 0 |
-| 32–34 | Retired sample objects, always empty | 0 |
+| 32–34 | FM-1: retired sample objects; SMK-37: sample bank and reserved objects | FM-1: 0 |
 | 10–15, 35–44 | Project slots E–T, SKF5 | 3072, or 0 |
 
 LIST has no arguments. It stops playback, captures current music, and returns `1,rc,count`, followed by
@@ -768,7 +770,7 @@ LIST has no arguments. It stops playback, captures current music, and returns `1
 and returns `id,rc,offset:u32,count:u14,pack7(data)`. Integers use seven-bit groups, low first; u32 uses five
 bytes and its final byte is at most 15. Check each complete object's CRC-32 against the manifest.
 
-PUT accepts IDs 0–31 and 35–44 on FM-1 (the four-slot SMK layout omits 10–15 and 35–44). Begin is `0,id,size:u32,crc:u32`; data is
+PUT accepts IDs 0–31 and 35–44 on FM-1 (the four-slot SMK layout omits 10–15 and 35–44 and supports sample object 32). Begin is `0,id,size:u32,crc:u32`; data is
 `1,id,offset:u32,pack7(data)` with sequential offsets and at most 256 decoded bytes; commit is `2,id`;
 abort is `3,id`. Replies are `op,id,rc`. Commit validates the complete object before changing flash or runtime.
 ID 0 replaces runtime music; the remaining supported objects use atomic flash storage. Empty project/preset/
@@ -778,7 +780,7 @@ versions are rejected without migration or conversion.
 The web archive is `{format:"undertow-backup",version:1,objects:[{id,size,crc,data}]}`;
 `data` is base64. Musical objects, checksums and lengths are validated before writes.
 Obsolete `sharedStorage` content in older archives is ignored without any command 89
-request. User sample archives are rejected. New backups contain projects, patterns,
+request. FM-1 rejects archives containing user samples before any writes. New FM-1 backups contain projects, patterns,
 sounds and settings only. Each object commits independently; interrupted restores
 can be partial. Settings follow saved objects, and runtime music restores last.
 The installer and standalone editor embed the same maintained backup modules.
@@ -904,7 +906,7 @@ A request of the wrong length or with a value out of range gets no reply and cha
 first engine parameter) moves each sound from A to B. The device pushes nothing when the kit changes on it: read
 again to see its edits.
 
-## User sample mix (81; Undertow, #21)
+## User sample mix (81; SMK-37)
 
 Each sound (zone) of a user slot has its own LEVEL, REV and DLY, as the device's SAMPLE page sets them: LEVEL 0..127
 (the unit shows a share of 127 in %; square law, as DRUM's lane levels: 127 plays the sound as uploaded, 64 at a
@@ -1223,8 +1225,8 @@ open), which shows only where the screen draws the sound (the scopes).
 ## Portable project files (90)
 
 INFO advertises `4A 01 01`. Version-1 `undertow-project` files contain SKF5, referenced patterns,
-user sounds, FM6 patches, factory sound fingerprints and referenced user sample banks.
-The compatibility block advertises one user sample bank. Portable kind 4, ID 0 streams
+user sounds, FM6 patches, factory sound fingerprints and, on supported devices, user sample banks.
+FM-1 advertises zero user sample banks and rejects kind 4. On SMK-37, portable kind 4, ID 0 streams
 16,128 bytes: header/padding and ADPCM audio; the reserved final 256-byte page is
 never transferred. An import reuses identical sample bytes or requires an empty USR1;
 it never replaces a different existing sample bank. Sample CRC and zone bounds are
@@ -1254,14 +1256,9 @@ INFO appends `51 01 01` after the lane-view capability to advertise project clea
 
 The web Projects list offers **Clear** beside an occupied slot and confirms the slot letter and saved name. Playback stops before the write. Clearing removes the saved metadata root; working music, other projects, presets and autosave are retained. Unreferenced immutable pattern records become available to normal garbage collection; records still used by another project, the working bank or autosave remain protected. Empty slots and firmware without the capability have Clear disabled. The operation is sent without retries and the returned slot list refreshes the editor.
 
-## Undertow 1.2 sample capacity
+## FM-1 sample retirement
 
-`SMP_INFO` reports one bank and 16 KiB. `SMP_BEGIN/WRITE/END/ERASE` retain their wire IDs.
-The bank is 0x93000–0x96FFF, with a 512-byte header area and 256-byte reserved tail, leaving
-15,616 bytes of 4-bit IMA ADPCM (about 1.416 seconds at 22,050 Hz) shared by up to 16 zones.
-WRITE cannot reach the reserved tail or adjacent project storage. END validates all zone
-bounds and the audio CRC before publishing the header. SAMPLE SET and GRAIN SOURCE
-can select USR1. DRUM KIT 12 selects USR1; kit IDs 13/14 remain STD aliases. SLICE and per-zone effect mixers are not advertised by this build.
-Complete backup object 32 carries the 16,128-byte bank image; IDs 33 and 34 stay empty.
-On first boot without the current owner marker, all shared musical storage is cleared;
-no migration is attempted. Mirrored owners are committed in the settings-sector footers after clearing; each settings save recreates its marker before committing. Sample operations cannot erase either owner.
+`SMP_INFO` reports zero banks and zero capacity. `SMP_BEGIN/WRITE/END/ERASE`
+return unavailable without writing flash; backup objects 32–34 are empty and
+portable sample dependencies are refused. The former bank at 0x93000–0x96FFF
+is part of the application. The SMK-37 retains its separate user-sample bank.

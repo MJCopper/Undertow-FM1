@@ -24,7 +24,7 @@ int main(void){
  bad+=check("GEN ACCEL: comfortable 60-75 ms turns accelerate, deliberate 100 ms turns remain precise",comfortable);
  bad+=check("GEN ACCEL: every 100-range control keeps slow turns at one",slow);
  bad+=check("GEN ACCEL: fast turns use exactly five; reversal/pause reset; enabled by default",fast);
- bad+=check("GEN ACCEL: rotate/timing/pitch/octave/gate ranges remain unaccelerated",narrow);
+ bad+=check("GEN ACCEL: rotate/timing/octave ranges remain unaccelerated",narrow);
  fresh_accel();gn.page=GN_RHYTHM;move_at(0,1,100);move_at(0,1,10);gn.value[0][0]=99;
  bad+=check("GEN ACCEL: accelerated positive values stop at 100",move_at(0,1,10)==1&&gn.value[0][0]==100);
  move_at(0,-1,100);move_at(0,-1,10);gn.value[0][0]=-99;

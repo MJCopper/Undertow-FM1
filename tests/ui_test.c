@@ -525,11 +525,16 @@ static int test_sound_loads(void)
                      str_eq(sd->names[1], "PIANO") && enum_step(sd, 0, 1) == 2 && enum_step(sd, 2, 1) == 0 &&
                      enum_step(sd, 1, 2) == 2 && enum_orig(sd, 1) == 0 && enum_orig(sd, 5) == 5 &&
                      enum_orig(&ENGINES[8]->edit[0], 1) == 0);
-        bad += check("SAMPLE / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it, USR1 stays 5; removed banks are unavailable",
+        bad += check("SAMPLE / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it",
                      str_eq(sd->names[SMP_SET_PERC], "PIANO") && enum_orig(sd, SMP_SET_PERC) == 0 &&
-                     enum_step(sd, 3, 4) == 5 && enum_step(sd, 5, 4) == 3 && str_eq(sd->names[5], "USR1") &&
-                     sd->max == 5 &&
                      enum_orig(&ENGINES[8]->edit[0], SMP_SET_PERC) == 0 && SMP_SETS[SMP_SET_PERC].z0 == SMP_SETS[0].z0);
+#if UNDERTOW_USER_SAMPLES
+        bad += check("SAMPLE: USR1 remains selectable", enum_step(sd, 3, 4) == 5 &&
+                     enum_step(sd, 5, 4) == 3 && str_eq(sd->names[5], "USR1") && sd->max == 5);
+#else
+        bad += check("SAMPLE: FM-1 stops before the retired user bank",
+                     sd->max == 4 && enum_step(sd, 3, 4) == 3);
+#endif
     }
 #endif
     set_engine_of(t, ENGI_SYNTH);

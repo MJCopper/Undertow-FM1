@@ -7,20 +7,16 @@ static void percent_picture(const char*dir,const char*name){
 }
 int main(int argc,char**argv){
  int bad=0,units=1,values=1,fit=1;gen_exit();memset(&gn_ui,0,sizeof gn_ui);ui_power_on();gen_enter();gen_request(GN_INTRO);seq_start();gen_restore();
- char label[24];
  for(unsigned p=0;p<4;p++)for(unsigned c=0;c<4;c++){
-  gn.page=p;gen_label(label,c,&gn);
+  const char *label=GN_LABEL[p][c];
   units&=(strchr(label,'%')!=0)==(GN_MAX[p][c]==100);
-  fit&=text_w(&AF_S,label)<=110&&str_len(GN_LABEL[p][c])+3<=sizeof label;
+  fit&=text_w(&AF_S,label)<=110;
  }
- bad+=check("PERCENT: every percentage label has units, octave/gate/step controls do not",units);
+ bad+=check("PERCENT: every percentage label has units, step controls do not",units);
  bad+=check("PERCENT: all updated labels fit their existing knob columns",fit);
- int answer=1;gn.page=GN_MELODY;
- for(unsigned k=0;k<NTRK;k++){
-  gen_t snapshot=gn;snapshot.lead[1]=(uint8_t)k;char expected[]="T1 ANSWER %";expected[1]=(char)('1'+k);
-  gen_label(label,3,&snapshot);answer&=str_eq(label,expected)&&text_w(&AF_S,label)<=110;
- }
- bad+=check("PERCENT: Answer names every assigned Lead B track from the display snapshot and fits",answer);
+ int ornaments=str_eq(GN_LABEL[GN_MELODY][0],"PHRASE END %")&&str_eq(GN_LABEL[GN_MELODY][1],"PASSING %")&&
+  str_eq(GN_LABEL[GN_MELODY][2],"+/-1 OCT %")&&str_eq(GN_LABEL[GN_MELODY][3],"ECHO %");
+ bad+=check("PERCENT: all four Melody controls have their own percentage labels",ornaments);
  static const int raw[]={0,1,3,4,5,10,20,30,31,32,33,50,100};
  static const char*const expected[]={"0.0","0.0","0.0","0.1","0.2","1.0","4.0","9.0","9.6","10","10","25","100"};
  char text[24];fmt_fix(text,0,1);int leading=str_eq(text,"0.0");fmt_fix(text,-1,1);leading&=str_eq(text,"-0.1");fmt_fix(text,1,2);leading&=str_eq(text,"0.01");fmt_fix(text,123,2);leading&=str_eq(text,"1.23");

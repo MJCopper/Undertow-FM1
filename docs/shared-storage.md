@@ -1,13 +1,12 @@
-# Undertow 1.2 shared flash
+# Undertow shared flash
 
 The FM-1 keeps 20 project slots (A–T), an autosave and 64 local pattern IDs per project. There are 192 physical one-kilobyte pattern records, with one four-record sector reserved for safe cleanup: up to 188 different retained records. Identical patterns can share immutable records; editing a project does not change another project's saved patterns.
 
-The application partition has been reduced by 16 KiB. Its payload capacity is 581,564 bytes (`0x8DFBC`), and its physical end, the package region table, the plaintext window and the update loader now agree on `0x93000`.
+The FM-1 application now includes the former 16 KiB user-sample bank. Its payload capacity is 597,948 bytes (`0x91FBC`); the physical end, package region table, plaintext window and update loader agree on `0x97000`.
 
 | Range | Purpose | Size |
 | --- | --- | --- |
-| 0x04000–0x92FFF | Encrypted application and metadata | 572 KiB |
-| 0x93000–0x96FFF | User sample bank USR1 | 16 KiB |
+| 0x04000–0x96FFF | Encrypted application and metadata | 588 KiB |
 | 0x97000–0x9EFFF | Projects A–D, A/B metadata pairs | 32 KiB |
 | 0x9F000 | User FM6 patches, copy A | 4 KiB |
 | 0xA0000–0xBBFFF | Immutable pattern records | 112 KiB |
@@ -22,19 +21,15 @@ The flash head, calibration/pairing sector at 0xE9000 and key-MAC sector at 0xFF
 
 ## User samples
 
-USR1 holds up to 16 zones sharing 15,616 bytes of mono 4-bit IMA ADPCM: about 1.416 seconds at 22,050 Hz. The 16 KiB bank includes a 512-byte header area and a reserved final 256-byte page. The web utility reads the device's capacity, supports file import, recording, waveform trimming and key mapping, and refuses oversized banks before upload. Select SAMPLE / SET USR1, or GRAIN / SOURCE USR1, to play the material. Key-mapped banks play with SAMPLE; drum banks use DRUM / KIT USR1, including on track 6 in Generative Performance. SLICE and per-zone effect mixing are not enabled.
+FM-1 user-sample upload, playback and restore are unavailable. Built-in SAMPLE and GRAIN sources remain available. Existing projects and sounds that used USR1 need a replacement sound; the old DRUM USR1 kit resolves to STD. SMK-37 retains its separate sample layout.
 
-Uploads invalidate playback first, write audio, validate the audio CRC and every zone boundary, then commit the header last. Boot scanning checks the audio CRC again. Writes cannot reach the reserved tail or project metadata. Reset-owner markers are mirrored in the two settings-sector footers, outside the sample bank; sample operations cannot erase them.
-
-Complete backups include the 16,128-byte sample image as object 32; 33 and 34 are reserved and empty. Portable project files include referenced samples. Project import reuses an identical USR1 bank or requires an empty bank, and commits the destination project last. A different occupied bank is refused before dependency writes. Backups validate sizes/checksums before starting a restore; an interrupted transfer leaves its sample header unpublished.
+Backup objects 32–34 are empty. A backup containing user samples is refused before any restore writes; keep an external copy for use with compatible older firmware. Portable projects containing samples cannot be imported into this firmware. Sample-free projects remain importable when their firmware sound and layout signatures match, including the previous one-bank layout.
 
 ## Installation and reset
 
-Installing 1.2 clears all previous shared musical data, including projects, patterns, sounds, settings and autosave. There is no migration. A first-boot clear erases only allowed storage sectors, then writes mirrored durable owner markers. If clearing or both marker writes fail, the next boot retries. With one valid marker, boot repairs only the missing mirror. Each settings A/B save stamps its owner before publishing its header; the other copy survives an interrupted erase or program. Later boots and interrupted sample operations preserve musical data.
+Back up projects, patterns, sounds, settings and samples before installing. The previous firmware rejects the larger package through its in-app updater; use M-Flasher for the first installation. **The former USR1 bank is overwritten by the application.** Subsequent updates use the expanded layout's updater. The installer and physical-device preservation have not been verified on hardware; do not rely on existing flash data remaining intact.
 
-Use M-Flasher for the initial move from 1.1: its in-app updater expects the previous, larger image boundary. The 1.2 updater preserves the sample bank on subsequent 1.2-layout updates. Reimport the refreshed 1.2 groove files after installation. Keep external copies of projects and samples.
-
-The native tests exercise the first-boot clear, interrupted erase/program retries, subsequent-boot preservation, sample boundary/CRC validation, streaming backup/project transfers and update-loader protection. Physical-device installation, audio audition and power interruption still require hardware checks.
+With either current owner marker present, normal boot retains musical data; if both are missing, first-boot initialization clears the permitted shared storage before writing mirrored markers. Native tests exercise the reset/retry paths, sample-command refusal and update-loader boundaries. Physical-device installation, audio audition and power interruption still require hardware checks.
 
 ## Source attribution
 

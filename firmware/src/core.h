@@ -53,16 +53,17 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #define AUDIO_RAM                /* (Undertow) audio code run from RAM on the unit (undertow.c); host builds: nothing */
 #define AUDIO_FAR(fn) fn         /* .. a call between it and XIP code: on the unit through a pointer; here direct */
 #endif
-/* User sample sets share the reclaimed application tail; slice editing stays disabled. */
+/* Built-in SAMPLE remains available. User samples are only retained on SMK-37. */
 #undef UNDERTOW_SAMPLER
 #undef UNDERTOW_SLICE
 #undef UNDERTOW_USER_KITS
 #define UNDERTOW_SAMPLER 1
 #define UNDERTOW_SLICE 0
-#define UNDERTOW_USER_KITS 1
 #ifndef BOARD_SMK37
 #define BOARD_SMK37 0
 #endif
+#define UNDERTOW_USER_SAMPLES BOARD_SMK37
+#define UNDERTOW_USER_KITS UNDERTOW_USER_SAMPLES
 #define NENGINES 17u             /* (custom) SYNTH (15), FMINI (16) appended */
 #define NENGINES_UNDERTOW 15u             /* (Undertow) DRUM-X (14) after SLICE (13): the other engines keep their numbers */
 #define ENGI_DIGITAL 1u          /* reserved without 0: never selectable (eng_ok), its sounds load as FM6 */

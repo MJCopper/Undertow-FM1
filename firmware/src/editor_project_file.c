@@ -32,7 +32,7 @@ static int epf_args(const uint8_t *a, uint32_t n)
 static uint32_t epf_size(uint32_t kind) { return kind == 4u ? SMP_USER_BYTES : kind == 0u ? PROJ_STORE5 : kind == 3u ? sizeof(up_rec_t) + FM6_PACKED : BK_REC; }
 static int epf_id(uint32_t kind, uint32_t id, int write)
 {
-    return kind == 4u ? id == 0u : kind == 0u ? id < (write ? PROJECT_SLOTS : PROJECT_SLOTS + 1u) : kind == 1u ? id < NPAT : kind == 2u ? !write && id < NTRK : id < UP_SLOTS;
+    return kind == 4u ? UNDERTOW_USER_SAMPLES && id == 0u : kind == 0u ? id < (write ? PROJECT_SLOTS : PROJECT_SLOTS + 1u) : kind == 1u ? id < NPAT : kind == 2u ? !write && id < NTRK : id < UP_SLOTS;
 }
 /* Compatibility covers stored layouts, builtin sounds, and parameter mappings. */
 static uint32_t epf_signature(void)
@@ -272,5 +272,5 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     for (uint32_t k = 0; k < NPAT; k++) ed_b(pool_used(k) ? 1u : pool_refs(k) ? 2u : 0u);
     uint32_t refs = epf_user_refs();
     for (uint32_t k = 0; k < UP_SLOTS; k++) ed_b(up_used(k) ? 1u : (refs >> k) & 1u ? 2u : 0u);
-    ed_b(PS_ENABLED?1u:0u); ed_b(usr_nz[0] ? 1u : 0u);
+    ed_b(PS_ENABLED?1u:0u); ed_b(UNDERTOW_USER_SAMPLES && usr_nz[0] ? 1u : 0u);
 }

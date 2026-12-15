@@ -333,15 +333,15 @@ def against_js():
        f"logical_image / product_of == fm1pkg.js ({clean.name}, {I.product_of(raw)})")
     ok(I.LOADER_MARK in raw, f"{clean.name} carries the Undertow loader marker")
 
-    # The encrypted app stops before the plaintext sample bank, for both installers.
+    # The package includes the former sample bank in its encrypted application.
     js = """import {Package, crc16} from %r;
 import {readFileSync} from 'node:fs';
 const pkg=new Package(readFileSync(process.argv[1]));
 const app=pkg.dec.subarray(pkg.appOff,pkg.appOff+pkg.app.size);
-if(pkg.flashSize!==0x93000 || pkg.app.size!==0x8DFBC || pkg.entries.length!==2 || crc16(app)!==pkg.app.dcrc) throw Error('application layout/checksum');
+if(pkg.flashSize!==0x97000 || pkg.app.size!==0x91FBC || pkg.entries.length!==2 || crc16(app)!==pkg.app.dcrc) throw Error('application layout/checksum');
 """ % str(ROOT / "web/fm1pkg.js")
     r = subprocess.run(["node", "--input-type=module", "-e", js, str(clean)], capture_output=True, text=True)
-    ok(r.returncode == 0, "M-Flasher application leaves the sample bank intact" + (": " + r.stderr if r.returncode else ""))
+    ok(r.returncode == 0, "package includes the former sample bank in the application" + (": " + r.stderr if r.returncode else ""))
 
 
 def official():

@@ -48,11 +48,11 @@
 _Static_assert(LDR_APP_HI <= LDR_REC_LO && LDR_REC_HI <= 0xC0000u && LDR_APP_LO >= 0x4000u,
                "SMK loader windows must stay below BTIF / USRTRIM and above the head");
 #else
-#define LDR_APP_HI 0x93000u
+#define LDR_APP_HI 0x97000u
 #define LDR_REC_LO 0x97000u                     /* update records live above the app ... */
 #define LDR_REC_HI 0xFC000u                     /* ... and below Undertow's globals (Undertow's records: 0xE4F00, */
 #define LDR_DATA_LO 0x97000u                    /* the stock firmware's: 0xE8F00), never in Undertow's store, whose */
-#define LDR_DATA_HI 0xE0000u                    /* bytes (user samples) the host writes */
+#define LDR_DATA_HI 0xE0000u                    /* bytes the host writes */
 #endif
 #define LDR_NSEC ((LDR_APP_HI - LDR_APP_LO) >> 12)
 #ifndef LDR_STAGE

@@ -11,10 +11,10 @@ const oldCompat=[1,54,1,46,1,47,1,5,0,28,101,103,47,2];
 const legacy=file=>({...structuredClone(file),firmware:'v2.7.2',compat:[...oldCompat],engines:file.engines.map((name,i)=>i===4?'-':name)});
 const r14=(a,p)=>a[p]|a[p+1]<<7,r32=(a,p)=>(a[p]|a[p+1]<<7|a[p+2]<<14|a[p+3]<<21|a[p+4]<<28)>>>0;
 class Device {
-  constructor(){this.info={engines:current.engines,projectSlots:20,projectFiles:true};this.active=false;this.writes=[];this.validated=[];this.frames=[];}
+  constructor(compat=current.compat){this.compat=compat;this.info={engines:current.engines,projectSlots:20,projectFiles:true};this.active=false;this.writes=[];this.validated=[];this.frames=[];}
   async request([cmd,a]){
     assert.equal(cmd,Project.PROJECT_COMMAND);this.frames.push(a.slice());const [op,kind,id]=a;
-    if(op===0){assert(!this.active);this.active=true;return [0,0,...current.compat,...new Array(12+64+32).fill(0),1,0];}
+    if(op===0){assert(!this.active);this.active=true;return [0,0,...this.compat,...new Array(12+64+32).fill(0),1,0];}
     if(op===5){this.active=false;this.stage=null;return [5,0];}
     assert(this.active);
     if(op===2){this.stage={kind,id,length:r14(a,3),crc:r32(a,5),data:[]};}
@@ -38,6 +38,15 @@ for(const name of files){
     for(const [id,bytes] of expected.patterns)assert(d.writes.some(w=>w.kind===1&&w.id===id&&Buffer.from(w.data).equals(Buffer.from(bytes))));
   }
 }
+const noSamples=current.compat.map((v,i)=>i===8?0:v);
+for(const input of [current,legacy(current)]){
+  const d=new Device(noSamples),plan=await Project.prepareProjectImport(r=>d.request(r),d.info,input,0);
+  await plan.commit();assert.equal(d.writes.at(-1).kind,0);assert(!d.active);
+}
+const incompatibleNoSamples=[...noSamples];incompatibleNoSamples[9]^=1;
+const mismatched=new Device(incompatibleNoSamples);
+await assert.rejects(()=>Project.prepareProjectImport(r=>mismatched.request(r),mismatched.info,current,0),/matching firmware/);
+assert.equal(mismatched.writes.length,0);
 const wrong=legacy(current);wrong.compat[9]^=1;
 const rejected=new Device();await assert.rejects(()=>Project.prepareProjectImport(r=>rejected.request(r),rejected.info,wrong,0),/matching firmware/);
 assert.equal(rejected.writes.length,0);assert(!rejected.active);

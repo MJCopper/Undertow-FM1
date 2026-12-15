@@ -33,7 +33,7 @@ enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_D
 /* the kit a stored KIT value plays: HAND CYM H+CYM (retired after 1.0.4) -> 66 (a conga on TOM), 10 (a cymbal on
  * BELL), 77 (claves on RIM, a cymbal on BELL) */
 /* Only USR1 has storage; the other historical IDs remain aliases of STD. */
-#define DK_USR_PLAYS(k) ((k) == DK_USR1 ? DK_USR1 : DK_STD)
+#define DK_USR_PLAYS(k) (UNDERTOW_USER_KITS && (k) == DK_USR1 ? DK_USR1 : DK_STD)
 static const uint8_t DK_PLAYS[DK_COUNT] = {DK_STD, DK_66, DK_10, DK_77, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP,
                                            DK_TIGHT, DK_PERC, DK_USR_PLAYS(DK_USR1), DK_USR_PLAYS(DK_USR2),
                                            DK_USR_PLAYS(DK_USR3),
@@ -95,7 +95,7 @@ typedef struct {
 
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC",
-                                         "USR1", "STD", "STD", "808", "909", "TRX", "EFM", "TRX-P", "MI", "DX", "DX+",
+                                         UNDERTOW_USER_KITS ? "USR1" : "STD", "STD", "STD", "808", "909", "TRX", "EFM", "TRX-P", "MI", "DX", "DX+",
                                          "626"};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 

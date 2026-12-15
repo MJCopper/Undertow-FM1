@@ -18,7 +18,7 @@
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "fm1_time.h"
 #include "fm1_sys.h"
-/* The loader writes the application and update records. Samples and musical storage are preserved. */
+/* The loader writes the application and update records, preserving musical storage. */
 #include "fm1_cc.h"                             /* BOARD_SMK37 */
 #if BOARD_SMK37
 /* SMK-37 Pro: app area 0x4000..0x9CFFF, records in the VM 0x9D000..0xBFFFF only: never BTIF / USRTRIM
@@ -26,7 +26,7 @@
  * refuses every protected range on its own as well, FL_GUARD) */
 #define FL_RANGE_OK(off, n) FL_LDR_RANGE_OK(off, n)
 #else
-#define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, 0x93000u) || FL_IN(off, n, 0xE0000u, 0xFC000u))
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, 0x97000u) || FL_IN(off, n, 0xE0000u, 0xFC000u))
 #endif
 #include "fm1_flash.h"
 #define fm1_irq_off() ((void)0)          /* (lcd.c's, around port A: interrupts are off for the whole loader) */

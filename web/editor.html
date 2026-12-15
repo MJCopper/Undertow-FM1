@@ -129,28 +129,6 @@
     #steps input[type=number] { width: 42px; }
     #steps th, #steps td { padding-right: 3px; }
   }
-  .smp { margin: 0 0 14px; padding: 6px 0 0; border-top: 1px solid var(--line); }
-  .smp.over { outline: 1px solid var(--fg); outline-offset: 2px; }
-  .smp .head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
-  .smp .head b { font-weight: 600; min-width: 40px; }
-  .smp canvas.trim { width: 100%; height: 56px; display: block; touch-action: none; cursor: ew-resize; }
-  .smp progress.rec { width: 120px; }
-  .smp progress { width: 160px; height: 6px; accent-color: var(--fg); }
-  .smp table { margin: 4px 0; }
-  .smp input.name { width: 80px; text-transform: uppercase; }
-  .smp input.root { width: 48px; }
-  .smp input.pct { width: 52px; }
-  .smp .bad { text-decoration: underline wavy; }
-  /* (#35) DRUM KIT: a row a lane, its file (a drop target) and its level; one upload */
-  .smp .kit { display: grid; grid-template-columns: auto minmax(0, 1fr) 120px auto; gap: 6px 12px; align-items: center;
-              max-width: 600px; margin: 6px 0; }
-  .smp .kit > b { font: 500 15px "Barlow Condensed", sans-serif; letter-spacing: .03em; }
-  .smp button.kitf { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .smp button.kitf.empty { background: none; border: 1px dashed var(--line); color: var(--dim); }
-  .smp button.kitf.over { outline: 1px solid var(--fg); }
-  .smp .kitlen { display: flex; gap: 12px; align-items: center; max-width: 600px; }
-  .smp .kitlen progress { flex: 1; width: auto; }
-  .smp button.go { background: var(--fg); color: var(--bg); margin: 8px 0 4px; }
   footer { margin-top: 24px; font-size: 11px; color: var(--dim); }
   .row.pushed .v { font-weight: 600; }
   .row.modrow { grid-template-columns: 16px 1fr 1fr 1fr 52px; }
@@ -232,7 +210,7 @@
   button.lang, button.lang:hover:not(:disabled) { background: none; }
   select, input[type=text], input[type=number], input[type=search] { background: var(--raise); border: 1px solid var(--line);
     border-radius: 4px; padding: 2px 4px; }
-  input[type=range], input[type=checkbox], .smp progress { accent-color: var(--trk); }
+  input[type=range], input[type=checkbox] { accent-color: var(--trk); }
   .tabs { border-bottom: 2px solid var(--fg); gap: 2px; }
   .tabs button { font: 700 15px "Barlow Condensed", sans-serif; letter-spacing: .04em; text-transform: uppercase; background: var(--tile);
     color: var(--dim); border: 0; border-radius: 6px 6px 0 0; padding: 5px 12px; }
@@ -421,7 +399,6 @@
       <button role="tab" data-tab="song" data-t="sgTab" data-ic="control_arrow_loop"></button>
       <button role="tab" data-tab="tracks" data-t="tabTracks" data-ic="ui_slider_vertical"></button>
       <button role="tab" data-tab="library" data-t="library" data-ic="symbol_books"></button>
-      <button role="tab" data-tab="samples" data-t="samples" data-ic="symbol_waves"></button>
       <button role="tab" data-tab="projects" data-t="projects" data-ic="symbol_folder"></button>
       <button role="tab" data-tab="screen" data-t="tabScreen" data-ic="symbol_keyboard"></button>
       <button role="tab" data-tab="mirror" data-t="tabMirror" data-ic="symbol_eye"></button>
@@ -588,12 +565,6 @@
     </div>
   </section>
 
-
-  <section class="panel" id="p-samples" data-tab="samples" data-dev hidden>
-    <h2 data-t="samples" data-ic="symbol_waves"></h2>
-    <p class="dim" data-t="smpHelp"></p>
-    <div id="smpslots"></div>
-  </section>
 
   <section class="panel" id="p-projects" data-tab="projects" data-dev hidden>
     <h2 data-t="projects" data-ic="symbol_folder"></h2>
@@ -809,6 +780,10 @@ async function restoreBackup(request, file, onProgress = () => {}) {
   const archive = readBackup(file); // Validate every byte before the first destructive request.
   const target = bkManifest(await request([BACKUP_CMD.LIST, []], {timeout:3000,retries:0}));
   if (archive.objects.some(o=>!target.some(t=>t.id===o.id))) throw new Error("Backup needs firmware with project-owned pattern storage and 20 project slots");
+  if (archive.objects.some(o=>sample(o.id)&&o.size)) {
+    const info = await request([15, []], {timeout:3000,retries:0});
+    if (!info[0]) throw new Error("This firmware cannot restore user samples. No backup objects were written.");
+  }
   // An older complete archive predates E-T: restore those as empty, so their
   // references cannot point at unrelated patterns restored from the old archive.
   const restoreObjects = [...archive.objects, ...target.filter(t=>!PATTERN_STORE_IDS.includes(t.id)&&!archive.objects.some(o=>o.id===t.id)).map(t=>({id:t.id,size:0,crc:0,bytes:new Uint8Array()}))];
@@ -1134,7 +1109,12 @@ const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
 const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
 function compatibleProject(bundle, device, engines) {
   if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
-  if(!eq(bundle.compat,SHIPPED_COMPAT)||!eq(device.compat,COMPAT_1_2)||bundle.samples.size)return false;
+  const withoutSamples = c => c.map((v,i)=>i===8?0:v);
+  if(bundle.samples.size)return false;
+  if(bundle.compat[8]===1 && device.compat[8]===0 &&
+     eq(withoutSamples(bundle.compat),device.compat) && eq(bundle.engines,engines))return true;
+  if(!eq(bundle.compat,SHIPPED_COMPAT)||
+     !(eq(device.compat,COMPAT_1_2)||eq(device.compat,withoutSamples(COMPAT_1_2))))return false;
   if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
   return !bundle.graph.enginesByTrack.some(used=>used.has(4));
 }
@@ -2095,207 +2075,6 @@ function fmtValue(d, v) {
 }
 
 const {pack7,unpack7,crc32} = UndertowBinary;
-
-/* ---------------------------------------------------------- user samples --- */
-/* A port of tools/sampleio.py (read_any_wav, resample, to_int16, ima_encode, user_slot),
-   byte for byte: web/test_web.mjs compares them. */
-const SMP = { SLOT_SIZE: 0x4000, DATA_OFF: 512, RATE: 22050, HDR_LEN: 32 + 16 * 28, MAX_ZONES: 16,
-  MIX0: () => [...new Array(16).fill(127), ...new Array(32).fill(0)] };   /* ((#21) every sound as uploaded) */
-SMP.MAX_DATA = SMP.SLOT_SIZE - SMP.DATA_OFF - 256;
-
-
-const IMA_STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88,
-  97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
-  724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660,
-  4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
-  18500, 20350, 22385, 24623, 27086, 29794, 32767];
-const IMA_IDX = [-1, -1, -1, -1, 2, 4, 6, 8];
-/* IMA ADPCM, 4 bit, low nibble first, from predictor 0 / index 0 -> {data, pred, idx} (state at loopStart) */
-function imaEncode(s, loopStart = 0) {
-  let pred = 0, idx = 0, atLoop = [0, 0];
-  const nib = new Uint8Array(s.length + (s.length & 1));
-  for (let n = 0; n < s.length; n++) {
-    if (n === loopStart) atLoop = [pred, idx];
-    const step = IMA_STEP[idx];
-    let diff = s[n] - pred, code = 0;
-    if (diff < 0) { code = 8; diff = -diff; }
-    let vd = step >> 3;
-    if (diff >= step) { code |= 4; diff -= step; vd += step; }
-    if (diff >= step >> 1) { code |= 2; diff -= step >> 1; vd += step >> 1; }
-    if (diff >= step >> 2) { code |= 1; vd += step >> 2; }
-    pred = Math.max(-32768, Math.min(32767, code & 8 ? pred - vd : pred + vd));
-    idx = Math.max(0, Math.min(88, idx + IMA_IDX[code & 7]));
-    nib[n] = code;
-  }
-  const out = new Uint8Array(nib.length >> 1);
-  for (let k = 0; k < nib.length; k += 2) out[k >> 1] = nib[k] | (nib[k + 1] << 4);
-  return { data: out, pred: atLoop[0], idx: atLoop[1] };
-}
-
-/* WAV: PCM 8/16/24/32 or float, any channel count, mixed to mono -> {sr, x} (gen_samples.read_any_wav) */
-function parseWav(buf) {
-  const d = new Uint8Array(buf), v = new DataView(d.buffer, d.byteOffset, d.byteLength);
-  const id = (i) => String.fromCharCode(d[i], d[i + 1], d[i + 2], d[i + 3]);
-  if (d.length < 12 || id(0) !== "RIFF" || id(8) !== "WAVE") throw new Error("not a WAV file");
-  let i = 12, fmt = null, data = null;
-  while (i + 8 <= d.length) {
-    const cid = id(i), n = v.getUint32(i + 4, true);
-    if (cid === "fmt ") {
-      let tag = v.getUint16(i + 8, true);
-      const ch = v.getUint16(i + 10, true), sr = v.getUint32(i + 12, true), bits = v.getUint16(i + 22, true);
-      if (tag === 0xFFFE) tag = v.getUint16(i + 32, true);
-      fmt = { tag, ch, sr, bits };
-    } else if (cid === "data") {
-      data = [i + 8, Math.min(d.length, i + 8 + n)];
-      break;
-    }
-    i += 8 + n + (n & 1);
-  }
-  if (!fmt || !data) throw new Error("WAV without fmt/data");
-  const { tag, ch, sr, bits } = fmt, bps = bits >> 3, frame = bps * ch;
-  if (!(tag === 1 || tag === 3) || !bps || !ch) throw new Error("unsupported WAV format");
-  const nfr = Math.floor((data[1] - data[0]) / frame), x = new Float64Array(nfr);
-  for (let f = 0; f < nfr; f++) {
-    let acc = 0;
-    for (let c = 0; c < ch; c++) {
-      const o = data[0] + f * frame + c * bps;
-      let s;
-      if (tag === 3) s = bps === 4 ? v.getFloat32(o, true) : v.getFloat64(o, true);
-      else if (bps === 2) s = v.getInt16(o, true) / 32768;
-      else if (bps === 3) s = (((d[o] | (d[o + 1] << 8) | (d[o + 2] << 16)) << 8) >> 8) / 8388608;
-      else if (bps === 4) s = v.getInt32(o, true) / 2147483648;
-      else s = (d[o] - 128) / 128;
-      acc += s;
-    }
-    x[f] = acc / ch;
-  }
-  return { sr, x };
-}
-
-/* gen_samples.resample: moving average over the ratio, then linear interpolation */
-function resample(x, sr, to) {
-  if (sr === to) return Array.from(x);
-  if (sr > to) {
-    const k = Math.max(1, pyRound(sr / to));
-    if (k > 1) {
-      const y = new Array(x.length);
-      for (let i = 0; i < x.length; i++) { let s = 0; for (let j = i; j < Math.min(x.length, i + k); j++) s += x[j]; y[i] = s / k; }
-      x = y;
-    }
-  }
-  const step = sr / to, out = [];
-  let p = 0;
-  while (p < x.length - 1) { const i = Math.floor(p), f = p - i; out.push(x[i] * (1 - f) + x[i + 1] * f); p += step; }
-  return out;
-}
-function pyRound(v) { const f = Math.floor(v), r = v - f; return r > 0.5 ? f + 1 : r < 0.5 ? f : (f % 2 ? f + 1 : f); }
-
-/* mono float -> int16, peak (x's own, or pk: one gain for several) normalised to 30000 */
-function normalize(x, pk = 0) {
-  if (!pk) { pk = 1e-9; for (const v of x) pk = Math.max(pk, Math.abs(v)); }
-  return Int16Array.from(x, (v) => Math.max(-32768, Math.min(32767, Math.trunc(v / pk * 30000))));
-}
-
-/* a trimmed sample: raw (mono float at SMP.RATE) from a to b, a fade of FADE samples at both cut ends
- * (no click where the sound was cut; none at the file's own start and end), normalised */
-const FADE = 44;                                     /* 2 ms at 22050 Hz */
-function cutFade(raw, a, b) {
-  a = Math.max(0, Math.min(raw.length - 1, a | 0));
-  b = Math.max(a + 1, Math.min(raw.length, b | 0));
-  const x = Float64Array.from(raw.subarray ? raw.subarray(a, b) : raw.slice(a, b));
-  const n = Math.min(FADE, x.length >> 1);
-  for (let i = 0; i < n; i++) {
-    const g = i / n;
-    if (a > 0) x[i] *= g;
-    if (b < raw.length) x[x.length - 1 - i] *= g;
-  }
-  return x;
-}
-const takeSample = (raw, a, b) => normalize(cutFade(raw, a, b));
-
-/* (#35) a DRUM KIT for a user slot: rows by lane (LANES), each null or {raw, a, b, lvl 0..1} -> buildSlot's zones,
- * each on its lane's key only (DRUM plays the zone holding its lane's note); one gain for the whole kit (its
- * loudest at 30000), so the files keep their levels to each other, times lvl */
-function kitZones(rows) {
-  const xs = rows.map((r) => r && cutFade(r.raw, r.a, r.b).map((v) => v * r.lvl));
-  let pk = 1e-9;
-  for (const x of xs) if (x) for (const v of x) pk = Math.max(pk, Math.abs(v));
-  return xs.flatMap((x, i) => x ? [{ s: normalize(x, pk), root: LANE_NOTE[i], lo: LANE_NOTE[i], hi: LANE_NOTE[i] }] : []);
-}
-
-/* a trimming view [v0, v1) of n samples: zoomed by factor (< 1 in) around the fraction at of the
- * view, then moved by pan views; at least 256 samples (~12 ms), inside [0, n) */
-function zoomView(n, v0, v1, at, factor, pan) {
-  const min = Math.min(n, 256);
-  let span = Math.round(Math.max(min, Math.min(n, (v1 - v0) * factor)));
-  let c = v0 + at * (v1 - v0) + pan * span;         /* the sample under the pointer stays under it */
-  let a = Math.round(c - at * span);
-  a = Math.max(0, Math.min(n - span, a));
-  return [a, a + span];
-}
-
-/* where the sound is: the first and last sample above rel x the peak, with a 5 ms pre-roll and a
- * 20 ms tail; [0, length] for silence */
-function autoTrim(raw, rel = 0.02) {
-  let pk = 0;
-  for (const v of raw) pk = Math.max(pk, Math.abs(v));
-  if (!pk) return [0, raw.length];
-  const th = pk * rel;
-  let a = 0, b = raw.length - 1;
-  while (a < raw.length && Math.abs(raw[a]) < th) a++;
-  while (b > a && Math.abs(raw[b]) < th) b--;
-  return [Math.max(0, a - Math.round(SMP.RATE * 0.005)), Math.min(raw.length, b + 1 + Math.round(SMP.RATE * 0.02))];
-}
-
-/* root from a file name like "piano_C4" or "F#3" (C4 = 60), else 60 (sampleio.note_from_name) */
-function rootFromName(name) {
-  const m = /(?<![A-Za-z])([A-G])([#b]?)(-?\d)(?!\d)/.exec(name);
-  if (!m) return 60;
-  const n = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + (parseInt(m[3], 10) + 1) * 12;
-  return Math.max(0, Math.min(127, n));
-}
-
-/* zones: [{s: Int16Array (22050 Hz), root, lo?, hi?}] -> {hdr (480 B), data, zones} (sampleio.user_slot) */
-function buildSlot(name, zonesIn) {
-  const zones = [], parts = [];
-  let len = 0;
-  for (const z of zonesIn) {
-    const e = imaEncode(z.s, 0);
-    zones.push({ off: len, n: z.s.length, ls: 0, le: z.s.length - 1, root: z.root, lo: z.lo ?? null, hi: z.hi ?? null, pred: e.pred, idx: e.idx,
-      mix: z.mix });                                 /* ((#21) its LEVEL, REV, DLY: in the slot's order after the sort) */
-    parts.push(e.data);
-    len += e.data.length;
-  }
-  const data = new Uint8Array(len);
-  let o = 0;
-  for (const p of parts) { data.set(p, o); o += p.length; }
-  if (len > SMP.MAX_DATA) throw new Error(`too long: ${len} B (max ${SMP.MAX_DATA} B)`);
-  if (!zones.length || zones.length > SMP.MAX_ZONES) throw new Error("1..16 files per slot");
-  zones.sort((a, b) => a.root - b.root);
-  zones.forEach((z, j) => {
-    if (z.lo == null) {
-      z.lo = j === 0 ? 0 : Math.floor((zones[j - 1].root + z.root) / 2) + 1;
-      z.hi = j === zones.length - 1 ? 127 : Math.floor((z.root + zones[j + 1].root) / 2);
-    }
-  });
-  const hdr = new Uint8Array(SMP.HDR_LEN), v = new DataView(hdr.buffer);
-  v.setUint32(0, 0x504D5346, true);
-  v.setUint16(4, 1, true);
-  hdr[6] = zones.length;
-  const nm = String(name).toUpperCase().replace(/[^\x20-\x7E]/g, "").slice(0, 8);
-  for (let i = 0; i < nm.length; i++) hdr[8 + i] = nm.charCodeAt(i);
-  v.setUint32(16, len, true);
-  v.setUint32(20, crc32(data), true);
-  const rate = pyRound(SMP.RATE / 44100 * 65536);
-  zones.forEach((z, j) => {
-    const b = 32 + j * 28;
-    [z.off, z.n, z.ls, z.le, rate].forEach((x, k) => v.setUint32(b + k * 4, x >>> 0, true));
-    v.setInt16(b + 20, z.root * 16, true);
-    v.setInt16(b + 22, z.pred, true);
-    hdr[b + 24] = z.idx; hdr[b + 25] = z.lo; hdr[b + 26] = z.hi; hdr[b + 27] = 0;
-  });
-  return { hdr, data, zones };
-}
 
 /* -------------------------------------------------------------- librarian --- */
 /* A patch (library entry, user preset):
@@ -3313,7 +3092,6 @@ function makeMockDevice(opt = {}) {
                                                      LIST2 says them: 0 none; an engine + 1, its preset; 64 + a user slot) */
     cur: new Array(NTRK).fill(0), pid: [1, 0, 0, 3, 0, 0], staged: new Array(NTRK).fill(127), song: 0,
     scenes: new Array(16).fill(null), sceneLast: -1, launch: 0, muteArm: new Array(NTRK).fill(0),
-    smp: [0].map(() => ({flash:new Uint8Array(SMP.SLOT_SIZE).fill(255), zones:0, name:"", len:0, next:SMP.DATA_OFF, mix:SMP.MIX0()})),
     bank: new Array(opt.slots || 32).fill(null),     /* user presets: {engine, name, p, pattern, grid, fm6 (FM6: its patch)} */
     uiCaps: opt.legacy || opt.v3 || opt.v5 ? 0 : opt.uiCaps ?? 8,   /* ((Undertow #27) 16: COLORS) */
     custom: { flags: 0, look: 0, c: new Array(11).fill(0), preview: null },   /* ((Undertow #27) THEME CUSTOM's set) */
@@ -4005,60 +3783,21 @@ function makeMockDevice(opt = {}) {
         ENG[a[0]].presets.forEach((p) => s(p.name));
         ENG[a[0]].titles.forEach(s);
         break;
-      /* user sample slots: the header is checked like the firmware's ed_smp_end() */
-      case CMD.SMP_BEGIN: case CMD.SMP_ERASE: {
-        if (a.length < 1 || a[0] >= 1) return null;
-        const u = st.smp[a[0]];
-        if (cmd === CMD.SMP_ERASE) u.flash.fill(0xFF); else u.flash.fill(0xFF, 0, 4096);
-        u.zones = 0; u.name = ""; u.len = 0; u.next = SMP.DATA_OFF; u.mix = SMP.MIX0();
-        b(a[0]); b(0);
+      case CMD.SMP_BEGIN: case CMD.SMP_ERASE: case CMD.SMP_END:
+        if (a.length < 1) return null;
+        b(a[0]); b(5);
         break;
-      }
       case CMD.SMP_WRITE: {
-        if (a.length < 5 || a[0] >= 1) return null;
-        const u = st.smp[a[0]], off = a[1] | (a[2] << 7) | (a[3] << 14), dat = unpack7(a.slice(4));
-        let rc = 0;
-        if (off < SMP.DATA_OFF || (off & 0xFF) || !dat.length || off + dat.length > SMP.DATA_OFF + SMP.MAX_DATA || dat.length > 256) rc = 1;
-        else {
-          if (!(off & 0xFFF)) u.flash.fill(0xFF, off, off + 4096);
-          u.flash.set(dat, off);
-          u.next = off + dat.length;
-        }
-        b(a[0]); b(off); b(off >> 7); b(off >> 14); b(rc);
+        if (a.length < 5) return null;
+        b(a[0]); b(a[1]); b(a[2]); b(a[3]); b(5);
         break;
       }
-      case CMD.SMP_END: {
-        if (a.length < 2 || a[0] >= 1) return null;
-        const u = st.smp[a[0]], hd = unpack7(a.slice(1)), dv = new DataView(hd.buffer);
-        let rc = 0;
-        if (hd.length < SMP.HDR_LEN || dv.getUint32(0, true) !== 0x504D5346 || dv.getUint16(4, true) !== 1) rc = 2;
-        else if (!hd[6] || hd[6] > 16) rc = 5;
-        else {
-          const len = dv.getUint32(16, true);
-          if (len > SMP.MAX_DATA) rc = 1;
-          else if (crc32(u.flash.subarray(SMP.DATA_OFF, SMP.DATA_OFF + len)) !== dv.getUint32(20, true)) rc = 3;
-          else {
-            u.flash.set(hd, 0);
-            u.zones = hd[6]; u.len = len;
-            u.name = String.fromCharCode(...hd.slice(8, 16)).replace(/\0.*$/, "");
-          }
-        }
-        b(a[0]); b(rc);
+      case CMD.SMP_MIX:
+        if (!a.length) return null;
+        b(a[0]); b(5); b(0);
         break;
-      }
-      case CMD.SMP_MIX: {                             /* (#21) as editor.c ed_smp_mix */
-        if (!songOn() || a.length < 1 || a[0] >= 1 || (a.length !== 1 && a.length !== 49)) return null;
-        const u = st.smp[a[0]];
-        const rc = a.length === 49 ? (u.zones ? 0 : 1) : 0;
-        if (a.length === 49 && !rc) u.mix = a.slice(1);
-        b(a[0]); b(rc); b(u.zones);
-        for (let i = 0; i < u.zones; i++) { b(u.flash[32 + i * 28 + 25]); b(u.flash[32 + i * 28 + 26]); }
-        u.mix.forEach(b);
-        break;
-      }
       case CMD.SMP_INFO:
-        b(1); b(SMP.SLOT_SIZE / 1024);
-        st.smp.forEach((u) => { b(u.zones); s(u.zones ? u.name : ""); b(u.zones ? Math.ceil(u.len / 1024) : 0); });
+        b(0); b(0);
         break;
       default:
         return null;
@@ -4088,7 +3827,7 @@ function makeMockDevice(opt = {}) {
         const ra = r ? r.slice(5, -1) : [];
         if (r && ((!syncCaps() && ((f.cmd === CMD.SET && f.a[0] === 1 && f.a[1] === G_ENGSEL) || f.cmd === CMD.PRESET))
           || (f.cmd === CMD.PROJECT && f.a[0] === 0 && ra[2]) || (f.cmd === CMD.UP_LOAD && !ra[1]))) reloadPush();
-      }, f.cmd === CMD.SMP_ERASE ? 900 : f.cmd === CMD.SMP_BEGIN ? 120 : flash ? 150 : f.cmd === CMD.SMP_WRITE ? 25 + Math.random() * 10 : 4 + Math.random() * 12);
+      }, flash ? 150 : 4 + Math.random() * 12);
     },
   };
   /* ((custom) the screen mirror, as mirror.c: a hello (01, or the first after 3 s) sends the whole screen, the others
@@ -4425,19 +4164,7 @@ const TEXT = {
     lightRefused: "このトラックでは使えないエンジンです（T5、T6 は GRAIN と PHYS を使えません）: ",
     loadRefused: "本体が読み込みを断りました: スロット ",
     confirmClear: "シーケンスを全部消しますか？", confirmInit: "音色を初期化しますか？ シーケンスはそのままです（本体の SAVE 長押しで元に戻せます）。",
-    samples: "サンプル", smpHelp: "ファイルを選択、または入力から録音。波形の両端でトリム、ホイールで拡大。1枠に16音、合計約1.4秒（16 KiB）。",
-    zones: "ゾーン", smpName: "名前", chooseFiles: "ファイルを選ぶ", upload: "書き込む", erase: "消去", clearList: "リストを消す",
-    file: "ファイル", root: "ルート", keys: "鍵盤", length: "長さ", remove: "外す",
-    record: "録音", stopRec: "停止", recInput: "入力", recDenied: "録音できません", recFull: "スロットがいっぱいです", recSilent: "無音でした。入力を確かめてください",
-    preview: "試聴", autoTrim: "自動トリム", trim: "切り取り",
-    drumKit: "ドラムキット", kitHelp: "レーンごとに WAV を1つ（行にドロップ、またはクリック）。音量の釣り合いはそのまま。DRUM の KIT を USR{n} にすると鳴ります。",
-    kitEmpty: "ここに WAV をドロップ（無音）", kitUpload: "USR{n} に書き込む", kitOf: "{a} 秒 / {b} 秒",
-    smpSound: "音", smpLevel: "レベル %", smpRev: "リバーブ %", smpDly: "ディレイ %",
-    smpMixHelp: "本体の音: レベル 100 % は読み込んだままの音量。リバーブとディレイはトラックのセンドに足されます。",
-    smpMixTooLong: "設定しました。サンプルがスロットいっぱいのため、電源を切るまでの設定です。",
-    smpTooBig: "大きすぎます", smpDecodeFail: "読み込めません: ", smpUploading: "書き込み中 USR", smpDone: "書き込みました USR",
-    smpFail: "サンプルの書き込みに失敗しました: ", smpErased: "消去しました USR",
-    confirmErase: "USR{n} を消去しますか？", confirmUpload: "USR{n} に書き込みますか？ 今の内容は消えます。",
+    erase: "消去", remove: "外す",
     layout: "（ファームウェアのパラメーター数が想定と違うため、簡易表示にしています）",
     ctlHelp: "スライダーはクリックしてからホイールか矢印キーで微調整（Shift で 10 ずつ）、ダブルクリックで初期値。",
     live: "● リアルタイム", polling: "○ ポーリング（古いファームウェア）",
@@ -4483,14 +4210,14 @@ const TEXT = {
     tabMirror: "ミラー", mirSize: "サイズ", mirPng: "PNG 保存", mirPop: "別ウィンドウで開く",
     mirHelp: "FM-1 の画面をそのまま表示します (このタブか別ウィンドウを開いている間だけ)。本体は再起動しません。「別ウィンドウで開く」でもう一台のモニターやプロジェクターへ。ダブルクリックで全画面。FM-1 Mirror (github.com/pfkellogg/fm1-mirror) と一緒にも使えます。",
     mirNone: "画像がありません: このファームウェアは画面を送りません。",
-    needDevice: "FM-1 を接続すると編集できます。", smpNone: "このファームウェアにはユーザーサンプルのスロットがありません。",
+    needDevice: "FM-1 を接続すると編集できます。",
     bankConnect: "FM-1 を接続すると本体のユーザープリセットも扱えます。", bankNone: "このファームウェアにはユーザープリセットがありません。",
     mixer: "ミキサー", mixHelp: "本体の MIXER ページと同じ全トラック。フェーダーはレベル。パンはどのトラックも選択を変えずに書き込みます（0.8 のファームウェアでは一瞬そのトラックを選びます）。REC は本体での録音待機の表示です。",
     level: "レベル", pan: "パン", rev: "REV", mute: "ミュート", rec: "REC", selectTrack: "選択", selectedTrack: "選択中",
     projHelp: "プロジェクト（A〜T）は、全トラックの音色、各トラックのリスト（どのパターンを何回）、シーン、DRUM-X キット、グローバル設定を保存します。パターンそのものは全プロジェクト共通の 64 個のプール（本体の SAVE › PATTERNS）にあり、プロジェクトには入りません。パターンを変えると、それを使うすべてのプロジェクトで変わります。",
     slot: "スロット",
     system: "システム", firmware: "ファームウェア", sync: "同期", tracksN: "トラック", stepsN: "ステップ数", enginesL: "エンジン",
-    smpSlots: "サンプルスロット", userBank: "ユーザープリセット", none: "なし",
+    userBank: "ユーザープリセット", none: "なし",
   },
   en: {
     tabFm6: "6-OP FM", fm6Help: "Edit the whole patch of the FM6 engine (six operators). The device's knobs are macros on top of it. Import a SysEx file, pick a voice, edit it and send it to a track: it plays at once. A track has one patch: whatever you load becomes it (SLOT shows OWN).",
@@ -4595,19 +4322,7 @@ const TEXT = {
     lightRefused: "This track can't play that engine (T5 and T6 can't play GRAIN or PHYS): ",
     loadRefused: "The device refused to load slot ",
     confirmClear: "Clear the whole sequence?", confirmInit: "Reset the sound to the engine defaults? The sequence stays (hold SAVE on the device to undo).",
-    samples: "Samples", smpHelp: "Choose files or record an input. Drag waveform ends to trim; wheel to zoom. One 16 KiB bank: up to 16 sounds sharing about 1.4 s of audio.",
-    zones: "zones", smpName: "Name", chooseFiles: "Choose files", upload: "Upload", erase: "Erase", clearList: "Clear list",
-    file: "File", root: "Root", keys: "Keys", length: "Length", remove: "Remove",
-    record: "Record", stopRec: "Stop", recInput: "Input", recDenied: "Cannot record", recFull: "The slot is full", recSilent: "Silence: check the input",
-    preview: "Play", autoTrim: "Auto trim", trim: "Trim",
-    drumKit: "Drum kit", kitHelp: "A WAV a lane (drop it on its row, or click the row). Their levels to each other stay as they are. DRUM plays it with KIT USR{n}.",
-    kitEmpty: "drop a WAV here (silent)", kitUpload: "Upload to USR{n}", kitOf: "{a} s of {b} s",
-    smpSound: "Sound", smpLevel: "Level %", smpRev: "Reverb %", smpDly: "Delay %",
-    smpMixHelp: "On the device: Level 100 % plays a sound as loaded; Reverb and Delay are added to the track's sends.",
-    smpMixTooLong: "Set, but the sample fills the slot: these values last until the power goes off.",
-    smpTooBig: "too large", smpDecodeFail: "Cannot read: ", smpUploading: "Uploading USR", smpDone: "Uploaded USR",
-    smpFail: "Sample upload failed: ", smpErased: "Erased USR",
-    confirmErase: "Erase USR{n}?", confirmUpload: "Write to USR{n}? Its current contents will be replaced.",
+    erase: "Erase", remove: "Remove",
     layout: "(The firmware has a different parameter count; showing a plain list.)",
     ctlHelp: "Sliders: click, then fine-tune with the wheel or arrow keys (Shift: steps of 10); double-click resets.",
     live: "● Live", polling: "○ Polling (older firmware)",
@@ -4653,14 +4368,14 @@ const TEXT = {
     tabMirror: "Mirror", mirSize: "Size", mirPng: "Save PNG", mirPop: "Open in a window",
     mirHelp: "The FM-1's screen, live, as it draws it (while this tab or its window is open); nothing restarts. Open in a window to put it on another monitor or a projector; double-click it for full screen. Works beside FM-1 Mirror (github.com/pfkellogg/fm1-mirror).",
     mirNone: "No picture: this firmware does not send its screen.",
-    needDevice: "Connect the FM-1 to edit.", smpNone: "This firmware has no user sample slots.",
+    needDevice: "Connect the FM-1 to edit.",
     bankConnect: "Connect the FM-1 to see its user presets too.", bankNone: "This firmware has no user presets.",
     mixer: "Mixer", mixHelp: "Every track of the device's MIXER page. The fader is the level. Pan is written to any track without changing the selection (firmware 0.8: by selecting it for a moment). REC shows a track armed for live recording on the device.",
     level: "Level", pan: "Pan", rev: "REV", mute: "Mute", rec: "REC", selectTrack: "Select", selectedTrack: "Selected",
     projHelp: "A project (A to T) keeps every track's sound, each track's list (which patterns it plays, how many times), the scenes, the DRUM-X kit and the global settings. Each project owns up to 64 pattern slots (SAVE › PATTERNS). Editing one project does not change another. Physical flash capacity is shared; identical pattern data can be stored once without sharing edits.",
     slot: "Slot",
     system: "System", firmware: "Firmware", sync: "Sync", tracksN: "Tracks", stepsN: "Steps", enginesL: "Engines",
-    smpSlots: "Sample slots", userBank: "User presets", none: "none",
+    userBank: "User presets", none: "none",
   },
 };
 let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
@@ -4679,13 +4394,13 @@ function applyLang() {
   renderBank();
   renderPreferences(true);
   renderPanels();
-  if (dev) { renderSlots(); renderSamples(); renderStepHead();  renderTrackbar(); renderMixer(); renderSysinfo(); renderFm6(); renderSong(); }
+  if (dev) { renderSlots(); renderStepHead();  renderTrackbar(); renderMixer(); renderSysinfo(); renderFm6(); renderSong(); }
 }
 $("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });
 
 /* ---------------------------------------------------------------- tabs --- */
 /* one panel at a time; the last one is remembered (localStorage) and in the URL hash (#sound ...) */
-const TABS = ["sound", "fm6", "sequencer", "song", "tracks", "library", "samples", "projects", "screen", "mirror", "settings"];
+const TABS = ["sound", "fm6", "sequencer", "song", "tracks", "library", "projects", "screen", "mirror", "settings"];
 const TAB_KEY = UndertowBinary.STORAGE_KEYS.tab;
 const TRACK_TABS = new Set(["sound", "sequencer", "tracks"]);
 let tab = (() => {
@@ -4702,7 +4417,6 @@ function showTab(name) {
   if (IN_PLUGIN && name === "screen") name = "mirror";
   if (!TABS.includes(name)) name = "sound";
   const prev = tab;
-  if (prev === "samples" && name !== "samples") samplesLeave();
   tab = name;
   try { localStorage.setItem(TAB_KEY, name); } catch (e) { /* no storage */ }
   if (location.hash !== "#" + name) history.replaceState(null, "", location.pathname + location.search + "#" + name);
@@ -4733,7 +4447,6 @@ function renderPanels() {
     const mine = p.dataset.tab === want;
     let show = mine && (!("dev" in p.dataset) || ready);
     if (mine && "dev" in p.dataset && !dev) hint = want === "fm6" ? "fm6NeedDevice" : "needDevice";   /* (while connecting the status line says it) */
-    if (show && want === "samples" && !dev.smp?.nslots) {show=false;hint="smpNone";}
     if (show && want === "fm6" && fm6Off) { show = false; hint = "fm6NoFw"; }
     if (show && want === "song" && !(dev.info.undertow & 28)) { show = false; hint = "sgNoFw"; }   /* ((Undertow W3)) */
     p.hidden = !show;
@@ -5208,7 +4921,6 @@ async function connect() {
 }
 
 function disconnect(reasonKey = "disconnected") {
-  samplesLeave();
   mirrorWant(false);
   scrDisconnected();                                /* ((Undertow Studio) the Screen tab: stopped, unless it restarted the unit */
   if (dev) {
@@ -5276,7 +4988,6 @@ async function load(d) {
       try { d.slotUsed[k] = parse[CMD.PROJECT](await sessionRequest(d, req.project(2, k))).used; }
       catch (e) { if (e.message === "closed") throw e; }
     }
-    try { await smpInfo(d); } catch (e) { if (e.message === "closed") throw e; d.smp = null; }
     d.keys = paramKeys(d.pdesc, d.info.pe0, d.info.pcount);
     await libAdopt(d);
     assertSession(d);
@@ -5370,7 +5081,6 @@ function buildUI() {
   buildGroups();
   updateBrowser();
   renderSlots();
-  renderSamples();
 
   renderSysinfo();
   fm6List = null;
@@ -6839,562 +6549,6 @@ function mirrorSetup() {
     a.href = $("mir").toDataURL("image/png");
     a.click();
   });
-}
-
-/* ---------------------------------------------------------- samples --- */
-const smpDraft = [0].map(() => ({ name: "", files: [], asKit: false, kit: LANES.map(() => null) }));   /* ((#35) kit: a lane's file or null) */
-let smpBusy = false;
-const SMP_RC = { 1: "size", 2: "header", 3: "data CRC", 4: "flash", 5: "zones" };
-const kib = (n) => (n / 1024).toFixed(1);
-
-/* auto key split, as in buildSlot (for the preview) */
-function splitKeys(files) {
-  const z = files.map((f, i) => ({ i, root: f.root })).sort((a, b) => a.root - b.root);
-  const out = [];
-  z.forEach((x, j) => {
-    out[x.i] = [j === 0 ? 0 : Math.floor((z[j - 1].root + x.root) / 2) + 1, j === z.length - 1 ? 127 : Math.floor((x.root + z[j + 1].root) / 2)];
-  });
-  return out;
-}
-const draftBytes = (d) => (d.asKit ? d.kit.filter(Boolean) : d.files).reduce((a, f) => a + ((f.s.length + 1) >> 1), 0);
-
-async function decodeFile(f) {
-  const buf = await f.arrayBuffer();
-  let x;
-  try {
-    const w = parseWav(buf);
-    x = resample(w.x, w.sr, SMP.RATE);
-  } catch (e) {                                     /* not a plain WAV: let the browser decode it */
-    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const ab = await new Ctx(1, 1, SMP.RATE).decodeAudioData(buf.slice(0));
-    x = new Float64Array(ab.length);
-    for (let c = 0; c < ab.numberOfChannels; c++) { const d = ab.getChannelData(c); for (let i = 0; i < d.length; i++) x[i] += d[i] / ab.numberOfChannels; }
-  }
-  if (!x.length) throw new Error("no audio");
-  const raw = Float64Array.from(x);                 /* kept for trimming: s is raw[a, b) (takeSample) */
-  return { fname: f.name, raw, a: 0, b: raw.length, s: takeSample(raw, 0, raw.length),
-           root: rootFromName(f.name.replace(/\.[^.]*$/, "")) };
-}
-
-/* ---- recording: the computer's input (getUserMedia, no echo cancelling / noise suppression / AGC),
- * raw PCM through an AudioWorklet, mixed to mono; it stops by itself when the slot is full */
-const REC_WORKLET = `registerProcessor("undertow-rec", class extends AudioWorkletProcessor {
-  process(inputs) {
-    const i = inputs[0];
-    if (i && i.length && i[0].length) {
-      const n = i[0].length, m = new Float32Array(n);
-      for (let c = 0; c < i.length; c++) for (let k = 0; k < n; k++) m[k] += i[c][k] / i.length;
-      this.port.postMessage(m, [m.buffer]);
-    }
-    return true;
-  }
-});`;
-let rec = null;                                     /* the recording: { k, ctx, stream, chunks, n, max, peak } */
-let recDevice = "", recInputs = [];                 /* the chosen input (deviceId, "" = default), the inputs */
-
-async function listInputs() {
-  try { recInputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput"); }
-  catch (e) { recInputs = []; }
-}
-
-let recStarting = false, recEpoch = 0;               /* cancel a pending permission / worklet on leave */
-const recActive = () => !!rec || recStarting;       /* the draft must not change: Upload, files, trims off */
-async function recStart(k) {
-  const d = smpDraft[k], left = SMP.MAX_DATA - draftBytes(d);   /* bytes: two samples each */
-  if (!dev || tab !== "samples" || rec || recStarting || smpBusy) return;
-  const session = dev, epoch = ++recEpoch;
-  const current = () => epoch === recEpoch && dev === session && tab === "samples";
-  const check = () => { if (!current()) throw new Error("closed"); };
-  if (left < 1024 || d.files.length >= SMP.MAX_ZONES) { sayK("recFull"); return; }
-  let stream = null, ctx = null;
-  recStarting = true;
-  renderSamples();                                  /* (the controls go off during the prompt) */
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      deviceId: recDevice ? { exact: recDevice } : undefined,
-      echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    check();
-    ctx = new AudioContext();
-    await ctx.resume();                             /* (made after the permission prompt: it may start suspended) */
-    check();
-    const url = URL.createObjectURL(new Blob([REC_WORKLET], { type: "text/javascript" }));
-    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
-    check();
-    const node = new AudioWorkletNode(ctx, "undertow-rec"), mute = ctx.createGain();
-    mute.gain.value = 0;                            /* pulled by the graph, but nothing is heard */
-    ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
-    rec = { k, ctx, stream, chunks: [], n: 0, max: Math.floor(left * 2 * ctx.sampleRate / SMP.RATE), peak: 0 };
-    node.port.onmessage = (e) => {
-      const r = rec;
-      if (!r || r.ctx !== ctx || r.stopping) return;
-      const chunk = e.data.subarray(0, Math.max(0, r.max - r.n));
-      r.chunks.push(chunk);
-      r.n += chunk.length;
-      for (const v of e.data) r.peak = Math.max(r.peak, Math.abs(v));
-      if (r.n >= r.max) recStop();
-    };
-    await listInputs();                             /* the labels come with the permission */
-    check();
-    recStarting = false;
-    renderSamples();
-    requestAnimationFrame(recTick);
-  } catch (e) {                                     /* nothing stays open: the input, the context */
-    if (epoch === recEpoch) recStarting = false;
-    if (rec && rec.ctx === ctx) rec = null;
-    if (stream) stream.getTracks().forEach((tr) => tr.stop());
-    if (ctx) ctx.close().catch(() => {});
-    if (e.message !== "closed" && current()) sayK("recDenied", ": " + e.message);
-    renderSamples();
-  }
-}
-
-/* the time and the level while recording (no re-render) */
-function recTick() {
-  if (!rec) return;
-  const box = $("smpslots").querySelector(`[data-k="${rec.k}"]`);
-  const lv = box && box.querySelector("progress.rec"), tm = box && box.querySelector(".rectime");
-  if (lv) lv.value = Math.min(1, rec.peak);
-  if (tm) tm.textContent = `${(rec.n / rec.ctx.sampleRate).toFixed(1)} / ${(rec.max / rec.ctx.sampleRate).toFixed(1)} s`;
-  rec.peak *= 0.8;
-  requestAnimationFrame(recTick);
-}
-
-/* rec stays set (stopping) until the recording is in the draft: Upload and Record stay off meanwhile */
-async function recStop() {
-  const r = rec;
-  if (!r || r.stopping) return;
-  r.stopping = true;
-  r.stream.getTracks().forEach((tr) => tr.stop());
-  await r.ctx.close().catch(() => {});
-  if (rec === r) rec = null;
-  const x = new Float64Array(Math.min(r.n, r.max));
-  let o = 0;
-  for (const c of r.chunks) {
-    const n = Math.min(c.length, x.length - o);
-    x.set(c.subarray(0, n), o);
-    o += n;
-  }
-  const raw = Float64Array.from(resample(x, r.ctx.sampleRate, SMP.RATE));
-  const d = smpDraft[r.k];
-  let pk = 0;
-  for (const v of raw) pk = Math.max(pk, Math.abs(v));
-  if (pk < 1e-4) {                                  /* nothing came in: a muted or wrong input */
-    sayK("recSilent");
-    renderSamples();
-    return;
-  }
-  if (raw.length > 1 && d.files.length < SMP.MAX_ZONES) {
-    const [a, b] = autoTrim(raw);
-    d.files.push({ fname: `REC ${d.files.length + 1}`, raw, a, b, s: takeSample(raw, a, b), root: 60 });
-    if (!d.name) d.name = "REC";
-  }
-  renderSamples();
-}
-
-/* ---- trimming: the waveform of raw with its two ends, dragged with a pointer; the wheel zooms
- * (at the pointer); zoomed in, a drag away from the ends (or shift + wheel) moves the view; a double
- * click shows it all. The view, [v0, v1)
- * of raw, is kept in the file (the list is drawn again after every trim). */
-function drawTrim(cv, f) {
-  const w = cv.width, h = cv.height - 4, g = cv.getContext("2d"), cs = getComputedStyle(cv);
-  const fg = cs.getPropertyValue("--fg").trim() || "#000", line = cs.getPropertyValue("--line").trim() || "#ccc";
-  const n = f.raw.length, v0 = f.v0 ?? 0, v1 = f.v1 ?? n, span = v1 - v0;
-  const xa = (f.a - v0) / span * w, xb = (f.b - v0) / span * w;
-  if (f.pk === undefined) {                        /* raw never changes: its peak, once */
-    f.pk = 1e-9;
-    for (const v of f.raw) f.pk = Math.max(f.pk, Math.abs(v));
-  }
-  const pk = f.pk;
-  g.clearRect(0, 0, w, cv.height);
-  for (let x = 0; x < w; x++) {                     /* per column: the smallest and largest sample */
-    const i0 = v0 + Math.floor(x / w * span), i1 = Math.max(i0 + 1, v0 + Math.floor((x + 1) / w * span));
-    let lo = 0, hi = 0;
-    for (let i = i0; i < i1 && i < n; i++) { lo = Math.min(lo, f.raw[i]); hi = Math.max(hi, f.raw[i]); }
-    g.fillStyle = x >= xa && x < xb ? fg : line;
-    g.fillRect(x, h / 2 - hi / pk * (h / 2 - 2), 1, Math.max(1, (hi - lo) / pk * (h / 2 - 2)));
-  }
-  g.fillStyle = fg;
-  if (xa >= 0 && xa <= w) g.fillRect(Math.min(w - 2, xa), 0, 2, h);
-  if (xb >= 0 && xb <= w) g.fillRect(Math.max(0, xb - 2), 0, 2, h);
-  g.fillStyle = line;                               /* where the view is in the whole */
-  g.fillRect(0, cv.height - 2, w, 2);
-  g.fillStyle = fg;
-  g.fillRect(v0 / n * w, cv.height - 3, Math.max(3, span / n * w), 3);
-}
-
-function trimCanvas(f) {
-  const cv = el("canvas", { class: "trim", width: 600, height: 60, title: t("trim") });
-  let end = null;                                   /* "a" or "b": the end being dragged */
-  const frac = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
-  const at = (e) => {
-    const v0 = f.v0 ?? 0, v1 = f.v1 ?? f.raw.length;
-    return Math.round(v0 + frac(e) * (v1 - v0));
-  };
-  cv.addEventListener("wheel", (e) => {
-    e.preventDefault();
-    const v = [f.v0 ?? 0, f.v1 ?? f.raw.length];
-    const d = e.deltaY || e.deltaX;
-    if (!d) return;
-    [f.v0, f.v1] = e.shiftKey || (!e.deltaY && e.deltaX)
-      ? zoomView(f.raw.length, v[0], v[1], frac(e), 1, (d > 0 ? 0.1 : -0.1))
-      : zoomView(f.raw.length, v[0], v[1], frac(e), d > 0 ? 1.25 : 0.8, 0);
-    drawTrim(cv, f);
-  }, { passive: false });
-  cv.addEventListener("dblclick", () => { f.v0 = 0; f.v1 = f.raw.length; drawTrim(cv, f); });
-  /* a press within GRAB px of an end drags that end; elsewhere it drags the view (zoomed), or moves
-   * the nearer end (the whole input shown: nothing to scroll) */
-  const GRAB = 10;
-  let pan = null;                                   /* dragging the view: { x, v0, span } */
-  const zoomed = () => (f.v1 ?? f.raw.length) - (f.v0 ?? 0) < f.raw.length;
-  const near = (e) => {                             /* the end within GRAB px of the pointer, or null */
-    const r = cv.getBoundingClientRect(), v0 = f.v0 ?? 0, span = (f.v1 ?? f.raw.length) - v0;
-    const da = Math.abs(e.clientX - (r.left + (f.a - v0) / span * r.width));
-    const db = Math.abs(e.clientX - (r.left + (f.b - v0) / span * r.width));
-    return Math.min(da, db) > GRAB ? null : da <= db ? "a" : "b";
-  };
-  cv.addEventListener("pointerdown", (e) => {
-    if (smpBusy || recActive() || e.button !== 0 || !e.isPrimary || end || pan) return;   /* one primary pointer */
-    const p = at(e);
-    end = near(e);
-    if (!end && zoomed()) {
-      pan = { x: e.clientX, v0: f.v0 ?? 0, span: (f.v1 ?? f.raw.length) - (f.v0 ?? 0) };
-      cv.style.cursor = "grabbing";
-      cv.setPointerCapture(e.pointerId);
-      return;
-    }
-    end = end || (Math.abs(p - f.a) <= Math.abs(p - f.b) ? "a" : "b");
-    cv.setPointerCapture(e.pointerId);
-    cv.dispatchEvent(new PointerEvent("pointermove", e));
-  });
-  cv.addEventListener("pointermove", (e) => {
-    if (pan) {
-      const r = cv.getBoundingClientRect();
-      const a = Math.round(pan.v0 - (e.clientX - pan.x) / r.width * pan.span);
-      f.v0 = Math.max(0, Math.min(f.raw.length - pan.span, a));
-      f.v1 = f.v0 + pan.span;
-      drawTrim(cv, f);
-      return;
-    }
-    if (!end) {                                     /* hovering: what a press would do */
-      cv.style.cursor = near(e) || !zoomed() ? "ew-resize" : "grab";
-      return;
-    }
-    const p = at(e), min = Math.round(SMP.RATE * 0.01);   /* at least 10 ms */
-    if (end === "a") f.a = Math.max(0, Math.min(p, f.b - min));
-    else f.b = Math.min(f.raw.length, Math.max(p, f.a + min));
-    drawTrim(cv, f);
-  });
-  const done = () => {
-    if (pan) {                                      /* the view moved: nothing else changes */
-      pan = null;
-      cv.style.cursor = "grab";
-      return;
-    }
-    if (!end) return;
-    end = null;
-    f.s = takeSample(f.raw, f.a, f.b);
-    renderSamples();                                /* the length and the slot size change */
-  };
-  cv.addEventListener("pointerup", done);
-  cv.addEventListener("pointercancel", done);
-  requestAnimationFrame(() => drawTrim(cv, f));     /* (once it is in the page: its colours) */
-  return cv;
-}
-
-/* leaving the Samples tab or disconnecting: a recording is stopped (it stays in the draft), the
- * preview stops and its audio context closes */
-function samplesLeave() {
-  ++recEpoch;
-  recStarting = false;
-  if (rec) recStop();
-  if (previewSrc) try { previewSrc.stop(); } catch (e) { /* already ended */ }
-  previewSrc = null;
-  if (previewCtx) previewCtx.close().catch(() => {});
-  previewCtx = null;
-}
-
-/* play the trimmed sample as it will be stored (22050 Hz) */
-let previewSrc = null, previewCtx = null;
-function preview(f) {
-  try {
-    if (previewSrc) previewSrc.stop();
-    previewCtx = previewCtx || new AudioContext();
-    previewCtx.resume().catch(() => {});
-    const buf = previewCtx.createBuffer(1, f.s.length, SMP.RATE), ch = buf.getChannelData(0);
-    for (let i = 0; i < f.s.length; i++) ch[i] = f.s[i] / 32768;
-    previewSrc = previewCtx.createBufferSource();
-    previewSrc.buffer = buf;
-    previewSrc.connect(previewCtx.destination);
-    previewSrc.start();
-  } catch (e) { /* no audio output: nothing to play */ }
-}
-
-async function addFiles(k, list) {
-  const d = smpDraft[k];
-  for (const f of list) {
-    try {
-      const z = await decodeFile(f);
-      if (d.files.length >= SMP.MAX_ZONES) break;
-      d.files.push(z);
-      if (!d.name) d.name = f.name.replace(/\.[^.]*$/, "").toUpperCase().replace(/[^\x20-\x7E]/g, "").slice(0, 8);
-    } catch (e) { sayK("smpDecodeFail", `${f.name} (${e.message})`); }
-  }
-  renderSamples();
-}
-
-/* (#35) a kit lane's file, cut to where the sound is (silence before it would be a late hit) */
-async function kitFile(k, i, f) {
-  const d = smpDraft[k];
-  try {
-    const z = await decodeFile(f);
-    [z.a, z.b] = autoTrim(z.raw, 0.003);
-    z.s = takeSample(z.raw, z.a, z.b);
-    z.lvl = 1;
-    d.kit[i] = z;
-    if (!d.name) d.name = "KIT";
-  } catch (e) { sayK("smpDecodeFail", `${f.name} (${e.message})`); }
-  renderSamples();
-}
-
-/* (#35) SAMPLES › DRUM KIT: a row a lane (its file, a drop target, and its level), the slot's time, one upload */
-function kitPanel(k, d, tooBig, prog) {
-  const grid = el("div", { class: "kit" }), off = smpBusy || recActive();
-  d.kit.forEach((f, i) => {                         /* (the lanes as the unit names them) */
-    const file = el("input", { type: "file", accept: ".wav,audio/wav,audio/x-wav,audio/*", hidden: true });
-    file.addEventListener("change", () => { if (file.files[0]) kitFile(k, i, file.files[0]); file.value = ""; });
-    const btn = el("button", { class: f ? "kitf" : "kitf empty", text: f ? f.fname : t("kitEmpty"), title: t("chooseFiles"), disabled: off,
-      onclick: () => file.click() });
-    btn.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); btn.classList.add("over"); });
-    btn.addEventListener("dragleave", () => btn.classList.remove("over"));
-    btn.addEventListener("drop", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      btn.classList.remove("over");
-      if (!off && e.dataTransfer.files.length) kitFile(k, i, e.dataTransfer.files[0]);
-    });
-    const lv = el("input", { type: "range", min: 0, max: 100, value: Math.round((f ? f.lvl : 1) * 100), title: t("smpLevel"), disabled: off || !f });
-    lv.addEventListener("input", () => { f.lvl = lv.value / 100; });
-    grid.append(el("b", { text: DX.lanes[i] }), btn, file, lv, el("span", {}, ...(f ? [
-      el("button", { ic: "control_play_f", title: t("preview"), onclick: () => preview(f) }),
-      el("button", { ic: "symbol_trash", title: t("remove"), disabled: off, onclick: () => { d.kit[i] = null; renderSamples(); } })] : [])));
-  });
-  const bytes = draftBytes(d), sec = (b) => (b * 2 / SMP.RATE).toFixed(1);
-  const go = el("button", { class: "go", ic: "symbol_upload", disabled: off || tooBig || !d.name || !d.kit.some(Boolean),
-    onclick: () => smpUpload(k, prog) }, `${t("kitUpload").replace("{n}", k + 1)}  ${d.name}`);
-  return [el("p", { class: "dim", text: t("kitHelp").replace("{n}", k + 1) }), grid,
-    el("div", { class: "kitlen" }, el("span", { class: tooBig ? "bad" : "dim",
-      text: t("kitOf").replace("{a}", sec(bytes)).replace("{b}", sec(SMP.MAX_DATA)) + (tooBig ? " " + t("smpTooBig") : "") }),
-      el("progress", { max: SMP.MAX_DATA, value: Math.min(bytes, SMP.MAX_DATA) })),
-    el("div", { class: "head" }, go, prog)];
-}
-
-/* a slot's recording row: Record / Stop, the input, the time and the level */
-function recRow(k) {
-  const on = rec && rec.k === k;
-  const sel = el("select", { title: t("recInput"), disabled: !!rec },
-    el("option", { value: "", text: t("recInput") }),
-    ...recInputs.map((d, i) => el("option", { value: d.deviceId, text: d.label || `${t("recInput")} ${i + 1}` })));
-  sel.value = recDevice;
-  sel.addEventListener("change", () => { recDevice = sel.value; });
-  return el("div", { class: "head" },
-    el("button", { ic: on ? "control_stop_f" : "control_rec_f", disabled: smpBusy || recStarting || (!!rec && (!on || rec.stopping)),
-      onclick: () => (on ? recStop() : recStart(k)) }, t(on ? "stopRec" : "record")),
-    recInputs.length ? sel : "",
-    on ? el("progress", { class: "rec", max: 1, value: 0 }) : "",
-    on ? el("span", { class: "rectime dim" }) : "");
-}
-
-/* (#21) a sound's LEVEL, REV and DLY: 0..127 inside, % as the unit shows them (params.c F_PCT; every % round trips) */
-const pctOf = (v) => Math.floor((v * 100 + 63) / 127), rawOf = (p) => Math.floor((p * 127 + 50) / 100);
-const MIX0 = [127, 0, 0], MIX_KEYS = ["smpLevel", "smpRev", "smpDly"];
-const mixOn = () => !!dev && !!dev.info && !!(dev.info.undertow & 32);
-function pctInput(v, key, on) {
-  const inp = el("input", { type: "number", class: "pct", min: 0, max: 100, step: 1, value: pctOf(v), title: t(key),
-    disabled: smpBusy || recActive() });
-  inp.addEventListener("change", () => {
-    const p = Math.max(0, Math.min(100, Math.round(Number(inp.value)) || 0));
-    inp.value = p;
-    on(rawOf(p));
-  });
-  return inp;
-}
-/* (#21) the slot's sounds on the device (lowest keys first): their keys, LEVEL, REV, DLY; a change goes at once (the
-   device keeps them with the slot once its transport stops) */
-function mixTable(k, u) {
-  const tb = el("table", {}, el("tr", {}, el("th", { text: t("smpSound") }), el("th", { text: t("keys") }),
-    ...MIX_KEYS.map((x) => el("th", { text: t(x) }))));
-  u.mix.mix.forEach((m, i) => tb.append(el("tr", {}, el("td", { text: String(i + 1) }),
-    el("td", { text: `${noteName(u.mix.keys[i][0])}–${noteName(u.mix.keys[i][1])}` }),
-    ...m.map((v, w) => el("td", {}, pctInput(v, MIX_KEYS[w], (x) => smpMixSet(k, i, w, x)))))));
-  return el("div", {}, el("p", { class: "dim", text: t("smpMixHelp") }), tb);
-}
-async function smpMixSet(k, i, w, v) {
-  const u = dev && dev.smp && dev.smp.slots[k];
-  if (!u || !u.mix || smpBusy) return;
-  const mix = u.mix.mix.map((m) => m.slice());
-  mix[i][w] = v;
-  try {
-    const r = parse[CMD.SMP_MIX](await rq(req.smpMix(k, mix)));
-    if (r.rc === 1) throw new Error("mix rc 1");
-    u.mix = r;
-    if (r.rc === 2) sayK("smpMixTooLong");
-  } catch (e) { if (e.message !== "closed") sayK("smpFail", e.message); }
-  renderSamples();
-}
-
-function renderSamples() {
-  const box = $("smpslots");                        /* the tab says when there are no slots (renderPanels) */
-  if (!dev || !dev.smp) { box.replaceChildren(); return; }
-  const max = SMP.MAX_DATA;
-  box.replaceChildren(...dev.smp.slots.map((u, k) => {
-    const d = smpDraft[k];
-    const status = u.zones ? `${u.name || "—"}, ${u.zones} ${t("zones")}, ${u.kib} KiB` : t("empty");
-    const bar = el("progress", { max: dev.smp.slotKiB, value: u.kib, title: `${u.kib} / ${dev.smp.slotKiB} KiB` });
-    const file = el("input", { type: "file", accept: ".wav,audio/wav,audio/x-wav,audio/*", multiple: true, hidden: true });
-    file.addEventListener("change", () => { addFiles(k, [...file.files]); file.value = ""; });
-    const name = el("input", { type: "text", class: "name", maxlength: 8, value: d.name, spellcheck: "false", placeholder: "NAME" });
-    name.addEventListener("input", () => {
-      const v = name.value.toUpperCase().replace(/[^\x20-\x7E]/g, "").slice(0, 8);
-      if (v !== name.value) name.value = v;
-      d.name = v;
-    });
-    name.addEventListener("change", () => { if (d.asKit) renderSamples(); });   /* ((#35) the kit's Upload button names it) */
-    const bytes = draftBytes(d), tooBig = bytes > max;
-    const size = el("span", { class: tooBig ? "bad" : "dim",
-      text: d.files.length ? `${kib(bytes)} / ${kib(max)} KiB` + (tooBig ? " " + t("smpTooBig") : "") : "" });
-    const prog = el("progress", { max: 1, value: 0, hidden: true });
-    const kitTog = el("button", { class: "tog", "aria-pressed": String(d.asKit), disabled: smpBusy || recActive(),
-      onclick: () => { d.asKit = !d.asKit; renderSamples(); } }, t("drumKit"));   /* ((#35) the files stay in the draft meanwhile) */
-    const blk = el("div", { class: "smp", "data-k": k },
-      el("div", { class: "head" }, el("b", { text: `USR${k + 1}` }), el("span", { text: status }), bar,
-        el("button", { ic: "symbol_trash", disabled: smpBusy || !u.zones, onclick: () => smpErase(k) }, t("erase"))),
-      d.asKit ? el("div", { class: "head" }, el("span", { text: t("smpName") }), name, kitTog) :
-      el("div", { class: "head" }, el("span", { text: t("smpName") }), name,
-        el("button", { ic: "symbol_folder_open", disabled: smpBusy || recActive(), onclick: () => file.click() }, t("chooseFiles")), file,
-        el("button", { ic: "symbol_upload", disabled: smpBusy || recActive() || !d.files.length || tooBig || !d.name, onclick: () => smpUpload(k, prog) }, t("upload")),
-        d.files.length ? el("button", { text: t("clearList"), disabled: smpBusy || recActive(), onclick: () => { d.files = []; renderSamples(); } }) : "",
-        kitTog, size, prog),
-      d.asKit ? "" : recRow(k));
-    if (u.zones && u.mix && !d.asKit) blk.append(mixTable(k, u));   /* ((#21) the sounds on the device; (#35) DRUM's lanes have LANE MIX instead) */
-    if (d.asKit) blk.append(...kitPanel(k, d, tooBig, prog));
-    else if (d.files.length) {
-      const keys = splitKeys(d.files);
-      const mx = mixOn();                           /* ((#21) each file's LEVEL, REV, DLY, sent after the upload) */
-      const tb = el("table", {}, el("tr", {}, el("th", { text: t("file") }), el("th", { text: t("root") }),
-        el("th", { text: t("keys") }), ...(mx ? MIX_KEYS.map((x) => el("th", { text: t(x) })) : []),
-        el("th", { text: t("length") }), el("th")));
-      d.files.forEach((f, i) => {
-        const root = el("input", { type: "text", class: "root", value: noteName(f.root), spellcheck: "false" });
-        root.addEventListener("change", () => {
-          const n = parseNote(root.value.trim());
-          if (n == null) { root.classList.add("bad"); return; }
-          f.root = n;
-          renderSamples();
-        });
-        tb.append(el("tr", {}, el("td", { text: f.fname }), el("td", {}, root),
-          el("td", { text: `${noteName(keys[i][0])}–${noteName(keys[i][1])}` }),
-          ...(mx ? (f.mix || (f.mix = MIX0.slice())).map((v, w) => el("td", {}, pctInput(v, MIX_KEYS[w], (x) => { f.mix[w] = x; }))) : []),
-          el("td", { text: `${(f.s.length / SMP.RATE).toFixed(2)} s` }),
-          el("td", {}, el("button", { text: t("remove"), disabled: smpBusy || recActive(), onclick: () => { d.files.splice(i, 1); renderSamples(); } }))));
-        if (f.raw)                                  /* the waveform: drag its ends to trim */
-          tb.append(el("tr", { class: "trimrow" }, el("td", { colspan: mx ? 7 : 4 }, trimCanvas(f)),
-            el("td", {},
-              el("button", { text: t("preview"), onclick: () => preview(f) }),
-              el("button", { text: t("autoTrim"), disabled: smpBusy || recActive(), onclick: () => {
-                [f.a, f.b] = autoTrim(f.raw);
-                f.s = takeSample(f.raw, f.a, f.b);
-                renderSamples();
-              } }))));
-      });
-      blk.append(tb);
-    }
-    blk.addEventListener("dragover", (e) => { e.preventDefault(); blk.classList.add("over"); });
-    blk.addEventListener("dragleave", () => blk.classList.remove("over"));
-    blk.addEventListener("drop", (e) => {
-      e.preventDefault();
-      blk.classList.remove("over");
-      if (!smpBusy && !recActive() && !d.asKit && e.dataTransfer.files.length) addFiles(k, [...e.dataTransfer.files]);   /* (the recording sized itself to the slot; (#35) a kit's rows take their own) */
-    });
-    return blk;
-  }));
-}
-
-/* the device's slots, and (#21) each one's sounds' LEVEL, REV, DLY (u.mix: SMP_MIX's reply) when its firmware has them */
-async function smpInfo(d = dev) {
-  const si = parse[CMD.SMP_INFO](await sessionRequest(d, req.smpInfo()));
-  if (d.info && d.info.undertow & 32)
-    for (const [k, u] of si.slots.entries()) {
-      if (!u.zones) continue;
-      try { u.mix = parse[CMD.SMP_MIX](await sessionRequest(d, req.smpMix(k))); }
-      catch (e) { if (e.message === "closed") throw e; }
-    }
-  if (si.nslots > 1 || si.slotKiB !== 16) throw new Error("Unsupported sample storage layout");
-  SMP.SLOT_SIZE = si.slotKiB * 1024;
-  SMP.MAX_DATA = SMP.SLOT_SIZE - SMP.DATA_OFF - 256;
-  d.smp = si;
-}
-
-async function smpUpload(k, prog) {
-  const d = smpDraft[k];
-  let built;
-  try { built = buildSlot(d.name, d.asKit ? kitZones(d.kit) : d.files.map((f) => ({ s: f.s, root: f.root, mix: f.mix || MIX0 }))); }
-  catch (e) { sayK("smpFail", e.message); return; }
-  if (!confirm(t("confirmUpload").replace("{n}", k + 1))) return;
-  const { hdr, data } = built;
-  const session = dev;
-  const releaseBusy = beginBusy();
-  smpBusy = true;
-  renderSamples();
-  prog = $("smpslots").querySelector(`[data-k="${k}"] progress[max="1"]`);
-  prog.hidden = false;
-  try {
-    const t0 = performance.now();
-    let r = parse[CMD.SMP_BEGIN](await rq(req.smpBegin(k), { timeout: 1000, retries: 0 }));
-    if (r.rc) throw new Error("begin rc " + r.rc);
-    for (let off = 0; off < data.length; off += 256) {
-      const a = SMP.DATA_OFF + off;
-      const w = parse[CMD.SMP_WRITE](await rq(req.smpWrite(k, a, data.subarray(off, off + 256)), { timeout: 1000, retries: 1 }));
-      if (w.rc) throw new Error(`write at 0x${a.toString(16)} rc ${w.rc}`);
-      prog.value = (off + 256) / data.length;
-      sayK("smpUploading", `${k + 1}  ${kib(Math.min(data.length, off + 256))} / ${kib(data.length)} KiB`);
-    }
-    r = parse[CMD.SMP_END](await rq(req.smpEnd(k, hdr), { timeout: 2000, retries: 0 }));
-    if (r.rc) throw new Error(`end rc ${r.rc} (${SMP_RC[r.rc] || "?"})`);
-    let note = "";
-    if (session.info.undertow & 32) {                  /* ((#21) each sound's LEVEL, REV, DLY, in the slot's order) */
-      const mix = built.zones.map((z) => z.mix || MIX0), m = parse[CMD.SMP_MIX](await rq(req.smpMix(k, mix)));
-      if (m.rc === 1) throw new Error("mix rc 1");
-      if (m.rc === 2 && mix.some((x) => x.join() !== MIX0.join())) note = " · " + t("smpMixTooLong");
-    }
-    sayK("smpDone", `${k + 1}  ${((performance.now() - t0) / 1000).toFixed(1)} s${note}`);
-  } catch (e) {
-    if (e.message !== "closed") sayK("smpFail", e.message);
-  } finally {
-    try { if (session === dev) await smpInfo(session); } catch (e) { /* shown by the next action */ }
-    smpBusy = false;
-    releaseBusy();
-    renderSamples();
-  }
-}
-
-async function smpErase(k) {
-  if (!dev || !confirm(t("confirmErase").replace("{n}", k + 1))) return;
-  const session = dev;
-  const releaseBusy = beginBusy();
-  smpBusy = true;
-  renderSamples();
-  try {
-    const r = parse[CMD.SMP_ERASE](await rq(req.smpErase(k), { timeout: 2500, retries: 0 }));
-    if (r.rc) throw new Error("erase rc " + r.rc);
-    sayK("smpErased", String(k + 1));
-  } catch (e) {
-    if (e.message !== "closed") sayK("smpFail", e.message);
-  } finally {
-    try { if (session === dev) await smpInfo(session); } catch (e) { /* ignore */ }
-    smpBusy = false;
-    releaseBusy();
-    renderSamples();
-  }
 }
 
 /* ---------------------------------------------------------- mixer (v3) --- */

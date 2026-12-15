@@ -40,32 +40,15 @@ static void json_bytes(FILE *f, const char *name, const uint8_t *p, uint32_t n, 
 }
 static int sample_transfers(void)
 {
-    static uint8_t image[SMP_USER_BYTES], got[SMP_USER_BYTES];
-    const uint8_t begin[]={0},end[]={5};uint32_t length=0;int bad=0;reset();memset(usr_nz,0,sizeof usr_nz);
-    uint32_t owner=FL_LAYOUT_TAG_MAGIC;memcpy(nor+FL_LAYOUT_TAG_OFF,&owner,4);memcpy(nor+FL_LAYOUT_TAG2_OFF,&owner,4);
-    memset(image,255,sizeof image);smp_user_hdr_t *h=(smp_user_hdr_t*)image;memset(h,0,sizeof *h);
-    h->magic=SMP_USER_MAGIC;h->version=1;h->nz=1;memcpy(h->name,"TRANSFER",8);h->data_len=256;
-    h->zone[0]=(smp_zone_t){.n=512,.le=511,.rate=32768,.root16=60*16,.lo=0,.hi=127};
-    memset(image+512,0x12,h->data_len);h->crc=st_crc32(image+512,h->data_len);
-    command(begin,1);bad+=check("sample project dependency streams without a bank-sized RAM buffer",!stage(4,0,image,sizeof image,0)&&usr_nz[0]);
-    command(end,1);
-    const uint8_t *stored=ed_bk_object(32,&length);
-    bad+=check("complete backup exposes the exact portable sample bytes",length==sizeof image&&!memcmp(stored,image,sizeof image));
-    uint32_t tag=0;memcpy(&tag,nor+FL_LAYOUT_TAG_OFF,4);
-    bad+=check("sample project upload preserves the layout owner",tag==FL_LAYOUT_TAG_MAGIC);
-    uint32_t before=erases;command(begin,1);
-    bad+=check("project import refuses to overwrite an occupied sample bank",stage(4,0,image,sizeof image,0)==4&&before==erases);
-    command(end,1);
-    memset(nor+SMP_USER_BASE,255,SMP_USER_SIZE);usr_nz[0]=0;
-    bad+=check("complete backup restores a sample bank and validates it",!put_all(32,image,sizeof image,st_crc32(image,sizeof image))&&usr_nz[0]);
-    ed_bk_release(0);uint32_t crc;list(32,&length,&crc);int rc=get_all(32,got,sizeof got);
-    bad+=check("complete sample backup round trips byte-for-byte",!rc&&length==sizeof image&&crc==st_crc32(image,sizeof image)&&!memcmp(got,image,sizeof image));
-    memset(nor+SMP_USER_BASE,255,SMP_USER_SIZE);usr_nz[0]=0;
-    bad+=check("bad sample restore CRC cannot publish a playable header",put_all(32,image,sizeof image,st_crc32(image,sizeof image)^1)==2&&!usr_nz[0]&&nor[SMP_USER_BASE]==255);
-    ed_bk_release(0);reset();memset(usr_nz,0,sizeof usr_nz);command(begin,1);
-    uint8_t start[10]={2,4,0,(uint8_t)(SMP_USER_BYTES&127),(uint8_t)(SMP_USER_BYTES>>7)};put32(start+5,st_crc32(image,sizeof image));
-    int ok=!command(start,sizeof start);usb.resets++;epf_poll();
-    bad+=check("disconnect during sample import abandons its uncommitted header",ok&&!project_transfer_busy&&!usr_nz[0]&&nor[SMP_USER_BASE]==255);
+    static uint8_t image[SMP_USER_BYTES];
+    const uint8_t begin[]={0},end[]={5};uint32_t length=0,crc;int bad=0;reset();
+    memset(nor+SMP_USER_BASE,0x53,SMP_USER_SIZE);uint32_t before=erases;
+    command(begin,1);
+    bad+=check("project import refuses retired sample dependencies",stage(4,0,image,sizeof image,0)==1&&erases==before);
+    command(end,1);list(32,&length,&crc);
+    bad+=check("backup marks the former sample object empty",!length&&!crc);
+    bad+=check("backup refuses sample data without touching application flash",
+               put_all(32,image,sizeof image,st_crc32(image,sizeof image))!=0&&erases==before&&nor[SMP_USER_BASE]==0x53);
     reset();return bad;
 }
 

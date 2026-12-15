@@ -67,9 +67,315 @@ static int density_on_track_five(void){
  }
  return ok;
 }
+static int density_generated_notes_trigger(void){
+ int ok=1;
+ for(unsigned engine=0;engine<NENGINES;engine++){
+  if(!eng_ok(engine)||!eng_allowed(4,engine))continue;
+  for(unsigned condition=0;condition<3;condition++){
+   fresh_graph();gn.cue=GN_MAIN;gn.targets=1u<<4;gn.value[GN_RHYTHM][0]=100;
+   track_t*t=&trk[4];host_preset(t,engine,0);t->p[P_SLEN]=4;
+   for(unsigned j=0;j<4;j++)t->step[j]=(step_t){.time=ST_REST};
+   if(drum_engine(engine)){
+    t->step[0]=(step_t){.time=ST_NOTE,.hit=1,.vel=80};
+    if(condition==2)t->step[1].cond=TC_FILL;
+    else t->step[1].probability=101;
+   }else{
+    t->step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
+    if(condition==2)t->step[0].cond=TC_FILL;
+    else if(condition==1)t->step[0].probability=101;
+    else t->step[0].acc=1;
+   }
+   step_t before=t->step[0],rest=t->step[1];
+   unsigned hits=t->hits;seq_fire(t,1,div_samples(2),0);
+   ok&=t->hits>hits&&(gv.cell[4][1].fx&GF_DENSITY)!=0;
+   ok&=!memcmp(&before,&t->step[0],sizeof before)&&!memcmp(&rest,&t->step[1],sizeof rest);
+  }
+ }
+ return ok;
+}
+static int density_rearticulates_tie(void){
+ int ok=1;
+ for(unsigned mode=V_MONO;mode<=V_LEGATO;mode++)for(unsigned rotated=0;rotated<2;rotated++){
+  fresh_graph();gn.cue=GN_MAIN;gn.targets=1u<<4;
+  track_t*t=&trk[4];host_preset(t,ENGI_SYNTH,0);t->p[P_SLEN]=4;t->p[P_VOICE]=mode;
+  for(unsigned j=0;j<4;j++)t->step[j]=(step_t){.time=ST_REST};
+  t->step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};t->step[1].time=t->step[2].time=ST_TIE;
+  t->seq_idx=0;seq_fire(t,0,div_samples(2),0);
+  t->v[0].stage=2;uint32_t age=t->v[0].age;t->seq_idx=1;
+  seq_fire(t,1,div_samples(2),0);ok&=t->v[0].age==age&&t->v[0].stage==2;
+  t->seq_idx=0;seq_fire(t,0,div_samples(2),0);t->v[0].stage=2;age=t->v[0].age;
+  gn.value[GN_RHYTHM][0]=100;gn.value[GN_RHYTHM][1]=rotated;t->seq_idx=1;seq_fire(t,1,div_samples(2),0);
+  ok&=(gv.cell[4][1].fx&GF_DENSITY)&&t->v[0].age>age&&t->v[0].stage==1;
+ }
+ return ok;
+}
+static int density_on_switched_drum_pattern(void){
+ int ok=1;
+ for(unsigned empty_note=0;empty_note<2;empty_note++){
+  fresh_graph();gn.cue=GN_MAIN;gn.targets=1u<<4;
+  track_t*t=&trk[4];host_preset(t,ENGI_DRUM,0);t->p[P_SLEN]=4;
+  for(unsigned j=0;j<4;j++)t->step[j]=(step_t){.time=ST_REST};
+  grid_hit(t,0,3,1);t->step[0].vel=80;
+  if(empty_note)t->step[1]=(step_t){.time=ST_NOTE};
+  step_t source=t->step[0],gap=t->step[1];
+  host_preset(t,ENGI_FMINI,0);
+  uint32_t period=div_samples(2);t->seq_idx=0;t->seq_pos=0;
+  seq_fire(t,0,period,0);unsigned hits=t->hits;
+  seq_tick(t,period);ok&=t->hits==hits&&!(gv.cell[4][1].flags&GV_TRIGGER);
+  gn.value[GN_RHYTHM][0]=-100;seq_fire(t,0,period,0);
+  ok&=t->hits==hits&&(gv.cell[4][0].flags&(GV_SOURCE|GV_TRIGGER))==GV_SOURCE;
+  gn.value[GN_RHYTHM][0]=100;t->seq_idx=0;t->seq_pos=0;
+  seq_fire(t,0,period,0);hits=t->hits;
+  seq_tick(t,period);
+  ok&=t->seq_idx==1&&t->hits>hits&&(gv.cell[4][1].fx&GF_DENSITY);
+  ok&=t->seq_n&&t->seq_notes[0]==DRUM_LANE_NOTE[3];
+  ok&=!memcmp(&source,&t->step[0],sizeof source)&&!memcmp(&gap,&t->step[1],sizeof gap);
+ }
+ return ok;
+}
+static int track_five_effects(void){
+ int bad=0;
+ for(unsigned engine=0;engine<NENGINES;engine++){
+  if(!eng_ok(engine)||!eng_allowed(4,engine))continue;
+  fresh_graph();gn.cue=GN_MAIN;
+  tap_key(GN_BLACK[4]);
+  track_t*t=&trk[4];host_preset(t,engine,0);
+  int kit=drum_engine(engine);
+  t->p[P_SLEN]=16;t->p[P_QUANT]=QN_OFF;t->p[P_SGATE]=64;
+  uint32_t period=div_samples(2);
+  t->step[0]=kit?(step_t){.time=ST_NOTE,.hit=4,.vel=80}:(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
+  t->step[1]=(step_t){.time=ST_REST};
+  t->step[2]=t->step[0];
+  step_t source=t->step[0];
+  char label[100];
+
+  turn(EN_K2,1);
+  seq_fire(t,15,period,0);
+  int rhythm=(gv.cell[4][15].flags&GV_TRIGGER)!=0;
+  turn(EN_K2,-1);turn(EN_K3,100);turn(EN_K4,8);
+  seq_fire(t,0,period,0);
+  rhythm&=t->rat_left>0;
+  t->nud=0;t->seq_idx=0;
+  for(unsigned pass=1;pass<=16&&!t->nud;pass++){
+   gn.pass[4]=pass;seq_enter(t,period,16);
+  }
+  rhythm&=(t->nud&NUD_LATE)!=0;
+  snprintf(label,sizeof label,"T5 %s: rhythm",ENGINES[engine]->name);
+  bad+=check(label,rhythm);
+  if(!rhythm)printf("  Rotate, Repeat or Timing failed\n");
+
+  gen_clear_effects();tap_key(GN_WHITE[5]);
+  turn(EN_K3,100);
+  seq_fire(t,0,period,0);
+  int melody=kit?gn.event[4].hit==source.hit:t->seq_n&&t->seq_notes[0]==72;
+  turn(EN_K3,-100);turn(EN_K2,100);turn(EN_K4,100);
+  t->step[2].note[0]=64;
+  seq_fire(t,1,period,0);
+  melody&=kit?!(gv.cell[4][1].flags&GV_TRIGGER):t->seq_n&&t->seq_notes[0]==62;
+  turn(EN_K2,-100);
+  seq_fire(t,1,period,0);
+  melody&=kit?!(gv.cell[4][1].flags&GV_TRIGGER):t->seq_n&&t->seq_notes[0]==60;
+  snprintf(label,sizeof label,"T5 %s: Melody",ENGINES[engine]->name);
+  bad+=check(label,melody);
+  if(!melody)printf("  Passing, Echo or Octaves failed\n");
+
+  gen_clear_effects();tap_key(GN_WHITE[6]);
+  turn(EN_K1,100);turn(EN_K2,-100);
+  seq_fire(t,0,period,0);
+  int dynamics=gn.event[4].vel==127&&gen_gate(t,t->p[P_SGATE])==1&&t->seq_off==period/128u;
+  turn(EN_K1,-100);turn(EN_K3,100);
+  int velocity=0;
+  for(unsigned pass=1;pass<=16;pass++){
+   gn.pass[4]=pass;seq_fire(t,0,period,0);velocity|=gn.event[4].vel!=80;
+  }
+  gn.step=16;t->p[P_FCUT]=127;t->p[P_FTYPE]=0;
+  turn(EN_K4,100);gen_on();
+  dynamics&=velocity&&t->p[P_FCUT]==27&&t->p[P_FTYPE]==1;
+  gen_off();
+  dynamics&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0;
+  snprintf(label,sizeof label,"T5 %s: dynamics",ENGINES[engine]->name);
+  bad+=check(label,dynamics);
+  if(!dynamics)printf("  Accent, Gate, Velocity or Filter failed\n");
+
+  gen_clear_effects();tap_key(GN_WHITE[7]);
+  t->p[P_DLY]=t->p[P_REV]=t->p[P_PAN]=0;song.g[G_DFDBK]=0;
+  for(unsigned col=0;col<4;col++)turn(EN_K1+col,100);
+  int space=1,pan=0;
+  for(unsigned pass=1;pass<=16;pass++){
+   gn.pass[4]=pass;gen_on();
+   space&=t->p[P_DLY]==100&&t->p[P_REV]==100&&song.g[G_DFDBK]==60;
+   pan|=t->p[P_PAN]!=0;
+   gen_off();
+  }
+  space&=pan&&t->p[P_DLY]==0&&t->p[P_REV]==0&&t->p[P_PAN]==0&&song.g[G_DFDBK]==0;
+  space&=!memcmp(&source,&t->step[0],sizeof source);
+  snprintf(label,sizeof label,"T5 %s: space",ENGINES[engine]->name);
+  bad+=check(label,space);
+  if(!space)printf("  Throw, Bus FB, Reverb or Stereo failed\n");
+ }
+ return bad;
+}
+static int ornament_indicators(void){
+ fresh_graph();gn.cue=GN_MAIN;gn.targets=1;gn.page=GN_MELODY;
+ track_t*t=&trk[0];host_preset(t,ENGI_SYNTH,0);
+ t->p[P_SLEN]=16;t->p[P_SCALE]=1;t->p[P_ROOT]=0;t->p[P_QUANT]=QN_OFF;
+ t->step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60}};
+ t->step[1]=t->step[2]=t->step[3]=(step_t){.time=ST_REST};
+ t->step[4]=(step_t){.time=ST_NOTE,.n=1,.note={64}};
+ gn.value[GN_MELODY][1]=100;
+ seq_fire(t,1,div_samples(2),0);
+ int x=gen_step_center(1),pixel=42*240+x;
+ gen_screen_t view;gen_snapshot(&view);
+ cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ int passing=t->seq_notes[0]==62&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[1]);
+ int indicators=host_screen[47*240+51]==swap16(UI_EFFECT_KNOBS[1])&&host_screen[67*240+51]==swap16(T_BG);
+ gn.value[GN_MELODY][1]=0;gn.value[GN_MELODY][3]=100;
+ seq_fire(t,1,div_samples(2),0);
+ gen_snapshot(&view);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ int echo=t->seq_notes[0]==60&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[3]);
+ t->step[1]=(step_t){.time=ST_NOTE,.n=1,.note={72}};
+ t->step[4]=(step_t){.time=ST_NOTE,.n=1,.note={60}};
+ t->step[5]=t->step[6]=t->step[7]=(step_t){.time=ST_REST};
+ t->step[8]=(step_t){.time=ST_NOTE,.n=1,.note={64}};
+ gn.value[GN_RHYTHM][1]=4;gn.value[GN_MELODY][1]=100;gn.value[GN_MELODY][3]=0;
+ seq_fire(t,1,div_samples(2),0);
+ gen_snapshot(&view);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ int rotated=t->seq_notes[0]==62&&(gv.cell[0][1].flags&GV_SOURCE)&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[1]);
+ return passing&&indicators&&echo&&rotated;
+}
+static int phrase_end_indicators(void){
+ fresh_graph();gn.cue=GN_MAIN;gn.targets=1;gn.page=GN_MELODY;
+ track_t*t=&trk[0];host_preset(t,ENGI_SYNTH,0);
+ t->p[P_SLEN]=16;t->p[P_SCALE]=1;t->p[P_ROOT]=0;t->p[P_QUANT]=QN_OFF;
+ for(unsigned j=0;j<16;j++)t->step[j]=(step_t){.time=ST_REST};
+ t->step[10]=(step_t){.time=ST_NOTE,.n=1,.note={62},.vel=90};
+ gn.value[GN_MELODY][0]=100;
+ seq_fire(t,10,div_samples(2),0);
+ gen_screen_t view;gen_snapshot(&view);
+ int x=gen_step_center(10);
+ cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ int ok=(gv.cell[0][10].pitch&127u)==60&&(gv.cell[0][10].pitch&128u)&&
+  (view.down[0]&(1u<<10))&&host_screen[42*240+x]==swap16(T_TEXT)&&
+  host_screen[42*240+x-2]==swap16(UI_EFFECT_KNOBS[0])&&t->step[10].note[0]==62;
+ gn.value[GN_MELODY][2]=100;seq_fire(t,10,div_samples(2),0);gen_snapshot(&view);
+ ok&=(gv.cell[0][10].pitch&127u)==72&&(gv.cell[0][10].pitch&128u)&&(view.up[0]&(1u<<10));
+ gn.value[GN_MELODY][2]=0;t->step[10].note[0]=60;
+ seq_fire(t,10,div_samples(2),0);
+ ok&=!(gv.cell[0][10].pitch&128u);
+ t->step[10].note[0]=62;t->step[10].probability=101;
+ seq_fire(t,10,div_samples(2),0);
+ ok&=!(gv.cell[0][10].flags&GV_TRIGGER)&&!(gv.cell[0][10].pitch&128u);
+ t->step[10].probability=0;gn.value[GN_RHYTHM][1]=5;
+ seq_fire(t,5,div_samples(2),0);gen_snapshot(&view);
+ x=gen_step_center(5);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ ok&=(gv.cell[0][5].flags&GV_TRIGGER)&&!(gv.cell[0][5].flags&GV_SOURCE)&&
+  (gv.cell[0][5].pitch&128u)&&host_screen[42*240+x]==swap16(T_TEXT)&&
+  host_screen[41*240+x-3]==swap16(UI_EFFECT_KNOBS[0]);
+ return ok;
+}
+static int note_effect_markers(void){
+ fresh_graph();gn.cue=GN_MAIN;gn.targets=1;gn.interval=1;
+ track_t*t=&trk[0];host_preset(t,ENGI_SYNTH,0);
+ t->p[P_SLEN]=16;t->p[P_SCALE]=1;t->p[P_ROOT]=0;t->p[P_QUANT]=QN_OFF;t->p[P_SGATE]=64;
+ for(unsigned j=0;j<16;j++)t->step[j]=(step_t){.time=ST_REST};
+ t->step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
+ t->step[2]=(step_t){.time=ST_NOTE,.n=1,.note={64},.vel=80};
+ t->step[10]=(step_t){.time=ST_NOTE,.n=1,.note={62},.vel=80};
+ uint32_t period=div_samples(2);int ok=1;
+ gn.value[GN_RHYTHM][0]=100;seq_fire(t,1,period,0);
+ ok&=(gv.cell[0][1].fx&GF_DENSITY)!=0;
+ gn.value[GN_RHYTHM][0]=-100;seq_fire(t,2,period,0);
+ ok&=(gv.cell[0][2].fx&GF_DENSITY)&&!(gv.cell[0][2].flags&GV_TRIGGER);
+ gen_clear_effects();gn.value[GN_RHYTHM][1]=2;seq_fire(t,0,period,0);
+ ok&=(gv.cell[0][0].fx&GF_ROTATE)!=0;
+ seq_fire(t,3,period,0);ok&=!(gv.cell[0][3].fx&GF_ROTATE);
+ seq_fire(t,2,period,0);ok&=(gv.cell[0][2].fx&GF_ROTATE)!=0;
+ seq_fire(t,14,period,0);ok&=(gv.cell[0][14].fx&GF_ROTATE)!=0;
+ step_t saved=t->step[2];t->step[2]=t->step[0];seq_fire(t,0,period,0);
+ ok&=!(gv.cell[0][0].fx&GF_ROTATE);t->step[2]=saved;
+ gen_clear_effects();gn.value[GN_RHYTHM][2]=100;seq_fire(t,0,period,0);
+ ok&=(gv.cell[0][0].fx&GF_REPEAT)!=0;
+ gen_clear_effects();gn.value[GN_RHYTHM][3]=8;
+ unsigned timing=0;for(unsigned pass=1;pass<=32&&!timing;pass++){
+  gn.pass[0]=pass;seq_fire(t,0,period,0);timing=gv.cell[0][0].fx&GF_TIMING;
+ }ok&=timing!=0;
+ gen_clear_effects();gn.value[GN_MELODY][0]=100;gn.value[GN_MELODY][2]=100;
+ seq_fire(t,10,period,0);ok&=(gv.cell[0][10].fx&(GF_PHRASE|GF_OCTAVE))==(GF_PHRASE|GF_OCTAVE);
+ gen_clear_effects();gn.value[GN_MELODY][1]=100;seq_fire(t,1,period,0);
+ ok&=(gv.cell[0][1].fx&GF_PASSING)!=0;
+ gn.value[GN_MELODY][1]=0;gn.value[GN_MELODY][3]=100;seq_fire(t,1,period,0);
+ ok&=(gv.cell[0][1].fx&GF_ECHO)!=0;
+ gen_clear_effects();gn.value[GN_DYNAMICS][0]=100;gn.value[GN_DYNAMICS][1]=-100;
+ gn.value[GN_DYNAMICS][2]=100;gn.value[GN_DYNAMICS][3]=100;
+ unsigned dynamics=0;for(unsigned pass=1;pass<=64;pass++){
+  gn.pass[0]=pass;seq_fire(t,0,period,0);dynamics=gv.cell[0][0].fx;
+  if((dynamics&0xf00u)==0xf00u)break;
+ }ok&=(dynamics&0xf00u)==0xf00u;
+ gn.page=GN_DYNAMICS;gen_screen_t view;gen_snapshot(&view);
+ cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ int x=gen_step_center(0)-3;
+ for(unsigned knob=0;knob<4;knob++)ok&=host_screen[48*240+x+2*knob]==swap16(UI_EFFECT_KNOBS[knob]);
+ t->step[0].flags=SF_ACCENT;seq_fire(t,0,period,0);
+ ok&=!(gv.cell[0][0].fx&(GF_ACCENT|GF_VELOCITY));
+ t->step[0].flags=0;t->step[1].time=ST_TIE;seq_fire(t,0,period,0);
+ ok&=t->seq_hold&&!(gv.cell[0][0].fx&GF_GATE);
+ t->step[1].time=ST_REST;t->step[0].probability=101;seq_fire(t,0,period,0);
+ ok&=!(gv.cell[0][0].flags&GV_TRIGGER)&&!(gv.cell[0][0].fx&0xfffcu);
+ t->step[0].probability=0;
+ gen_clear_effects();for(unsigned j=0;j<4;j++)gn.value[GN_SPACE][j]=100;
+ seq_fire(t,0,period,0);ok&=(gv.cell[0][0].fx&0xf000u)==0xf000u;
+ host_preset(&trk[1],ENGI_SYNTH,0);trk[1].p[P_SLEN]=16;
+ trk[1].step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
+ seq_fire(&trk[1],0,period,0);
+ ok&=(gv.cell[1][0].fx&0xf000u)==GF_FEEDBACK;
+ gen_clear_effects();gn.targets=1u<<5;gn.drums=5;gn.protect=1;
+ track_t*d=&trk[5];host_preset(d,ENGI_DRUM,0);d->p[P_SLEN]=16;
+ d->step[0]=(step_t){.time=ST_NOTE,.hit=3,.vel=80};
+ gn.value[GN_DYNAMICS][0]=gn.value[GN_DYNAMICS][2]=100;gn.value[GN_RHYTHM][2]=100;
+ seq_fire(d,0,period,0);ok&=!(gv.cell[5][0].fx&(GF_ACCENT|GF_VELOCITY|GF_REPEAT));
+ memset(&view,0,sizeof view);view.v.cell[0][0].flags=GV_VALID|GV_TRIGGER|GV_SOURCE;
+ x=gen_step_center(0)-3;
+ for(unsigned page=0;page<4;page++){
+  view.g.page=page;cv_begin(240,20,T_BG);gen_trace(&view,0,3);cv_blit(0,0);
+  uint16_t unmarked[4];for(unsigned knob=0;knob<4;knob++)unmarked[knob]=host_screen[16*240+x+2*knob];
+  for(unsigned effect=0;effect<4;effect++){
+   view.v.cell[0][0].fx=1u<<(page*4+effect);
+   cv_begin(240,20,T_BG);gen_trace(&view,0,3);cv_blit(0,0);
+   for(unsigned knob=0;knob<4;knob++)ok&=host_screen[16*240+x+2*knob]==
+    (knob==effect?swap16(UI_EFFECT_KNOBS[knob]):unmarked[knob]);
+  }
+  view.v.cell[0][0].fx=0;
+ }
+ return ok;
+}
+static int effect_bank_indicators(void){
+ fresh_graph();gn.cue=GN_MAIN;gn.targets=3;
+ trk[0].engine=ENGI_SYNTH;trk[1].engine=ENGI_DRUM;trk[2].engine=ENGI_SYNTH;
+ int ok=1;
+ for(unsigned page=GN_RHYTHM;page<=GN_SPACE;page++){
+  gn.page=page;
+  for(unsigned knob=0;knob<4;knob++)gn.value[page][knob]=1;
+  gen_screen_t view;gen_snapshot(&view);
+  cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+  for(unsigned k=0;k<3;k++)for(unsigned knob=0;knob<4;knob++){
+   int expected=k==0||(k==1&&page!=GN_MELODY)||(page==GN_SPACE&&knob==1);
+   unsigned pixel=(47+k*20)*240+41+knob*10;
+   ok&=host_screen[pixel]==swap16(expected?UI_EFFECT_KNOBS[knob]:T_BG);
+  }
+ }
+ return ok;
+}
 int main(int argc,char**argv){
  int bad=0;
  bad+=check("GRAPH: Density adds and removes sequencer triggers on T5 across supported engines",density_on_track_five());
+ bad+=check("GRAPH: Density additions on T5 trigger despite source ties, chance or conditions",density_generated_notes_trigger());
+ bad+=check("GRAPH: Density re-articulates held mono and legato notes on ties",density_rearticulates_tie());
+ bad+=check("GRAPH: FMINI on T5 adds notes from a former drum-lane pattern",density_on_switched_drum_pattern());
+ bad+=check("GRAPH: passing crosses a longer gap and Passing/Echo use their own colours",ornament_indicators());
+ bad+=check("GRAPH: Phrase End marks changed triggered notes, including rotated notes",phrase_end_indicators());
+ bad+=check("GRAPH: every effect has a per-step bank marker, including shared feedback",note_effect_markers());
+ bad+=check("GRAPH: every effect bank indicates selected tracks and shared feedback",effect_bank_indicators());
+ bad+=track_five_effects();
  fresh_graph();
  bad+=check("GRAPH: larger coloured notes, additions, skips and pitch arrows fit every column",marker_centres_match());
  trk[0].engine=trk[0].eng_req=ENGI_SYNTH;trk[0].p[P_SLEN]=16;
@@ -98,7 +404,7 @@ int main(int argc,char**argv){
  seq_fire(t,0,div_samples(2),0);unsigned f=gv.cell[0][0].flags;
  bad+=check("GRAPH: failed chance is marked without a trigger or repeats",(f&GV_SOURCE)&&(f&GV_MISS)&&!(f&(GV_TRIGGER|GV_REPEAT)));
  t->step[0].probability=0;seq_fire(t,0,div_samples(2),0);
- bad+=check("GRAPH: passed trigger records pitch, velocity and repeats",(gv.cell[0][0].flags&(GV_TRIGGER|GV_REPEAT))==(GV_TRIGGER|GV_REPEAT)&&gv.cell[0][0].pitch==80&&gv.cell[0][0].vel==90);
+ bad+=check("GRAPH: passed trigger records pitch and repeats",(gv.cell[0][0].flags&(GV_TRIGGER|GV_REPEAT))==(GV_TRIGGER|GV_REPEAT)&&gv.cell[0][0].pitch==80&&gn.event[0].vel==90);
  gn.value[GN_RHYTHM][0]=100;seq_fire(t,1,div_samples(2),0);
  bad+=check("GRAPH: ghost additions remain distinct from original notes",(gv.cell[0][1].flags&GV_TRIGGER)&&!(gv.cell[0][1].flags&GV_SOURCE));
  gn.value[GN_RHYTHM][0]=-100;seq_fire(t,0,div_samples(2),0);

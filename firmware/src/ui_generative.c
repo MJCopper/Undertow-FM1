@@ -138,17 +138,9 @@ static __attribute__((noinline,minsize)) void gen_finish_input(void){
   gen_view(1);
  }
 }
-static inline __attribute__((always_inline)) void gen_label(char*b,uint32_t col,const gen_t*g){
- /* Labels fit the 24-byte buffer; Answer follows the snapshot's Lead B role. */
- unsigned slot=g->page*4u+col;
- const char*s=GN_LABEL[g->page][col];char*p=b;while((*p++=*s++));
- if(slot==7)b[1]=(char)('1'+g->lead[1]);
- if((0xfd95u>>slot)&1u){p[-1]=' ';p[0]='%';p[1]=0;}
-}
 static inline __attribute__((always_inline)) int gen_value(char *b,uint32_t col,const gen_t*g) {
  if(g->page<GN_FORM){int v=g->value[g->page][col];
   if(g->page==GN_RHYTHM&&col==2){v=gen_amount(v,10);int whole=v/10;fmt_fix(b,v<=100?v:whole,v<=100);return whole;}
-  if(g->page==GN_DYNAMICS&&col==1)v=gen_amount(v,63);
   fmt_int(b,v);return v;}
  if(g->page==GN_FORM) {
   if(col==0)fmt_int(b,g->span);

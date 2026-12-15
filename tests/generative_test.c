@@ -52,7 +52,7 @@ int main(void) {
   gn.page=(uint8_t)p;gen_knob(c,1000);rangeLimits&=gn.value[p][c]==GN_MAX[p][c];
   gen_knob(c,-2000);rangeLimits&=gn.value[p][c]==(gen_bipolar(p,c)?-GN_MAX[p][c]:0);
  }bad+=check("GEN: every encoder obeys the shared musical range",rangeLimits);gen_restore();
- gn.page=GN_MELODY;gen_knob(1,100);bad+=check("GEN: Semitone range clamps to twelve",gn.value[GN_MELODY][1]==12);
+ gn.page=GN_MELODY;gen_knob(1,100);bad+=check("GEN: Passing range clamps to 100",gn.value[GN_MELODY][1]==100);
  gn.page=GN_RHYTHM;gen_knob(3,-100);int early=1,seenEarly=0;
  for(unsigned j=0;j<16;j++){int n=gen_nudge(&trk[0],j);early&=n>=-8&&n<=0;seenEarly|=n<0;}
  bad+=check("GEN: negative Timing produces bounded early shifts",early&&seenEarly);
@@ -60,11 +60,11 @@ int main(void) {
  while(next<16&&!gen_nudge(timed,next))next++;
  timed->seq_idx=(uint8_t)(next-1);timed->nud=0;seq_enter(timed,div_samples(2),16);
  bad+=check("GEN: early Timing schedules the next step before its boundary",next<16&&(timed->nud&NUD_EARLY)&&timed->early_idx==next&&timed->early_at<step_samples(timed,div_samples(2),next-1));
- gen_restore();gn.value[GN_DYNAMICS][1]=32;timed->p[P_SGATE]=64;seq_fire(timed,0,div_samples(2),0);
- bad+=check("GEN: half Gate travel adds sixteen units then restores the source",gv.cell[0][0].gate==80&&timed->p[P_SGATE]==64);
+ gen_restore();gn.value[GN_DYNAMICS][1]=50;timed->p[P_SGATE]=64;seq_fire(timed,0,div_samples(2),0);
+ bad+=check("GEN: half Gate travel moves one quarter toward the endpoint",gen_gate(timed,timed->p[P_SGATE])==79&&timed->p[P_SGATE]==64);
  gen_restore();char value[24];gn.page=GN_RHYTHM;gn.value[0][2]=50;gen_value(value,2,&gn);
  bad+=check("GEN: Repeats displays its actual curved probability",str_eq(value,"25"));
- gn.page=GN_DYNAMICS;gn.value[GN_DYNAMICS][1]=-32;gen_value(value,1,&gn);bad+=check("GEN: Gate displays its signed effective offset",str_eq(value,"-16"));
+ gn.page=GN_DYNAMICS;gn.value[GN_DYNAMICS][1]=-32;gen_value(value,1,&gn);bad+=check("GEN: Gate displays its signed percentage",str_eq(value,"-32"));
  seq_stop();gen_exit();
  fresh();material();seq_start();press(B_PLAY);bad+=check("GEN: PLAY enters over normal playback without stopping",gn.on&&gn.running&&song.playing);
  for(uint32_t k=0;k<27;k++) {key_down(k);keyboard_block();key_up(k);keyboard_block();}
@@ -141,16 +141,13 @@ int main(void) {
  bad+=check("GEN: BUILD and FILL queue independently",gn.pending==GN_BUILD&&gn.overlay[0].pending==1&&!gn.overlay[0].active);
  gen_request(GN_FILL);gen_request(GN_FILL);bad+=check("GEN: repeating pending FILL adds a bar",gn.pending==GN_BUILD&&gn.overlay[0].pending==3);
  trk[0].step[0].vel=80;gn.value[GN_DYNAMICS][0]=25;int gentle=gen_event(&trk[0],0)->vel;gn.value[GN_DYNAMICS][0]=100;
- bad+=check("GEN: accents increase gradually without binary accent flags",gentle==90&&gen_event(&trk[0],0)->vel==120&&!(gen_event(&trk[0],0)->flags&SF_ACCENT));
+ bad+=check("GEN: accents increase gradually without binary accent flags",gentle==94&&gen_event(&trk[0],0)->vel==127&&!(gen_event(&trk[0],0)->flags&SF_ACCENT));
  gn.value[GN_DYNAMICS][0]=0;gn.cue=GN_BUILD;gn.step=48;gn.start=0;gn.active_span=4;
  bad+=check("GEN: BUILD increases accents automatically",gen_event(&trk[0],0)->vel>80);gen_restore();
  step_t weak={.time=ST_NOTE,.n=1,.vel=35},strong={.time=ST_NOTE,.n=1,.vel=110,.flags=SF_ACCENT};
  int ranked=1;for(unsigned h=0;h<100;h++)ranked&=gen_weak_rank(&weak,3,h)<gen_weak_rank(&strong,0,h);
  bad+=check("GEN: thinning ranks weak offbeats before accented anchors",ranked);
  gn.cue=GN_INTRO;gn.step=0;gn.targets=3;bad+=check("GEN: INTRO also thins untargeted support parts",gen_event(&trk[2],0)->time==ST_REST);
- gen_restore();gn.value[GN_MELODY][3]=100;trk[1].step[1].time=ST_REST;trk[0].step[1].time=ST_REST;
- bad+=check("GEN: lead response borrows a preceding note into both leads' rests",gen_event(&trk[1],1)->time==ST_NOTE&&gen_event(&trk[1],1)->vel==64);
- trk[0].step[1].time=ST_TIE;bad+=check("GEN: response respects a sustained lead",gen_event(&trk[1],1)->time==ST_REST);
  gen_restore();gn.value[GN_SPACE][3]=100;gn.locked=1;trk[0].seq_idx=4;gen_on();int pan=trk[0].p[P_PAN];gen_off();gn.step+=1024;gn.pass[0]+=29;gen_on();
  bad+=check("GEN: LOCK repeats stereo choices across later passes",trk[0].p[P_PAN]==pan);gen_off();
  gn.cue=GN_TAIL;gn.tail_samples=gn.tail_quiet=0;gn.tail_clear=0;int32_t silent[2*CTL]={0};
@@ -198,5 +195,34 @@ int main(void) {
  int32_t audio[2*CTL];for(uint32_t b=0;b<2048;b++){bank_poll();song_poll();mix_block(audio,CTL);}
  int limits=voices_busy()<=VOICE_BUDGET;seq_stop();for(uint32_t k=0;k<NTRK;k++)limits&=!trk[k].rat_left&&!trk[k].nud;
  bad+=check("GEN: real render respects the voice budget and clears scheduled repeats",limits);
+ fresh();material();gen_enter();gn.running=1;gn.cue=GN_BUILD;gn.targets=63;
+ gn.step=gn.active_span*GN_METER[gn.meter]-1;
+ int buildSingle=1,buildManual=1;
+ for(unsigned k=0;k<NTRK;k++){
+  track_t*t=&trk[k];t->step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=90};
+  for(unsigned pass=1;pass<=32;pass++){
+   gn.pass[k]=pass;
+   gn.value[GN_RHYTHM][2]=0;buildSingle&=step_ratchet(gen_event(t,0))==1;
+   gn.value[GN_RHYTHM][2]=100;buildManual&=step_ratchet(gen_event(t,0))>1;
+  }
+ }
+ gn.value[GN_RHYTHM][2]=0;step_set_ratchet(&trk[0].step[0],3);
+ bad+=check("GEN: BUILD adds no repeats and preserves manual and authored repeats",
+            buildSingle&&buildManual&&step_ratchet(gen_event(&trk[0],0))==3);
+ track_t*kit=&trk[gn.drums];
+ kit->engine=ENGI_DRUM;
+ kit->step[1]=(step_t){.time=ST_REST};
+ gn.targets=0;
+ unsigned hats[3]={0};
+ unsigned buildSteps=gn.active_span*GN_METER[gn.meter];
+ for(unsigned phase=0;phase<3;phase++){
+  gn.step=phase==2?buildSteps-1:phase*buildSteps/2;
+  for(unsigned pass=1;pass<=2048;pass++){
+   gn.pass[gn.drums]=pass;
+   hats[phase]+=gen_event(kit,1)->hit==(1u<<3);
+  }
+ }
+ bad+=check("GEN: BUILD gradually adds around 60 percent of eligible hats at its peak",
+            hats[0]==0&&hats[1]>500&&hats[1]<800&&hats[2]>1100&&hats[2]<1450);
  gen_exit();printf("Generative performance: %s\n",bad?"FAILED":"passed");return !!bad;
 }

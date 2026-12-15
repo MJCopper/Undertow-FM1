@@ -475,6 +475,7 @@ static int steps(void)
 
 static int samples(void)
 {
+#if UNDERTOW_USER_SAMPLES
     uint8_t a[600], data[256]; int bad=0; reset();
     memset(host_samples,255,sizeof host_samples); memset(usr_nz,0,sizeof usr_nz);
     memset(data,0x12,sizeof data);
@@ -516,6 +517,25 @@ static int samples(void)
     uint32_t writes=host_writes;a[0]=0;a[1]=0;a[2]=(SMP_USER_BYTES>>7)&127;a[3]=SMP_USER_BYTES>>14;n=4+pack7(data,sizeof data,a+4);request(ED_SMP_WRITE,a,n);
     bad+=check("sample writes cannot reach the reserved tail or adjacent projects",host_writes==writes && host_wire[9]!=0);
     return bad;
+#else
+    uint8_t a[600]={0}, data[256]={0}; int bad=0; reset();
+    memset(host_samples,0x53,sizeof host_samples);
+    uint32_t erases=host_erases,writes=host_writes;
+    request(ED_SMP_INFO,a,0);
+    bad+=check("sample capability: no user banks",host_wire[5]==0 && host_wire[6]==0);
+    a[0]=0;request(ED_SMP_BEGIN,a,1);
+    bad+=check("sample BEGIN is unavailable",host_wire[6]==5);
+    a[1]=0;a[2]=4;a[3]=0;uint32_t n=4+pack7(data,sizeof data,a+4);
+    request(ED_SMP_WRITE,a,n);
+    bad+=check("sample WRITE is unavailable",host_wire[9]==5);
+    a[0]=0;a[1]=0;request(ED_SMP_END,a,2);
+    bad+=check("sample END is unavailable",host_wire[6]==5);
+    a[0]=0;request(ED_SMP_ERASE,a,1);
+    bad+=check("sample ERASE is unavailable without changing application flash",host_wire[6]==5&&host_erases==erases&&host_writes==writes&&host_samples[0][0]==0x53);
+    bad+=check("built-in SAMPLE stays available and retired drum kits resolve to STD",
+               eng_ok(ENGI_SAMPLE)&&SMP_NALL==SMP_NSETS&&drum_kit_plays(DK_USR1)==DK_STD);
+    return bad;
+#endif
 }
 static int arp_cmd(void)
 {
@@ -1739,9 +1759,13 @@ static int performance_unmute(void)
 
 int main(void)
 {
+#if defined(TEST_SMK_SAMPLES_ONLY)
+    int bad = samples();
+#else
     int bad = preferences() + retired_archive() + motion_locks() + wide_ids() + framing() + uart_recovery() + steps() + samples() + smp_mix() + arp_cmd() + song_protocol() + malformed_saves() +
               fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired() +
               light_tracks() + preset_more() + transport_names() + song_cmds() + song2_cmds() + custom_colors() + lane_view() + performance_unmute();
+#endif
     printf("%s\n", bad ? "EDITOR TEST FAILED" : "editor test passed");
     return bad != 0;
 }

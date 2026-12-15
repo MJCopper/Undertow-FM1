@@ -96,6 +96,10 @@ export async function restoreBackup(request, file, onProgress = () => {}) {
   const archive = readBackup(file); // Validate every byte before the first destructive request.
   const target = bkManifest(await request([BACKUP_CMD.LIST, []], {timeout:3000,retries:0}));
   if (archive.objects.some(o=>!target.some(t=>t.id===o.id))) throw new Error("Backup needs firmware with project-owned pattern storage and 20 project slots");
+  if (archive.objects.some(o=>sample(o.id)&&o.size)) {
+    const info = await request([15, []], {timeout:3000,retries:0});
+    if (!info[0]) throw new Error("This firmware cannot restore user samples. No backup objects were written.");
+  }
   // An older complete archive predates E-T: restore those as empty, so their
   // references cannot point at unrelated patterns restored from the old archive.
   const restoreObjects = [...archive.objects, ...target.filter(t=>!PATTERN_STORE_IDS.includes(t.id)&&!archive.objects.some(o=>o.id===t.id)).map(t=>({id:t.id,size:0,crc:0,bytes:new Uint8Array()}))];

@@ -87,8 +87,19 @@ c1_snapshot 35
 # Generative overlay and the separately measured per-track/transport dispatchers.
 gen_audio 14
 gen_event 82
-# New note-event helper: one source-pattern pass, <=64 steps per chord voice.
-gen_melody_pitch 48
+# Marker tracking adds three instructions per note to detect an octave change.
+gen_pitch 26
+gen_note_effects 0
+gen_thin 0
+# Two more loop instructions check for retained drum-lane hits.
+gen_density_add 22
+gen_density_gap 0
+# Held-note re-articulation checks the rotated source position only when Density adds a note.
+gen_density_rearticulate 44
+gen_accent_velocity 0
+# Rotation compares at most four notes, outside the audio loop.
+gen_rotated 0
+gen_effect_marks 0
 gen_on 1017
 gen_off 53
 gen_tick 78

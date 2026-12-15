@@ -255,6 +255,9 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="install/installer">
       <h3>The installer</h3>
+      <p>For the first installation of the expanded FM-1 firmware, back up all musical data and use M-Flasher instead.
+        Older updaters reject the larger image. USR1 is overwritten; hardware migration and preservation of other data
+        have not been verified. The instructions below apply to subsequent updates.</p>
       <p>The <a href="../webapp/installer/">Undertow installer</a> is a web page, made for Chrome or Edge on a computer: they let a page
         talk to the FM-1 over USB MIDI. In a browser without it, the page says so. The page carries the release it installs; its status
         line says Undertow 2.5 when it's ready.</p>
@@ -1229,9 +1232,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
       <p><kbd>ALGORITHM</kbd> to track 4: DRUM's EDIT 1 is KIT, PITCH, TONE and DECAY. <kbd>KNOB 1</kbd>, KIT, swaps the whole kit:
         STD, the five virtual-analog kits 80, 10, 66, 55 and 77, and DEEP, TIGHT and PERC. KIT 80: a deep sine kick, a noisy
         snare.</p>
-      <p>On past PERC, USR1, USR2 and USR3 play a sample slot of your own as the kit: each lane the slot's sample on its key, with the
-        lanes, LANE MIX and the hat choke as on any kit; a lane with no sample stays silent. The web editor's Samples tab builds such a
-        slot, a WAV a lane (<a href="#web-editor/sample">chapter 20</a>).</p>
+      <p>On FM-1, user drum kits are unavailable. A saved USR1 kit plays as STD.</p>
     </li>
     <li class="step" id="engines/lanes">
       <h3>Lanes</h3>
@@ -1267,9 +1268,8 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="engines/sources">
       <h3>User samples</h3>
-      <p>Undertow 1.2 has one 16 KiB user bank, USR1, uploaded through the web editor's Samples tab.
-        SAMPLE SET and GRAIN SOURCE can select it. DRUM KIT USR1 plays uploaded drum banks, including on track 6.
-        An empty bank plays no drum hits; SAMPLE and GRAIN report NO SAMPLE. SLICE and per-zone effects are unavailable.</p>
+      <p>FM-1 user samples are no longer supported; built-in SAMPLE and GRAIN sources remain.
+        Existing USR1 sounds need a replacement. SMK-37 retains its separate sample bank.</p>
     </li>
   </ol>
 </section>
@@ -2120,9 +2120,8 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="web-editor/backup">
       <h3>Complete backup</h3>
-      <p>Save backup reads everything the unit keeps: the music as it is now, projects A–D, your user sounds and their FM6 patches,
-        the pattern pool, samples USR1–3 and the settings. It stops the music first, shows how far it has got, and the browser saves
-        one file, Undertow-backup- and the date, <code>.json</code>: 25 KB here, a few hundred with samples. Keep it somewhere safe.</p>
+      <p>Save backup reads the current music, projects, user sounds and FM6 patches, patterns and settings. It stops the music first
+        and saves a dated <code>.json</code> file. New FM-1 backups do not contain user samples. Keep backups somewhere safe.</p>
     </li>
     <li class="step" id="web-editor/new">
       <h3>Music gone</h3>
@@ -2133,8 +2132,8 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="web-editor/restore">
       <h3>Restore</h3>
       <p>Restore backup, then the file. The editor checks all of it first, then asks: Restore this complete backup? OK, and it writes
-        it all back, the music last: projects A–D, sounds, patterns, samples, settings, and the music as it was when the backup was
-        saved. Whatever the unit held before is replaced. The unit's screen has the beat again, and the editor reads it anew.</p>
+        it all back, the music last: projects, sounds, patterns, settings, and the music as it was when the backup was
+        saved. FM-1 rejects a backup containing user samples before any writes. Whatever the unit held before is replaced.</p>
       <p>On 2.0, a backup from Undertow 1.x or Undertow is converted first: what 2.0 can't read as it was (Undertow's projects and user
         sounds, DIGITAL sounds, the oldest formats) goes in as 2.0's, and the editor lists what it converted and anything with no place
         in 2.0.</p>
@@ -2165,24 +2164,15 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="web-editor/samples">
       <h3>Samples</h3>
-      <p>Samples has one bank for sounds of your own, USR1 (<a href="#engines/sources">chapter 10</a>). Choose files reads
-        WAV files, or any audio the browser can play; Record takes the computer's input instead. Each file is a sound in the slot,
-        its root note from its name (<code>kalimba C4.wav</code>: C4), and the slot's name comes from it too. Drag the waveform's ends
-        to trim: here the quiet start goes. Up to 16 sounds share about 1.4 seconds of audio in the 16 KiB bank.</p>
+      <p>On FM-1, the Samples tab and user-sample uploads are unavailable. Built-in SAMPLE sounds remain.</p>
     </li>
     <li class="step" id="web-editor/upload">
       <h3>Upload</h3>
-      <p>Upload asks first (Write to USR1?), then writes the slot. Like every write to the unit's flash, it stops the music first.
-        The slot now holds your uploaded audio.</p>
+      <p>The web editor no longer has user-sample upload controls. SMK-37 firmware retains its separate sample bank.</p>
     </li>
     <li class="step" id="web-editor/sample">
       <h3>Play your sample</h3>
-      <p>On the unit, <kbd>ALGORITHM</kbd> to a melodic track and choose the SAMPLE engine. <kbd>EDIT</kbd> opens EDIT 1, where
-        <kbd>KNOB 1</kbd> is SET: on past FLUTE and SAX to USR1, and the screen draws the kalimba's wave. <kbd>PLAY</kbd>, and the
-        keys play it over the beat, each in tune from its root. GRAIN can use USR1 too; SLICE is unavailable.</p>
-      <p>A drum kit of your own: a slot's <b>Drum kit</b> switch shows a row a lane, KICK to BELL. Drop a WAV on each row (or click it),
-        each with a level; the files keep their levels to each other, and each starts where its sound does. Upload, and on a DRUM track
-        <kbd>KNOB 1</kbd> (KIT) on past PERC to that slot plays it (<a href="#engines/kit">chapter 10</a>).</p>
+      <p>On FM-1, choose a built-in SAMPLE set or GRAIN source instead of USR1.</p>
     </li>
     <li class="step" id="web-editor/settings">
       <h3>Settings</h3>

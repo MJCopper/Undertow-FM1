@@ -15,8 +15,9 @@ function emptyProject() {
   return seal(a);
 }
 class Device {
-  constructor({source=false,identical=false,clean=false,local=false}={}) {
+  constructor({source=false,identical=false,clean=false,local=false,compat=fixture.compat}={}) {
     this.samples=new Map();this.local=local;this.slotPatterns=new Map();this.importPatterns=null;this.readScope=null;
+    this.compat=compat;
     this.info={version:'TEST',engines:fixture.engines,projectSlots:20};this.objects=new Map();this.writes=[];this.frames=[];
     this.current=clean?emptyProject():bytes(fixture.project);this.slots=new Map();this.patterns=new Map();this.users=new Map();this.live=new Map();
     if(!clean) {
@@ -33,7 +34,7 @@ class Device {
     if(this.disconnected)throw Error('USB disconnected');
     if(cmd===PROJECT_COMMAND) {
       const [op,kind,id]=a;let payload=[];
-      if(!op) {assert(!this.active);this.active=true;payload=[...fixture.compat,...Array.from({length:6},(_,k)=>[0,this.live.has(k)?1:0]).flat(),...Array.from({length:64},(_,i)=>this.patterns.has(i)?1:0),...Array.from({length:32},(_,i)=>this.users.has(i)?1:0)];payload.push(this.local?1:0,this.samples.has(0)?1:0);this.importPatterns=null;this.readScope=null;}
+      if(!op) {assert(!this.active);this.active=true;payload=[...this.compat,...Array.from({length:6},(_,k)=>[0,this.live.has(k)?1:0]).flat(),...Array.from({length:64},(_,i)=>this.patterns.has(i)?1:0),...Array.from({length:32},(_,i)=>this.users.has(i)?1:0)];payload.push(this.local?1:0,this.samples.has(0)?1:0);this.importPatterns=null;this.readScope=null;}
       else if(op===5){this.importPatterns=null;this.readScope=null;this.active=false;this.stage=null;this.fsStage=null;}
       else if(!this.active)return [op,5];
       else if(op===9){assert(this.local);this.importPatterns=new Map();}
@@ -130,6 +131,7 @@ console.log('project: unused owned patterns and their local numbers survive expo
 console.log('project web tests passed');
 
 // Samples are real project dependencies: export, preflight capacity, reuse and commit ordering.
+fixture.compat[8]=1; // Exercise a sample-capable source and target independently of the FM-1 fixture.
 const sampleBytes=new Uint8Array(16128).fill(255),sv=new DataView(sampleBytes.buffer);
 sampleBytes.fill(0,0,480);sv.setUint32(0,0x504d5346,true);sv.setUint16(4,1,true);sampleBytes[6]=1;
 sv.setUint32(16,256,true);sv.setUint32(36,512,true);sv.setUint32(44,511,true);sv.setUint32(48,32768,true);
@@ -139,6 +141,9 @@ sampleSource.current[st.userAt-2]=fixture.engines.indexOf('SAMPLE');sampleSource
 sampleSource.samples.set(0,sampleBytes);
 const withSample=await exportProject(sampleSource.request,sampleSource.info,0);
 assert.equal(readProjectFile(withSample).samples.size,1);
+const noSampleCompat=fixture.compat.map((v,i)=>i===8?0:v),retiredTarget=new Device({clean:true,compat:noSampleCompat});
+await assert.rejects(()=>prepareProjectImport(retiredTarget.request,retiredTarget.info,withSample,0),/matching firmware/);
+assert.equal(retiredTarget.writes.length,0);assert(!retiredTarget.active);
 const sampleTarget=new Device({clean:true}),samplePlan=await prepareProjectImport(sampleTarget.request,sampleTarget.info,withSample,0);
 assert.equal(samplePlan.samples,1);assert.equal(sampleTarget.writes.length,0);await samplePlan.commit();
 assert.equal(sampleTarget.writes[0].kind,4);assert.equal(sampleTarget.writes.at(-1).kind,0);assert(eq(sampleTarget.samples.get(0),sampleBytes));

@@ -4,7 +4,7 @@ enum { GEN_STEP_X=84, GEN_STEP_WIDTH=152 };
 static int gen_step_center(unsigned step){return GEN_STEP_X+(int)((2u*step+1u)*GEN_STEP_WIDTH/32u);}
 typedef struct {
  gen_t g;__typeof__(gv) v;
- uint16_t source[NTRK],ties[NTRK],up[NTRK],down[NTRK];uint8_t mute[NTRK],focus,full;
+ uint16_t source[NTRK],ties[NTRK],up[NTRK],down[NTRK];uint8_t original[NTRK][16],mute[NTRK],melodic[NTRK],focus,full;
 } gen_screen_t;
 static void gen_snapshot(gen_screen_t*s){
 #if UNDERTOW_PROFILE
@@ -14,15 +14,14 @@ static void gen_snapshot(gen_screen_t*s){
  s->full=(uint8_t)(ui.force||gn.dirty);gn.dirty=0;ui.force=0;gv.dirty=0;gv.focus=song.sel;
  s->focus=song.sel;
  for(unsigned k=0;k<NTRK;k++){
-  unsigned melodic=!drum_engine(trk[k].engine),len=(unsigned)trk[k].p[P_SLEN];s->mute[k]=(uint8_t)trk[k].p[P_MUTE];
+  unsigned melodic=!drum_engine(trk[k].engine),len=(unsigned)trk[k].p[P_SLEN];s->mute[k]=(uint8_t)trk[k].p[P_MUTE];s->melodic[k]=(uint8_t)melodic;
   if(s->v.page[k]==255)s->v.page[k]=(uint8_t)(trk[k].seq_idx/16u);
   unsigned base=s->v.page[k]*16u;s->source[k]=s->ties[k]=s->up[k]=s->down[k]=0;
   for(unsigned j=0;j<16;j++){
    const step_t*r=base+j<len?&trk[k].step[base+j]:0;
    if(r&&r->time==ST_NOTE&&(r->n||r->hit))s->source[k]|=(uint16_t)(1u<<j);
    if(r&&r->time==ST_TIE)s->ties[k]|=(uint16_t)(1u<<j);
-   /* Gate is not drawn: this private copy reuses that byte for source pitch. */
-   s->v.cell[k][j].gate=(uint8_t)(r&&r->n&&melodic?r->note[0]:0);
+   s->original[k][j]=(uint8_t)(r&&r->n&&melodic?r->note[0]:0);
   }
  }
 #if UNDERTOW_PROFILE
@@ -31,10 +30,11 @@ static void gen_snapshot(gen_screen_t*s){
  fm1_irq_on();
  for(unsigned k=0;k<NTRK;k++)for(unsigned j=0;j<16;j++){
    const gen_cell_t *cell=&s->v.cell[k][j];
-   unsigned original=cell->gate;
-   if(original&&(cell->flags&(GV_VALID|GV_TRIGGER))==(GV_VALID|GV_TRIGGER)){
-    if(cell->pitch>original)s->up[k]|=(uint16_t)(1u<<j);
-    if(cell->pitch<original)s->down[k]|=(uint16_t)(1u<<j);
+   unsigned original=s->original[k][j];
+   if(original&&(cell->flags&(GV_VALID|GV_TRIGGER|GV_ORNAMENT))==(GV_VALID|GV_TRIGGER)){
+    unsigned pitch=cell->pitch&127u;
+    if(pitch>original)s->up[k]|=(uint16_t)(1u<<j);
+    if(pitch<original)s->down[k]|=(uint16_t)(1u<<j);
    }
  }
 }
@@ -47,8 +47,16 @@ static void gen_trace_at(const gen_screen_t*s,unsigned k,int y,int left){
   if((s->ties[k]>>j)&1u)cv_rect(px,y+7,7,2,dim);
   if(!(f&GV_VALID))continue;
   if(f&GV_TRIGGER){
-   if(f&GV_SOURCE){cv_rect(px,y+4,7,7,c);cv_rect(px+1,y+3,5,9,c);}
-   else {cv_frame(px,y+3,7,9,c);cv_rect(px+2,y+6,3,3,c);}
+   if((f&(GV_SOURCE|GV_ORNAMENT))==GV_SOURCE){
+    unsigned phrase=s->v.cell[k][j].pitch&128u;uint16_t marker=phrase?UI_EFFECT_KNOBS[0]:c;
+    cv_rect(px,y+4,7,7,marker);cv_rect(px+1,y+3,5,9,marker);
+    if(phrase)cv_rect(px+2,y+6,3,3,T_TEXT);
+   }
+   else {
+    unsigned phrase=!(f&GV_ORNAMENT)&&(s->v.cell[k][j].pitch&128u);
+    uint16_t marker=(f&GV_ORNAMENT)?UI_EFFECT_KNOBS[s->v.cell[k][j].pitch&128u?3:1]:phrase?UI_EFFECT_KNOBS[0]:c;
+    cv_frame(px,y+3,7,9,marker);cv_rect(px+2,y+6,3,3,phrase?T_TEXT:marker);
+   }
    if(((s->up[k]|s->down[k])>>j)&1u){
     int tip=y+(((s->up[k]>>j)&1u)?-1:2),base=y+(((s->up[k]>>j)&1u)?1:0);
     cv_line(x-2,base,x,tip,T_TEXT);cv_line(x,tip,x+2,base,T_TEXT);cv_rect(x,y,1,2,T_TEXT);
@@ -59,6 +67,11 @@ static void gen_trace_at(const gen_screen_t*s,unsigned k,int y,int left){
   if(f&GV_TIE)cv_rect(px,y+7,7,2,T_TEXT);
   if(f&GV_REPEAT){cv_rect(px,y+13,3,2,c);cv_rect(px+4,y+13,3,2,c);}
   if(f&GV_LATE)cv_rect(px+5,y+10,2,2,T_TEXT);
+  if(s->g.page<GN_FORM){
+   unsigned effects=(s->v.cell[k][j].fx>>(s->g.page*4))&15u;
+   for(unsigned knob=0;knob<4;knob++)if((effects>>knob)&1u)
+    cv_rect(px+(int)knob*2,y+13,1,2,UI_EFFECT_KNOBS[knob]);
+  }
  }
 }
 static void gen_trace(const gen_screen_t*s,unsigned k,int y){gen_trace_at(s,k,y,0);}
@@ -77,6 +90,9 @@ static void gen_beat_column(const gen_screen_t*s,int offset){
 }
 
 static void gen_lanes(const gen_screen_t*s,int offset){
+ unsigned page=s->g.page,armed=0;
+ if(page<GN_FORM)for(unsigned knob=0;knob<4;knob++)
+  if(s->g.value[page][knob])armed|=1u<<knob;
  for(unsigned k=0;k<NTRK;k++){
   int y=32+(int)k*20-offset;if(y<0||y>=(int)cv_h)continue;char b[8]={'T',(char)('1'+k),' ',0,0,0};
   b[3]=k==s->g.drums?'D':k==s->g.lead[0]?'A':k==s->g.lead[1]?'B':'S';
@@ -86,6 +102,10 @@ static void gen_lanes(const gen_screen_t*s,int offset){
   cv_text(4,y-2,&AF_M,b,c);cv_rect(40,y+2,40,12,T_SURF);
   int level=s->g.running&&!s->mute[k]?(int)((s->g.gain[k]*40)>>15):0;
   cv_rect(40,y+2,level,12,c);gen_trace(s,k,y+3);
+  unsigned indicators=page==GN_SPACE?armed&2u:0;
+  if(b[2]=='+'&&(page!=GN_MELODY||s->melodic[k]))indicators=armed;
+  for(unsigned knob=0;knob<4;knob++)if((indicators>>knob)&1u)
+   cv_rect(40+knob*10,y+15,8,2,UI_EFFECT_KNOBS[knob]);
   if(s->mute[k]||((s->g.muted>>k)&1u)){cv_rect(53,y+2,14,12,T_BG);cv_text_in(40,y-2,40,&AF_M,"M",T_TEXT,T_BG);}
  }
 }
@@ -152,7 +172,7 @@ static void gen_draw(void){
   cv_text(i?195:5,40,&AF_S,b,ux.trk[i]);
  }
  for(unsigned c=0;c<4;c++){
-  int x=(c&1u)*120,y=56+(int)(c>>1)*28;gen_label(b,c,g);cv_text(x+5,y,&AF_S,b,UI_EFFECT_KNOBS[c]);int value=gen_value(b,c,g);cv_text(x+5,y+10,&AF_M,b,T_TEXT);
+  int x=(c&1u)*120,y=56+(int)(c>>1)*28;cv_text(x+5,y,&AF_S,GN_LABEL[g->page][c],UI_EFFECT_KNOBS[c]);int value=gen_value(b,c,g);cv_text(x+5,y+10,&AF_M,b,T_TEXT);
   if(g->page<GN_FORM){int v=value,bipolar=gen_bipolar(g->page,c),max=GN_MAX[g->page][c];
    cv_rect(x+40,y+14,70,12,T_SURF);int zero=x+40+(bipolar?34:0),point=zero+v*(bipolar?34:68)/max;cv_rect(point<zero?point:zero,y+14,(point<zero?zero-point:point-zero)+2,12,UI_EFFECT_KNOBS[c]);cv_rect(zero,y+14,1,12,T_DIM);
   }

@@ -9,11 +9,11 @@ static const uint8_t GN_SPAN[5]={1,2,4,8,16},GN_METER[4]={16,12,12,14};
 static const char *const GN_CUE[GN_NCUE]={"READY","MAIN","INTRO","BUILD","DROP","OUTRO","BREAK","FILL","TAIL"};
 static const char *const GN_PAGE[GN_NPAGE]={"RHYTHM","MELODY","DYNAMICS","SPACE","FORM","ROLES"};
 static const char *const GN_LABEL[GN_NPAGE][4]={
- {"DENSITY","ROTATE STEPS","REPEAT","TIME /64"},{"CHANCE","SEMITONES","OCTAVES","T2 ANSWER"},
- {"ACCENT","GATE +/-","VELOCITY","FILTER"},{"THROW","BUS FB","REVERB","STEREO"},
+ {"DENSITY %","ROTATE STEPS","REPEAT %","TIME /64"},{"PHRASE END %","PASSING %","+/-1 OCT %","ECHO %"},
+ {"ACCENT %","GATE %","VELOCITY %","FILTER %"},{"THROW %","BUS FB %","REVERB %","STEREO %"},
  {"LENGTH","METER","SONG","VAR EVERY"},{"LEAD A","LEAD B","DRUMS","PROTECT"}};
 /* Shared limits keep encoder travel and graphical scales consistent. */
-static const uint8_t GN_MAX[4][4]={{100,8,100,8},{100,12,1,100},{100,63,100,100},{100,100,100,100}};
+static const uint8_t GN_MAX[4][4]={{100,8,100,8},{100,100,100,100},{100,100,100,100},{100,100,100,100}};
 static int gen_bipolar(unsigned page,unsigned col){return (0x24bu>>(page*4+col))&1u;}
 /* Signed quadratic response: half travel gives a quarter of full effect. */
 static __attribute__((noinline)) int gen_amount(int v,int scale){return v*(v<0?-v:v)/scale;}
@@ -23,8 +23,8 @@ typedef struct {
  struct {uint32_t start,end;uint8_t active,pending;} overlay[2];
  int16_t value[4][4];
  uint32_t samples,step,bar,start,seed;
- uint32_t pass[NTRK],lock_epoch[NTRK],melody_section[NTRK];
- int8_t melody_pos[NTRK]; /* -1, 0, +1 steps from the original melody */
+ uint32_t pass[NTRK],lock_epoch[NTRK];
+ uint16_t event_fx[NTRK];
  step_t event[NTRK];uint8_t event_valid[NTRK];
  int32_t gain[NTRK];
  int16_t saved[NTRK][6],put[NTRK][6],feedback;
@@ -41,20 +41,29 @@ static int gen_muted(unsigned k){return trk[k].p[P_MUTE]|((gn.muted>>k)&1u);}
 
 _Static_assert(__builtin_offsetof(gen_t,break_fade)==__builtin_offsetof(gen_t,fade)+sizeof gn.fade,"adjacent fade phases");
 /* Display-only history: one bounded page per track, never used by playback. */
-enum { GV_SOURCE=1,GV_TRIGGER=2,GV_MISS=4,GV_TIE=8,GV_REPEAT=16,GV_CHORD=32,GV_VALID=64,GV_LATE=128 };
-typedef struct {uint8_t flags,pitch,vel,gate;} gen_cell_t;
+enum { GV_SOURCE=1,GV_TRIGGER=2,GV_MISS=4,GV_TIE=8,GV_REPEAT=16,GV_ORNAMENT=32,GV_VALID=64,GV_LATE=128 };
+enum { GF_DENSITY=1u<<0, GF_ROTATE=1u<<1, GF_REPEAT=1u<<2, GF_TIMING=1u<<3,
+       GF_PHRASE=1u<<4, GF_PASSING=1u<<5, GF_OCTAVE=1u<<6, GF_ECHO=1u<<7,
+       GF_ACCENT=1u<<8, GF_GATE=1u<<9, GF_VELOCITY=1u<<10, GF_FILTER=1u<<11,
+       GF_THROW=1u<<12, GF_FEEDBACK=1u<<13, GF_REVERB=1u<<14, GF_STEREO=1u<<15 };
+typedef struct {uint8_t flags,pitch;uint16_t fx;} gen_cell_t;
 static struct {gen_cell_t cell[NTRK][16];uint8_t page[NTRK],cursor[NTRK],focus;volatile uint8_t dirty;} gv;
 static void gen_vis_clear(unsigned k){if(!gn.on)return;memset(gv.cell[k],0,sizeof gv.cell[k]);gv.page[k]=255;gv.cursor[k]=255;}
 static __attribute__((noinline,minsize)) void gen_vis_reset(void){memset(&gv,0,sizeof gv);for(unsigned k=0;k<NTRK;k++)gv.page[k]=gv.cursor[k]=255;}
 _Static_assert(sizeof gv<=416,"bounded Performance display history");
 static uint32_t gen_hash(uint32_t x) {x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;return x^(x>>16);}
-static uint32_t gen_random(uint32_t k,uint32_t i) {
- uint32_t epoch=(gn.locked?gn.lock_epoch[k]:(gn.pass[k]?gn.pass[k]-1u:0u))/(gn.interval?gn.interval:4u);
+static unsigned gen_epoch(unsigned k){
+ return gn.locked?gn.lock_epoch[k]:(gn.pass[k]?gn.pass[k]-1u:0u);
+}
+static __attribute__((noinline,minsize)) uint32_t gen_roll(uint32_t k,uint32_t i,uint32_t epoch){
  return gen_hash(gn.seed^(k*0x9e3779b9u)^(i*0x85ebca6bu)^(epoch*0xc2b2ae35u));
+}
+static __attribute__((noinline,minsize)) uint32_t gen_random(uint32_t k,uint32_t i){
+ return gen_roll(k,i,gen_epoch(k)/(gn.interval?gn.interval:4u));
 }
 /* C5 clears the four effect banks, never performance/session state. */
 static __attribute__((noinline)) void gen_clear_effects(void) {
- memset(gn.value,0,sizeof gn.value);memset(gn.melody_pos,0,sizeof gn.melody_pos);memset(gn.melody_section,0,sizeof gn.melody_section);memset(gn.event_valid,0,sizeof gn.event_valid);gn.dirty=1;
+ memset(gn.value,0,sizeof gn.value);memset(gn.event_valid,0,sizeof gn.event_valid);gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) uint32_t gen_elapsed_ms(const gen_t*g){
  return g->running||g->armed?fm1_ms-g->time_ms:g->time_ms;
@@ -67,18 +76,18 @@ static __attribute__((noinline,minsize)) void gen_reset_cues(int clear){
  gn.cue=gn.running?GN_MAIN:GN_READY;gn.dirty=1;
 }
 static inline __attribute__((always_inline)) void gen_restore(void) {gen_reset_cues(1);}
-static __attribute__((noinline)) void gen_stopped(void) {
+static __attribute__((noinline,minsize)) void gen_stopped(void) {
  if(gn.on){gn.time_ms=gen_elapsed_ms(&gn);gn.running=gn.armed=0;gen_reset_cues(0);memset(gn.break_fade,0,sizeof gn.break_fade);}
 }
 static void gen_exit(void) {gen_restore();gn.on=gn.visible=gn.running=gn.armed=0;}
-static __attribute__((noinline)) void gen_enter(void) {
+static __attribute__((noinline,minsize)) void gen_enter(void) {
  memset(&gn,0,sizeof gn);gen_silent_keys=0;gen_vis_reset();gn.on=gn.visible=1;gn.span=gn.active_span=8;gn.interval=4;gn.targets=3;gn.lead[1]=1;gn.drums=5;gn.protect=1;gn.seed=0x534b4946u;
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=32768;gn.dirty=1;
 }
-static __attribute__((noinline)) void gen_started(void) {
+static __attribute__((noinline,minsize)) void gen_started(void) {
  if(!gn.on)return;
  unsigned direct=gn.armed==2;gen_vis_reset();gn.running=1;gn.armed=0;gn.samples=gn.step=gn.bar=gn.start=0;gn.cue=direct?GN_MAIN:GN_INTRO;gn.active_span=gn.span; /* STOP/entry already cleared queued actions. */
- memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);memset(gn.melody_section,0,sizeof gn.melody_section);
+ memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=direct?32768:0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) void gen_request(uint32_t cue) {
@@ -109,7 +118,7 @@ static __attribute__((noinline,minsize)) int gen_bar(void){
  gn.cue=(uint8_t)next;gn.start=gn.bar;gn.active_span=next==GN_DROP?1:gn.span;
  return 1;
 }
-static __attribute__((noinline)) void gen_tick(uint32_t n,uint32_t period) {
+static __attribute__((noinline,minsize)) void gen_tick(uint32_t n,uint32_t period) {
  if(!gn.on||!gn.running||gn.cue==GN_TAIL||!period)return;
  unsigned cue=gn.cue,fade_n=n+n/2;
  int change=cue==GN_BUILD?(int)fade_n:cue==GN_DROP?GN_FADE:cue==GN_MAIN?-(int)fade_n:-GN_FADE;
@@ -121,13 +130,13 @@ static __attribute__((noinline)) void gen_tick(uint32_t n,uint32_t period) {
  }
 }
 
-static int gen_progress(void) {
+static __attribute__((noinline,minsize)) int gen_progress(void) {
  uint32_t elapsed=gn.step-gn.start*GN_METER[gn.meter];
  return clamp((int)(elapsed*127u/(gn.active_span*GN_METER[gn.meter])),0,127);
 }
 /* Unique ranks even when lead roles overlap the drum or one another.
  * Default order: lead A, lead B, T4, T5, bass (T3), drums. */
-static __attribute__((noinline)) unsigned gen_rank_at(const gen_t*g,unsigned k){
+static __attribute__((noinline,minsize)) unsigned gen_rank_at(const gen_t*g,unsigned k){
  unsigned rank=0;
  for(unsigned j=0;j<2;j++){
   unsigned id=g->lead[j];if(id==g->drums||(j&&id==g->lead[0]))continue;
@@ -139,7 +148,7 @@ static __attribute__((noinline)) unsigned gen_rank_at(const gen_t*g,unsigned k){
  }
  return rank;
 }
-static int gen_gain_at(const gen_t*g,uint32_t k,int p) {
+static __attribute__((noinline,minsize)) int gen_gain_at(const gen_t*g,uint32_t k,int p) {
  if(!g->running)return g->visible?0:127; /* Home still plays live notes in a stopped session. */
  if(g->cue==GN_TAIL)return 0;
  int lead=k==g->lead[0]||k==g->lead[1];
@@ -169,7 +178,7 @@ static __attribute__((noinline)) void gen_audio(uint32_t k,int32_t *b,uint32_t n
 static __attribute__((noinline,minsize)) int gen_drop_level(void){unsigned cue=gn.cue;return cue==GN_DROP?256:cue==GN_MAIN?(gn.cue_fade>>7):0;}
 static __attribute__((noinline,minsize)) int gen_fill_active(void){return gn.cue==GN_DROP?1:gn.overlay[0].active;}
 static const uint8_t GN_PARAM[6]={P_FCUT,P_FRES,P_DLY,P_REV,P_PAN,P_FTYPE};
-static __attribute__((noinline)) void gen_on(void) {
+static __attribute__((noinline,minsize)) void gen_on(void) {
  if(!gn.on||!gn.running)return;
  int build=gn.cue==GN_BUILD?gen_progress():-1,entry=(gn.cue_fade>>7),drop=gn.cue==GN_DROP?256:gn.cue==GN_MAIN?entry:0;
  gn.feedback=song.g[G_DFDBK];song.g[G_DFDBK]=gn.value[GN_SPACE][1]?(int16_t)clamp(gn.feedback+gn.value[GN_SPACE][1]*3/5,0,120):gn.feedback;
@@ -201,26 +210,32 @@ static __attribute__((noinline)) void gen_on(void) {
  }
  gn.applied=1;
 }
-static __attribute__((noinline)) void gen_off(void) {
+static __attribute__((noinline,minsize)) void gen_off(void) {
  if(!gn.applied)return;
  for(uint32_t k=0;k<NTRK;k++)for(uint32_t j=0;j<6;j++)if(trk[k].p[GN_PARAM[j]]==gn.put[k][j])trk[k].p[GN_PARAM[j]]=gn.saved[k][j];
  song.g[G_DFDBK]=gn.feedback;gn.applied=0;
 }
-static int gen_selected(const track_t *t) {return gn.on&&gn.running&&((gn.targets>>(t-trk))&1u);}
+static __attribute__((noinline,minsize)) int gen_selected(const track_t *t) {return gn.on&&gn.running&&((gn.targets>>(t-trk))&1u);}
 static __attribute__((noinline,minsize)) int gen_gate(const track_t*t,int gate){
  if(gen_selected(t)){
-  if(gn.value[GN_DYNAMICS][1])gate=clamp(gate+gen_amount(gn.value[GN_DYNAMICS][1],63),1,127);
+  int offset=gen_amount(gn.value[GN_DYNAMICS][1],100);
+  gate+=offset*(offset<0?gate-1:127-gate)/100;
   if(gate<112&&!drum_engine(t->engine))gate+=((112-gate)*gen_drop_level())>>8;
  }
  return gate;
 }
-static __attribute__((noinline)) int32_t gen_nudge(const track_t *t,uint32_t idx) {
+static __attribute__((noinline,minsize)) int32_t gen_nudge(const track_t *t,uint32_t idx) {
  if(!gen_selected(t)||!gn.value[GN_RHYTHM][3])return 0;
  return (int32_t)(gen_random((uint32_t)(t-trk),idx)%9u)*gn.value[GN_RHYTHM][3]/8;
 }
 static int gen_weak_rank(const step_t*s,uint32_t idx,uint32_t h){
  int strength=(s->vel?s->vel:96)/2+(idx%4u==0?32:idx%2u==0?12:0)+(s->flags&SF_ACCENT?16:0);
  return clamp(strength,0,100)*3/4+(int)(h%25u);
+}
+static int gen_accent_velocity(int vel,int accent,unsigned idx){
+ int change=accent/5+gen_amount(accent,250);
+ if(idx%4u==0)change*=2;else if(idx%2u)change=-change;
+ return clamp(vel+change,1,127);
 }
 static int gen_activity(uint32_t k){
  if(gn.cue!=GN_INTRO&&gn.cue!=GN_OUTRO)return 0;
@@ -236,84 +251,140 @@ static __attribute__((noinline,minsize)) void gen_fill_phrase(step_t *s,uint32_t
  s->hit|=(uint8_t)(2u|(1u<<(beat-last<3u?5u:6u)));s->acc|=2u;
  step_set_ratchet(s,1u);
 }
-/* One melody choice per track and two-bar section, independent of note density. */
-static uint32_t gen_melody_random(unsigned k){
- uint32_t section=gn.bar/2u;
- return gen_hash(gn.seed^(k*0x9e3779b9u)^(section*0xc2b2ae35u)^0x6d656c6fu);
+enum { GEN_PHRASE=4, GEN_ORNAMENT=64, GEN_ECHO=128 }; /* Runtime-only step flags. */
+static __attribute__((noinline,minsize)) int32_t scale_snap(const track_t *t,int32_t n);
+
+/* Use a weak-beat gap just after an authored note, looking ahead up to one beat. */
+static __attribute__((noinline,minsize)) int gen_ornament(track_t*t,step_t*s,unsigned at,unsigned len,uint32_t h){
+ int passing=(int)((h>>16)%100u)<gn.value[GN_MELODY][1];
+ int echo=(int)((h>>8)%100u)<gn.value[GN_MELODY][3];
+ if(!passing&&!echo)return 0;
+ const step_t *before=&t->step[at?at-1:len-1],*after=&t->step[at+1<len?at+1:0];
+ if(before->time!=ST_NOTE||before->n!=1||before->hit||after->time==ST_TIE)return 0;
+ int note=before->note[0];
+ unsigned flags=GEN_ORNAMENT|GEN_ECHO;
+ if(passing)for(unsigned j=1;j<3&&after->time==ST_REST;j++){
+  if(++at==len)at=0;
+  after=&t->step[at+1==len?0:at+1];
+ }
+ if(passing&&after->time==ST_NOTE&&after->n==1&&!after->hit){
+  int other=after->note[0];
+  int low=note<other?note:other,high=note<other?other:note;
+  int inner=scale_snap(t,(low+high)/2);
+  if(inner<=low)inner=scale_snap(t,high-1);
+  if(inner>low&&inner<high&&high-low<=7){note=inner;flags=GEN_ORNAMENT;}
+  else if(!echo)return 0;
+ }else if(!echo)return 0;
+ *s=(step_t){.time=ST_NOTE,.n=1,.note={(uint8_t)note},.flags=(uint8_t)flags,.vel=48};
+ return 1;
 }
-/* Chord voices share one shift; only the supported pitch limits clip it. */
-static __attribute__((noinline,minsize)) int gen_melody_pitch(int pitch,int semitones,int octaves){
- return clamp(pitch+semitones+octaves*12,24,108);
-}
-static __attribute__((noinline,minsize)) void gen_melody_apply(step_t *s,unsigned k,unsigned idx){
-  if(s->time!=ST_NOTE)return;
-  uint32_t section=gn.bar/2u+1u;
-  if(gn.melody_section[k]!=section){
-   gn.melody_section[k]=section;
-   uint32_t mh=gen_melody_random(k);
-   if(!gn.locked&&(int)(mh%100u)<gn.value[GN_MELODY][0]){
-    int pos=gn.melody_pos[k];
-    /* One full-distance step: outer positions can only step back to centre. */
-    gn.melody_pos[k]=(int8_t)(pos?0:(gen_hash(mh^0x70697463u)&1u)?-1:1);
+static __attribute__((noinline,minsize)) unsigned gen_pitch(track_t*t,step_t *s,unsigned idx,unsigned at){
+ int phrase=gn.value[GN_MELODY][0],octave=gn.value[GN_MELODY][2];
+ unsigned fx=0;
+ if(s->time!=ST_NOTE||(!phrase&&!octave))return 0;
+ unsigned k=(unsigned)(t-trk);
+ uint32_t roll=gen_roll(k,idx+512u,gen_epoch(k));
+ if((int)((roll>>16)%100u)<phrase&&s->n==1&&!s->hit&&!(s->acc&1u)&&!(s->flags&SF_SLIDE)&&t->step[at].time==ST_NOTE){
+  unsigned end=at+1,len=(unsigned)t->p[P_SLEN];
+  while(end<len&&t->step[end].time==ST_REST)end++;
+  if(end==len&&t->step[0].time!=ST_TIE){
+   int note=s->note[0],degree=(note+120-t->p[P_ROOT])%12;
+   if(degree){
+    if(degree<=6)note=scale_snap(t,note-1);
+    else do {note++;} while(scale_snap(t,note)!=note);
+    note=clamp(note,0,127);
+    if(note!=s->note[0]){s->note[0]=(uint8_t)note;s->flags|=GEN_PHRASE;fx|=GF_PHRASE;}
    }
   }
-  int pos=gn.melody_pos[k],shift=pos*gn.value[GN_MELODY][1];
-  int octaves=0;
-  if(gn.value[GN_MELODY][2]){
-   /* Independent roll per note event and pattern pass; LOCK repeats the choices. */
-   uint32_t pass=gn.locked?gn.lock_epoch[k]:(gn.pass[k]?gn.pass[k]-1u:0u);
-   uint32_t oh=gen_hash(gn.seed^(k*0x9e3779b9u)^(idx*0x85ebca6bu)^(pass*0xc2b2ae35u)^0x6f637461u);
-   if((int)(oh%100u)<gn.value[GN_MELODY][0])octaves=gn.value[GN_MELODY][2];
-  }
-  for(uint32_t j=0;j<s->n;j++)
-   s->note[j]=(uint8_t)gen_melody_pitch(s->note[j],shift,octaves);
+ }
+ if((int)(roll%100u)<(octave<0?-octave:octave))
+  for(unsigned j=0;j<s->n;j++){int note=clamp(s->note[j]+(octave<0?-12:12),24,108);
+   if(note!=s->note[j])fx|=GF_OCTAVE;s->note[j]=(uint8_t)note;}
+ return fx;
+}
+static __attribute__((noinline,minsize)) unsigned gen_note_effects(step_t*s,unsigned idx,uint32_t h,int selected,int kit,int drum,int fill){
+ unsigned fx=0;
+ int automatic=(selected&&gn.cue==GN_DROP?40:0)+(gn.cue==GN_BUILD?gen_progress()/2:0);
+ int manual=selected?gn.value[GN_DYNAMICS][0]:0,accent=clamp(manual+automatic,0,100);
+ int velocity=(int)((h>>16)%81u)-40;
+ if(accent){int old=s->vel?s->vel:96;s->vel=(uint8_t)gen_accent_velocity(old,accent,idx);
+  if(manual&&s->vel!=gen_accent_velocity(old,clamp(automatic,0,100),idx))fx|=GF_ACCENT;}
+ int variation=selected?gn.value[GN_DYNAMICS][2]:0;
+ if(variation){
+  variation+=gen_amount(variation,100);
+  int old=s->vel?s->vel:96;s->vel=(uint8_t)clamp(old+velocity*variation/100,1,127);
+  if(s->vel!=old)fx|=GF_VELOCITY;
+ }
+ int repeats=selected?gen_amount(gn.value[GN_RHYTHM][2],10):0;
+ if(fill)repeats=900;
+ if((int)((h>>8)%1000u)<repeats&&!(drum&&gn.protect&&(s->hit&3u))){
+  unsigned before=step_ratchet(s);step_set_ratchet(s,2u+(h>>24)%3u);
+  if(!fill&&selected&&gn.value[GN_RHYTHM][2]&&before!=step_ratchet(s))fx|=GF_REPEAT;
+ }
+ if((s->flags&SF_ACCENT)||(kit&&s->hit&&!(s->hit&~s->acc)))fx&=~(GF_ACCENT|GF_VELOCITY);
+ return fx;
+}
+static __attribute__((noinline,minsize)) unsigned gen_thin(step_t*s,const step_t*source,unsigned idx,uint32_t h,int drum,int thin,int density,int manual_density){
+ if(thin<=0||thin<gen_weak_rank(s,idx,h))return 0;
+ unsigned old_time=s->time,old_n=s->n,old_hit=s->hit;
+ if(drum&&gn.protect){s->hit&=3u;if(!s->hit)s->time=ST_REST;}
+ else{s->n=s->hit=0;s->time=ST_REST;}
+ return manual_density<0&&-density>=gen_weak_rank(source,idx,h)&&
+        (old_time!=s->time||old_n!=s->n||old_hit!=s->hit)?GF_DENSITY:0;
+}
+static __attribute__((noinline,minsize)) unsigned gen_density_add(track_t*t,step_t*s,unsigned idx,unsigned len,int kit,int manual_density,int build_density,uint32_t h){
+ if(kit){*s=(step_t){.time=ST_NOTE,.hit=1u<<3,.vel=48};return manual_density>0&&(int)(h%100u)>=build_density?GF_DENSITY:0;}
+ for(uint32_t j=1;j<=len;j++){const step_t *src=&t->step[(idx+len-j)%len];if(src->time==ST_NOTE&&(src->n||src->hit)){
+  *s=*src;s->vel=(uint8_t)clamp((src->vel?src->vel:96)/2,1,64);
+  s->acc=s->probability=s->cond=0;s->nudge=0;s->flags&=(uint8_t)~(SF_ACCENT|SF_SLIDE);step_set_ratchet(s,1);
+  return manual_density>0?GF_DENSITY:0;
+ }}
+ return 0;
+}
+static __attribute__((noinline,minsize)) int gen_density_gap(const step_t*s){
+ return s->time!=ST_NOTE||(!s->n&&!s->hit);
+}
+static __attribute__((noinline,minsize)) int gen_rotated(const step_t*a,const step_t*b){
+ if(a->time!=b->time)return 1;
+ if(a->time!=ST_NOTE)return 0;
+ return a->n!=b->n||a->hit!=b->hit||a->acc!=b->acc||a->flags!=b->flags||
+        a->vel!=b->vel||a->probability!=b->probability||a->cond!=b->cond||
+        (a->n&&memcmp(a->note,b->note,a->n));
 }
 static __attribute__((noinline,minsize)) const step_t *gen_event(track_t *t,uint32_t idx) {
  uint32_t k=(uint32_t)(t-trk),len=(uint32_t)t->p[P_SLEN],h=gen_random(k,idx);
  int kit=drum_engine(t->engine),drum=k==gn.drums&&kit;
  int fill=drum&&gen_fill_active();
  step_t *s=&gn.event[k];int selected=(gn.targets>>k)&1u,rot=selected?gn.value[GN_RHYTHM][1]:0;
- *s=t->step[(idx+len+(rot%((int)len)))%len];gn.event_valid[k]=1;
+ unsigned at=(idx+len+(rot%((int)len)))%len;
+ unsigned fx=selected&&at!=idx&&gen_rotated(&t->step[at],&t->step[idx])?GF_ROTATE:0;gn.event_fx[k]=0;
+ *s=t->step[at];gn.event_valid[k]=1;
  if(!selected&&gn.cue!=GN_INTRO&&gn.cue!=GN_OUTRO&&gn.cue!=GN_BUILD&&!fill)return s;
  if(drum&&gn.protect)s->hit=(uint8_t)((s->hit&~3u)|(t->step[idx].hit&3u));
- int density=selected?gen_amount(gn.value[GN_RHYTHM][0],100):0;
- if(drum&&gn.cue==GN_BUILD)density+=gen_progress()/3;
+ int manual_density=selected?gen_amount(gn.value[GN_RHYTHM][0],100):0;
+ int build_density=drum&&gn.cue==GN_BUILD?gen_progress()/2:0;
+ int density=manual_density+build_density;
  int thin=gen_activity(k);if(density<0&&-density>thin)thin=-density;
- if(thin>0&&thin>=gen_weak_rank(s,idx,h)) {
-  if(drum&&gn.protect){s->hit&=3u;if(!s->hit)s->time=ST_REST;}
-  else{s->n=s->hit=0;s->time=ST_REST;}
+ if(thin>0)fx|=gen_thin(s,&t->step[at],idx,h,drum,thin,density,manual_density);
+ /* On an original rest, Passing gets first choice, then Echo, then Density. */
+ if(!kit&&selected&&t->step[at].time==ST_REST&&s->time==ST_REST&&(idx&3u)&&
+    gen_ornament(t,s,at,len,h)){
+  if(thin>=gen_weak_rank(s,idx,h)){s->time=ST_REST;s->n=0;}
+  else fx|=s->flags&GEN_ECHO?GF_ECHO:GF_PASSING;
+  gn.event_fx[k]=(uint16_t)fx;
+  return s;
  }
  /* At positive density, ties can re-articulate the held phrase. */
- if(!thin&&density>0&&s->time!=ST_NOTE&&(int)(h%100u)<density) {
-  if(kit){s->time=ST_NOTE;s->hit=1u<<3;s->vel=48;}
-  else for(uint32_t j=1;j<=len;j++){const step_t *src=&t->step[(idx+len-j)%len];if(src->time==ST_NOTE&&src->n){*s=*src;s->vel=(uint8_t)clamp((src->vel?src->vel:96)/2,1,64);s->flags&=(uint8_t)~SF_ACCENT;step_set_ratchet(s,1);break;}}
+ if(!thin&&density>0&&gen_density_gap(s)&&(int)(h%100u)<density) {
+  fx|=gen_density_add(t,s,idx,len,kit,manual_density,build_density,h);
  }
- if(!kit&&selected) {
-  /* A response may occupy an original B rest only while A is also resting.
-   * Borrow the latest preceding A note, not a future note over its lead-in. */
-  const track_t *a=&trk[gn.lead[0]];uint32_t alen=(uint32_t)a->p[P_SLEN];
-  if(!thin&&k==gn.lead[1]&&t->step[idx].time==ST_REST&&s->time==ST_REST&&a->step[idx%alen].time==ST_REST&&(int)(h%100u)<gn.value[GN_MELODY][3]) {
-   for(uint32_t back=1;back<=alen;back++){const step_t*src=&a->step[(idx+alen-back)%alen];if(src->time==ST_NOTE&&src->n){*s=*src;s->n=1;s->vel=64;s->flags&=(uint8_t)~SF_ACCENT;step_set_ratchet(s,1);break;}}
-  }
-  gen_melody_apply(s,k,idx);
- }
- if(s->time==ST_NOTE) {
-  int accent=selected?gn.value[GN_DYNAMICS][0]:0;
-  if(selected&&gn.cue==GN_DROP)accent+=40;
-  if(gn.cue==GN_BUILD)accent+=gen_progress()/2;
-  accent=clamp(accent,0,100);
-  int velocity=(int)((h>>16)%81u)-40;
-  if(accent){int change=accent/5;if(idx%4u==0)change*=2;else if(idx%2u)change=-change;s->vel=(uint8_t)clamp((s->vel?s->vel:96)+change,1,127);}
-  if(selected&&gn.value[GN_DYNAMICS][2])s->vel=(uint8_t)clamp((s->vel?s->vel:96)+velocity*gn.value[GN_DYNAMICS][2]/100,1,127);
-  int repeats=selected?gen_amount(gn.value[GN_RHYTHM][2],10):0;
-  if(fill)repeats=900;
-  if(gn.cue==GN_BUILD)repeats+=gen_progress()/(drum?2:4)*10;
-  if((int)((h>>8)%1000u)<repeats&&!(drum&&gn.protect&&(s->hit&3u)))step_set_ratchet(s,2u+(h>>24)%3u);
- }
+ if(!kit&&selected)fx|=gen_pitch(t,s,idx,at);
+ if(s->time==ST_NOTE)fx|=gen_note_effects(s,idx,h,selected,kit,drum,fill);
  if(drum&&gn.protect) {
   const step_t *base=&t->step[idx];s->hit=(uint8_t)((s->hit&~3u)|(base->hit&3u));
-  if(base->hit&3u){s->time=ST_NOTE;s->vel=base->vel;s->acc=(uint8_t)((s->acc&~3u)|(base->acc&3u));step_set_ratchet(s,step_ratchet(base));s->flags=(uint8_t)((s->flags&~SF_ACCENT)|(base->flags&SF_ACCENT));}
+  if(base->hit&3u){s->time=ST_NOTE;s->vel=base->vel;s->acc=(uint8_t)((s->acc&~3u)|(base->acc&3u));step_set_ratchet(s,step_ratchet(base));s->flags=(uint8_t)((s->flags&~SF_ACCENT)|(base->flags&SF_ACCENT));fx&=~(GF_ACCENT|GF_VELOCITY|GF_REPEAT);}
  }
  if(fill)gen_fill_phrase(s,idx);
+ gn.event_fx[k]=(uint16_t)fx;
  return s;
 }
