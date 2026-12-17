@@ -17,7 +17,7 @@ import sys
 # ((custom) ANALOG TRIO WHEEL NOISE DRUM-X retired (retire.c): analog_render trio_render trio_pass wheel_render
 # wheel_block drumx_render noise_render are gone; DRUM-X's voice (dx_run) plays DRUM's DX kits)
 FUNCS = ["phase_render", "lofi_render", "sample_render", "formant_render",
-         "gen_observe", "gen_effect_marks", "gen_tail_audio", "gen_audio", "gen_event", "gen_pitch", "gen_note_effects",
+         "gen_observe", "gen_effect_marks", "gen_tail_audio", "gen_audio", "gen_event", "gen_pitch", "gen_pitch_lanes", "gen_note_effects",
          "gen_thin", "gen_density_add", "gen_density_gap", "gen_density_rearticulate", "gen_accent_velocity", "gen_rotated", "gen_drop_level", "gen_fill_active", "gen_gate", "gen_elapsed_ms", "gen_on", "gen_fill_phrase", "gen_off", "seq_ratchet", "gen_tick", "gen_clock", "transport_block", "seq_tick",
          "grain_render", "grain_block", "phys_render", "drum_render", "drum_smp", "dx_run",
          "fm6_render", "fm6_op_run", "fm6_op_fb", "px_modal_block", "px_modal_run", "px_memb_block",

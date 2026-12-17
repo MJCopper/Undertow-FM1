@@ -4,7 +4,7 @@ Tap **PLAY** on a normal instrument screen to enter or return to Performance on 
 
 The normal screen buttons, including **FX, SAV and SEQ**, open their usual screens and retain their normal tap/hold behavior. Performance keeps running underneath. **SAV opens the ordinary save/project screen**, rather than returning to Performance. Press PLAY from a normal instrument screen to return, then press it again if you want to change playback. Menus, dialogs, modified button combinations and file transfers retain their own controls. This mode is for the Undertow/FM-1 panel, not SMK-37.
 
-Performance changes are temporary. Source steps, sound parameters, song lists, project files and save slots retain their original contents under the temporary transforms. Explicit PRESETS changes edit the selected sound as usual. Nothing is allocated in flash. Stopping retains effects, mutes, BPM, targets and roles. While the Performance screen is visible the keyboard controls the performance; normal screens retain their usual note entry, sound editing, mixer, tempo and effect controls while the session continues. Edits change the underlying groove and remain after the temporary transforms are removed. The normal header shows PERF while a session exists. Settings → SYSTEM → PROJECTS opens the ordinary project save/load screen; loading or creating a project ends the session. Settings → SYSTEM → END PERFORMANCE explicitly stops and closes the session while keeping groove edits. Saving and other flash operations retain their stop-required restrictions.
+Performance changes are temporary. Source steps, sound parameters, song lists, project files and save slots retain their original contents under the temporary transforms. Explicit PRESETS changes edit the selected sound as usual. Nothing is allocated in flash. Stopping retains effects, mutes, BPM, targets and roles. While the Performance screen is visible the keyboard controls the performance; normal screens retain their usual note entry, sound editing, mixer, tempo and effect controls while the session continues. Edits change the underlying groove and remain after the temporary transforms are removed. The normal header shows PERF while a session exists. Settings → SYSTEM → PROJECTS opens the ordinary project save/load screen; loading or creating a project ends the session. Restarting also ends the session. Saving and other flash operations retain their stop-required restrictions.
 
 ## Keyboard
 
@@ -52,9 +52,11 @@ All four transformation families start at zero, display **0**, and can be combin
 
 Positive Density adds on rests and can re-articulate ties; it cannot add to an already occupied step. Melodic additions borrow the preceding written pitches or drum-lane hits retained after an engine change, but not that note's ties, slide, chance or trigger condition. Generated drum hits likewise do not inherit conditions left on a rest. INTRO and OUTRO thinning can suppress additions while active.
 
+On a melodic engine, Melody treats retained drum-lane hits as their played pitches, including mixed note-and-lane chords for Octave. Passing, Echo and Phrase End still require eligible single-note patterns. Empty note steps count as rests for these effects. Drum engines retain their drum behavior, and the saved pattern is not converted.
+
 ### Dynamics
 
-Dynamics shapes targeted sequencer notes. ACCENT and VELOCITY build more strongly toward 100%. Accent adds up to 120 velocity units on quarter-note anchors and subtracts up to 60 on sixteenth-note offbeats before clamping. Velocity adds deterministic variation up to ±80 units at 100% and ±30 at 50%. Both clamp to MIDI velocity 1…127. Programmed accents and kick/snare protection still apply.
+Dynamics shapes targeted sequencer notes. ACCENT and VELOCITY build more strongly toward 100%. Accent adds up to 252 velocity units on quarter-note anchors and subtracts up to 126 on sixteenth-note offbeats before clamping. Velocity adds deterministic variation up to ±120 units at 100% and ±40 at 50%. Both clamp to MIDI velocity 1…127. Programmed accents and kick/snare protection still apply.
 
 FILTER moves the existing cutoff downward and back over 32 steps (two bars
 in standard 4/4), reaching a 100-unit dip at 100% and a 50-unit dip at 50%.
@@ -69,6 +71,8 @@ filter boost grows gradually above velocity 111 instead of switching fully on
 at a threshold; velocity 127 retains the original maximum boost. These changes
 address two verified discontinuities, not a confirmed diagnosis of hardware
 stutters. BUILD's combined filter-depth issue is still under investigation.
+
+SPACE Throw and Reverb keep fine control near zero and reach the maximum send at 100%. Gate, delay feedback and stereo motion retain their existing ranges and response.
 
 C5 Clear Effects resets only the sixteen RHYTHM, MELODY, DYNAMICS and SPACE
 controls and invalidates their generated-event cache. It preserves mutes and

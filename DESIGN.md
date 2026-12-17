@@ -54,7 +54,7 @@ Things to avoid:
 
 The master limiter and USB LEVEL FIXED retain the DAC's seven fractional bits through gain multiplication. Track envelope scaling retains the full Q15 envelope until multiplication. MULTI interpolates the complete gain difference across each 32-sample block, reaching the next gain without a block-edge remainder.
 
-MULTI caches crossover and attack/release coefficients until their parameters change; envelope detection remains live. FMINI interpolates shared smoothed filter knobs once per track block, while retaining per-voice modulation and filter calculations. USB audio sends only the left/right master mix after shared effects. Track-stem capture, scaling and multichannel packing are removed. The default format remains 44.1 kHz, 16-bit stereo without resampling; the 512-frame stereo ring occupies 2 KiB in the pool.
+MULTI caches crossover and attack/release coefficients until their parameters change; envelope detection remains live. FMINI interpolates shared smoothed filter knobs once per track block, while retaining per-voice modulation and filter calculations. USB audio sends only the left/right master mix after shared effects. Track-stem capture, scaling and multichannel packing are removed. The default format remains 44.1 kHz, 16-bit stereo without resampling; the 1,024-frame stereo ring occupies 4 KiB in the pool.
 
 SYNTH WAVE uses six 128-point harmonic bands (32, 16, 8, 4, 2 and 1), with shared normalization and pitch crossfades. Upper partials fade between approximately 15 and 20 kHz. This reduces high-note aliasing from the source tables; nonlinear WARP and phase modulation can still generate additional harmonics. Sample rate, voice limits and other oscillator models retain their existing behavior.
 
@@ -568,16 +568,11 @@ The colours differ in lightness as well as hue, and always appear with the track
 - **Sentence case** for the lines that explain, as the mockup's dialog and TAKE box: recording starts after 1, list ALL to add sounds, teach each button and knob. Titles, labels, values and key hints stay in capitals.
 - **Track numbers** (`icons.c` `cv_trk`): no cushions. The number stands alone in its track's colour, as on the HOME lanes: V where Undertow's 16 px cushion went (footer, MIXER, the GLO layer's SOLO keys), M where its 12 px one went (the GLO cards, the layers' mute keys). It's INK on a light tile or a held key, and DIM for a silent track. The TAKE box's chip, the number on its colour, is the one square, as in the mockup.
 
-**Defaults:** a new unit gets UNDERTOW. **THEME** (the review's R1; MENU > THEME, was COLOR; `tools/gen_ui_palettes.py`): UNDERTOW, HI-CON, PAPER, CRYPT, NEON, QUARK. A unit on HI-CON or PAPER keeps it; on any other palette of before (GREY, GREEN, AMBER, ICE, VIOLET, ROSE, NIGHT, MONO, Undertow's twenty) it starts on UNDERTOW. CRYPT (`gfx.c` `ux.crypt`) brings its own font and widgets too (the theming phases C2-C4); NEON (`ux.neon`) CRYPT's
-font and its own widgets (N1-N8); QUARK (`ux.quark`) Undertow's Barlow faces and its own widgets (Q1-Q5).
+**Display theme:** the device uses UNDERTOW. Theme selection and custom colours are not available in
+the device menu or editor. The descriptions of CRYPT, NEON and QUARK below document retained historical
+artwork, not selectable themes in the current build.
 
-**THEME CUSTOM** (#27, @tradiuz; after Undertow 1.6's CUSTOM palette; design/mock_c27.py, mockups/c27_sheet.png): the
-user's eleven colours from the web editor (BG SURF TEXT THEME ACCENT and the six tracks'), in a look they pick: a
-built-in THEME's faces and widgets (`gfx.c` `ux_cpal` over `palette_set`, `ui.c` `theme_apply`). THEME's last value
-while a set is stored. The other tokens come from the five as for every palette, and each look's motifs are drawn in
-them (CRYPT's skulls, stone and pixel letters, NEON's chrome, bands and high score table, QUARK's brackets, fills and
-collisions); a motif's own art keeps its colours (the torch's flame, the sun's bands). The SMK-37's pads take the
-tracks' colours as the screen does. **PLAYHEAD** (#27; MENU › DISPLAY, under THEME): THEME, the figure at HOME's
+**PLAYHEAD** (#27; MENU › DISPLAY): THEME, the figure at HOME's
 playhead on the selected lane (CRYPT's torch, NEON's car, QUARK's collision), or LINE, the playhead's line only.
 
 **CRYPT** (THEME; design/mock_crypt.py B TORCHLIT with A's ASCII graphs and the motifs the user asked for: skulls, snakes, torches, swords; `ui_crypt.c`):

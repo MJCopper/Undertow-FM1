@@ -138,7 +138,7 @@ static uint32_t oct_leds(void)
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing ((2.0) */
         return 1u | (keep_ready() ? OCT_BREATH : 0u);   /* PERFORM: OCT+ keeps the throws) */
     if (ui.menu && !ui.confirm)
-        return ui.menu >= 2u ? 1u :                    /* (ABOUT: OCT- back, lit) */
+        return ui.menu >= 2u ? 1u | (ui.menu == 3u ? OCT_BREATH : 0u) : /* diagnostics: OCT+ resets */
                menu_act(ui.menu_sel) ? (ui.menu_sel != MI_LCLEAR || ml_count() ? OCT_BREATH : 0u) :   /* CALIBRATION /
                                                         * ABOUT: OCT+ opens ((1.3) LEARN CLEAR: while CCs are learned) */
                (menu_step(ui.menu_sel, -1) != menu_get(ui.menu_sel) ? OCT_BREATH_DN : 0u) |   /* a value: each */

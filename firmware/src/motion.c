@@ -113,9 +113,16 @@ static int16_t motion_base_value(const track_t *t, uint32_t id)
 }
 static void motion_restore(track_t *t)
 {
-    uint32_t k = trk_index(t), id, f = motion_guard();
-    for (id = 0; id < P_COUNT; id++)
-        if ((motion_active[k][id / 32u] >> (id % 32u)) & 1u) {throw_written(k,id);t->p[id] = motion_base[k][id];}
+    uint32_t k = trk_index(t), w, f = motion_guard();
+    for (w = 0; w < NELEM(motion_active[k]); w++) {
+        uint32_t bits = motion_active[k][w];
+        while (bits) {
+            uint32_t id = w * 32u + (uint32_t)__builtin_ctz(bits);
+            if (id >= P_COUNT) break;
+            bits &= bits - 1u;
+            throw_written(k,id); t->p[id] = motion_base[k][id];
+        }
+    }
     memset(motion_active[k], 0, sizeof motion_active[k]);
     memset(motion_locked[k], 0, sizeof motion_locked[k]);
     motion_unguard(f);
@@ -254,22 +261,28 @@ static int motion_capture(track_t *t, uint32_t id, int16_t value)
  * own value */
 static __attribute__((noinline)) void motion_unlock(track_t *t, uint32_t step, const motion_store_t *m)
 {
-    uint32_t k = trk_index(t), id, i;
-    for (id = 0; id < P_COUNT; id++) {
-        int32_t best = -1;
-        int16_t v;
-        if (!((motion_locked[k][id / 32u] >> (id % 32u)) & 1u))
-            continue;
-        v = motion_base[k][id];
-        for (i = 0; i < m->count; i++) {
-            const motion_event_t *e = &m->event[i];
-            int32_t s = (int32_t)(e->place & 63u);
-            if ((e->place >> 6) != k || MOTION_ID(e) != id || e->lock || s > (int32_t)step || s <= best)
-                continue;                               /* (automation only, no lock) */
-            best = s;
-            v = (int16_t)param_fit(param_desc_of(eng_idx(t->eng_req), id), e->value);
+    uint32_t k = trk_index(t), w, i;
+    for (w = 0; w < NELEM(motion_locked[k]); w++) {
+        uint32_t bits = motion_locked[k][w];
+        while (bits) {
+            uint32_t id = w * 32u + (uint32_t)__builtin_ctz(bits);
+            int32_t best = -1;
+            int16_t v;
+            if (id >= P_COUNT) break;
+            bits &= bits - 1u;
+            v = motion_base[k][id];
+            for (i = 0; i < m->count; i++) {
+                const motion_event_t *e = &m->event[i];
+                int32_t s = (int32_t)(e->place & 63u);
+                if ((e->place >> 6) != k || MOTION_ID(e) != id || e->lock || s > (int32_t)step || s <= best)
+                    continue;                           /* (automation only, no lock) */
+                best = s;
+                v = e->value;
+            }
+            if (best >= 0)
+                v = (int16_t)param_fit(param_desc_of(eng_idx(t->eng_req), id), v);
+            throw_written(k,id); t->p[id] = v;
         }
-        throw_written(k,id);t->p[id] = v;
     }
     memset(motion_locked[k], 0, sizeof motion_locked[k]);
 }

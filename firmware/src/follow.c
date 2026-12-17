@@ -187,10 +187,13 @@ static __attribute__((noinline)) void fol_drop(const track_t *t)
  * chord comes before the note that follows it), then the others, each in its own order */
 static __attribute__((noinline)) uint32_t fol_order(void)
 {
+    _Static_assert(NTRK == 6, "default track order");
     uint32_t i, l, led = 0, ord = 0, at = 0, pass;
     for (i = 0; i < NTRK; i++)
         if ((l = (uint32_t)trk[i].p[P_FOLLOW] - 1u) < NTRK && l != i)
             led |= 1u << l;
+    if (!led)
+        return 0x543210u;
     for (pass = 0; pass < 2u; pass++)
         for (i = 0; i < NTRK; i++)
             if (((led >> i) & 1u) != pass) {

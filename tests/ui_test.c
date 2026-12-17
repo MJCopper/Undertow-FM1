@@ -1498,6 +1498,7 @@ static int test_menu_tabs(void)
     }
     ok &= MP_Y + MP_PAD + (int32_t)MTAB_ROWS * 25 - 1 + MP_PAD <= MK_Y - 6;   /* (room for MTAB_ROWS: 24 px rows 1 px apart) */
     for (i = 0; i < MI_COUNT; i++) ok &= MI_TAB[i] < MTAB_COUNT;
+    ok &= mtab_first(MTAB_COUNT) == MI_COUNT && mtab_rows(MTAB_COUNT) == 0u;
     {   /* the tab bar: MT_GAP between every two tabs at every place of the slide, inside MT_X0..MT_X1 (S and LARGE) */
         int32_t a[MTAB_COUNT], x[MTAB_COUNT], w[MTAB_COUNT], p;
         for (n = 0; n < 2u; n++)
@@ -1514,7 +1515,7 @@ static int test_menu_tabs(void)
                  "tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
                  mtab_rows(MTAB_DISPLAY) == 6u && mtab_rows(MTAB_CONTROL) == 7u && mtab_rows(MTAB_AUDIO) == 9u &&   /* (#27; (2.0) RETURN; (2.5) KEEP SENDS; AUDIO: SYNC OUT, PPQN, INVERT) */
-                 mtab_rows(MTAB_SYSTEM) == 9u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && 1);   /* ((Undertow) SYSTEM: CPU
+                 mtab_rows(MTAB_SYSTEM) == 8u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u && 1);   /* ((Undertow) SYSTEM: CPU
                                                          * CLOCK; (Undertow 2.0) USB SERIAL with the console only; (2.2)
                                                          * MIDI: CLOCK OUT, AUTO CHANNEL, NOTES OUT, CC OUT, THRU, REMOTE) */
 
@@ -1729,7 +1730,7 @@ static int test_menu_tabs(void)
     hold(B_HOME);
     bad += check("MENU: HOME pressed closes it, held too (no reopen); held opens it again at the same tab and row",
                  ok && ui.menu == 1 && ui.menu_sel == MI_USB);
-    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); /* SYSTEM: past Diagnostics, End Performance and Projects to About */
+    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); /* SYSTEM: past Diagnostics and Projects to About */
     ok = ui.menu_sel == MI_ABOUT;
     frame();
     ok &= oct_leds() == OCT_BREATH;                     /* (OCT+ opens, OCT- does nothing: dark) */
@@ -1763,13 +1764,14 @@ static int test_menu_tabs(void)
     press(B_HOME);
     ok &= !ui.menu && ui.home;
     hold(B_HOME); ok &= ui.menu == 1 && ui.menu_sel == MI_ABOUT;   /* (opened at the tabs, ABOUT's row) */
-    for (unsigned i = 0; i < 3; i++) turn(EN_PRESET, 1);
+    for (unsigned i = 0; i < 2; i++) turn(EN_PRESET, 1);
     int diagnostics = ui.menu_sel == MI_DIAG;
     press(B_OCTUP); diagnostics &= ui.menu == 3;
+    diagnostics &= oct_leds() == (1u | OCT_BREATH);
     press(B_OCTUP); diagnostics &= ui.menu == 3;
     press(B_OCTDN); diagnostics &= ui.menu == 1 && ui.menu_sel == MI_DIAG;
-    bad += check("MENU: Diagnostics opens, resets and returns to System", diagnostics);
-    for (unsigned i = 0; i < 3; i++) turn(EN_PRESET, -1);
+    bad += check("MENU: Diagnostics opens, indicates reset, resets and returns to System", diagnostics);
+    for (unsigned i = 0; i < 2; i++) turn(EN_PRESET, -1);
     turn(EN_ALGO, -1); frame();
     {   /* a value row: OCT- and OCT+ both breathe, each while that way has a value to go to; none lit */
         uint32_t r = ui.menu_sel, want = (menu_step(r, -1) != menu_get(r) ? OCT_BREATH_DN : 0u) |
@@ -1801,6 +1803,41 @@ static int test_menu_tabs(void)
     ui_prefs &= ~PREF_ANIM_OFF;
     menu_close();
     bad += check("MENU tabs slide with ANIM ON (their strip only, settled within 6 frames), snap with ANIM OFF", ok);
+
+    ui_power_on();
+    hold(B_HOME);
+    turn(EN_PRESET, 8);
+    ok = ui.menu_sel == MI_ANIM;
+    turn(EN_PRESET, -4);
+    ok &= ui.menu_sel == MI_SCROFF;
+    turn(EN_ALGO, 3);
+    ok &= menu_tab() == MTAB_SYSTEM;
+    turn(EN_SELECT, -2);
+    ok &= menu_tab() == MTAB_CONTROL;
+    turn(EN_ALGO, -1);
+    ok &= ui.menu_sel == MI_SCROFF;
+    ui.menu_sel = MI_TUNE;
+    song.g[G_TUNE] = 0;
+    turn(EN_K1, 7);
+    ok &= song.g[G_TUNE] == 7;
+    turn(EN_K1, -1000);
+    ok &= song.g[G_TUNE] == -50;
+    host_enc[panel.enc[EN_K1]] += 20 * panel.dir[EN_K1];
+    host_enc[panel.enc[EN_K2]] += 40 * panel.dir[EN_K2];
+    frame();
+    ok &= song.g[G_TUNE] == 10;
+    ui.menu_sel = MI_ANIM;
+    menu_put(MI_ANIM, 0);
+    turn(EN_K2, -4);
+    ok &= menu_get(MI_ANIM) == 1;
+    turn(EN_K2, 4);
+    ok &= menu_get(MI_ANIM) == 0;
+    bad += check("MENU: accumulated row, tab and value detents are applied, wrapped or clamped", ok);
+    ok = 1;
+    for (i = 0; i < MI_COUNT; i++)
+        ok &= !str_eq(MI_NAME[i], "END PERFORMANCE");
+    bad += check("MENU: END PERFORMANCE is not offered", ok);
+    menu_close();
     return bad;
 }
 

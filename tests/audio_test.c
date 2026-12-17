@@ -9,6 +9,8 @@
 #define FM1_AUDIO_HALF 0x80u
 #define FM1_TICKS_PER_US 1u
 static uint32_t host_clock, host_us, host_half_reads, host_dma_advanced, host_acks, host_nest;
+static uint32_t host_init_words;
+static int32_t *host_init_buffer;
 static uint8_t host_pending;
 static volatile uint32_t t5_nested_ticks;              /* audio.c's: TIMER5 nested in the render (main.c) */
 static uint32_t fm1_ticks(void) { t5_nested_ticks = host_nest; host_clock += host_us; return host_clock; }
@@ -17,7 +19,7 @@ static void fm1_audio_ack_aux(uint8_t p) { (void)p; }
 static uint32_t fm1_audio_free_half(void) { return host_dma_advanced && host_half_reads++ > 0u; }
 static void fm1_audio_ack_half(void) { host_acks++; }
 static void fm1_audio_init(int32_t *b, uint32_t n, void (*isr)(void), uint32_t p)
-{ (void)b; (void)n; (void)isr; (void)p; }
+{ host_init_buffer = b; host_init_words = n; (void)isr; (void)p; }
 void isr_alnk0(void) {}
 #define UNDERTOW_UAC 1                                  /* audio.c taps USB audio: here into host_tap */
 static int32_t host_tap[2 * 64];
@@ -121,18 +123,48 @@ static void overload(void)
     trk_note_on(&trk[1], 72, 100);                      /* the budget full: one released voice goes */
     check("(2.5) over the budget a new note takes the quietest released voice, not the oldest",
           extra->stage == 4u && lead->stage == 3u && voices_busy() == VOICE_BUDGET);
+    {
+        track_t *victim = 0;
+        uint32_t slot;
+        fresh();
+        trk[0].p[P_VOICE] = V_UNISON;
+        trk[1].p[P_VOICE] = V_POLY;
+        trk[2].p[P_VOICE] = V_MONO;
+        trk[0].v[1].active = 1; trk[0].v[1].gate = 0;
+        trk[1].v[0].active = trk[1].v[1].active = 1;
+        trk[1].v[0].gate = trk[1].v[1].gate = 1;
+        trk[1].v[0].note = 48; trk[1].v[1].note = 60;
+        trk[2].v[1].active = trk[2].v[1].gate = 1;
+        slot = voice_victim(&trk[0], 1, &victim);
+        check("soft voice allocation skips its own tails and held POLY notes",
+              victim == &trk[2] && slot == 1u);
+        trk[1].v[1].gate = 0;
+        victim = 0;
+        slot = voice_victim(&trk[0], 1, &victim);
+        check("soft voice allocation prefers another track's released tail",
+              victim == &trk[1] && slot == 1u);
+        trk[1].v[1].active = trk[2].v[1].active = 0;
+        victim = 0;
+        slot = voice_victim(&trk[0], 1, &victim);
+        check("soft voice allocation refuses to steal a held POLY bass",
+              !victim && slot == NVOICE);
+    }
 }
 static void dma(void)
 {
     uint32_t i, expected;
     fresh();
+    audio_init();
+    check("DMA uses two 768-frame stereo halves",
+          HALF_FRAMES == 768u && sizeof abuf == 12288u && host_init_buffer == abuf && host_init_words == 1536u);
     host_pending = 0;
     fm1_alnk0_irq();
     check("an auxiliary interrupt does not render a DMA half", !host_acks && !audio_halves && !undertow_dbg.in_audio);
     host_pending = FM1_AUDIO_HALF;
-    host_us = 12000;
+    expected = HALF_FRAMES * 1000000u / FS;
+    host_us = expected * 90u / 100u;
     fm1_alnk0_irq();
-    check("one slow half records elapsed load but does not shed yet", host_acks == 1u && !shed_req && undertow_dbg.last_us == 12000u && !undertow_dbg.late);
+    check("one slow half records elapsed load but does not shed yet", host_acks == 1u && !shed_req && undertow_dbg.last_us == host_us && !undertow_dbg.late);
     fm1_alnk0_irq();
     check("a second slow half in a row requests shedding", host_acks == 2u && shed_req);
     shed_req = 0;
@@ -145,8 +177,8 @@ static void dma(void)
     fm1_alnk0_irq(); fm1_alnk0_irq();
     check("TIMER5 nested in the render counts toward the deadline", shed_req && undertow_dbg.last_us == host_us - host_nest);
     fresh();
-    host_us = 12000;
-    fm1_alnk0_irq(); host_us = 100; fm1_alnk0_irq(); host_us = 12000; fm1_alnk0_irq();
+    host_us = expected * 90u / 100u;
+    fm1_alnk0_irq(); host_us = 100; fm1_alnk0_irq(); host_us = expected * 90u / 100u; fm1_alnk0_irq();
     check("slow halves that are not consecutive do not shed", !shed_req);
     fresh();
     host_us = 580;

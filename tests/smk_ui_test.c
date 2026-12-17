@@ -510,6 +510,15 @@ static int test_menu(void)
         kv += str_eq(MI_NAME[i], "KEY VELOCITY") && MI_TAB[i] == MTAB_CONTROL;
         leds += str_eq(MI_NAME[i], "LEDS");
     }
+    {
+        uint32_t t, ok = mtab_first(MTAB_COUNT) == MI_COUNT && mtab_rows(MTAB_COUNT) == 0u;
+        for (t = 0; t < MTAB_COUNT; t++) {
+            uint32_t count = 0;
+            for (i = 0; i < MI_COUNT; i++) count += MI_TAB[i] == t;
+            ok &= count && mtab_rows(t) == count;
+        }
+        bad += check("SMK MENU: tab row counts include every row", ok);
+    }
     bad += check("SMK MENU: KEY VELOCITY in CONTROL, no LEDS row", kv == 1u && leds == 0u && MI_LEDS > MI_COUNT);
     bad += check("SMK MENU > CLOCK: INT and USB only (no TRS MIDI IN)", menu_n(MI_CLOCK) == 2u && GP[G_CLOCK].max == 1);
     menu_put(MI_KVEL, SMK_KV_HARD);
@@ -889,6 +898,41 @@ static void clk_second(void)                       /* one second of blocks, as t
     for (i = 0; i < (uint32_t)FS / CTL; i++)
         events_block(CTL);
 }
+static int test_graph_scratch(void)
+{
+    static uint16_t expected[240u * 124u];
+    uint32_t i;
+    int ok;
+    ui_power_on();
+    menu_put(MI_COLOR, UI_NEON_INDEX);
+    for (i = 0; i < NPAGES && PAGES[i].graph != GR_ADSR; i++) {}
+    if (i == NPAGES)
+        return check("graph scratch: ADSR page exists", 0);
+    ui.page = (uint8_t)i;
+    for (i = 0; i < SCOPE_N; i++)
+        scope_buf[i] = (int16_t)((int32_t)(i % 64u) * 500 - 16000);
+    scope_w = 0;
+    cv_oy = 0;
+    graph_ht = 100;
+    cv_begin(240, 124, T_BG);
+    graph_scope(T_THEME);
+    memcpy(expected, cv_px, sizeof expected);
+    cv_begin(240, 124, T_BG);
+    graph_adsr(TSEL, T_THEME);
+    memset(graph_scratch.ota, 0xA5, sizeof graph_scratch.ota);
+    cv_begin(240, 124, T_BG);
+    graph_scope(T_THEME);
+    ok = !memcmp(expected, cv_px, sizeof expected);
+    cv_begin(240, 124, T_BG);
+    graph_adsr(TSEL, T_THEME);
+    memcpy(expected, cv_px, sizeof expected);
+    memset(graph_scratch.ota, 0x5A, sizeof graph_scratch.ota);
+    cv_begin(240, 124, T_BG);
+    graph_adsr(TSEL, T_THEME);
+    ok &= !memcmp(expected, cv_px, sizeof expected);
+    return check("scope and envelope redraw after shared scratch is overwritten", ok);
+}
+
 static int test_clock_out(void)
 {
     int bad = 0;
@@ -951,6 +995,7 @@ int main(void)
     bad += test_pad_chord();
     bad += test_shift();
     bad += test_master();
+    bad += test_graph_scratch();
     bad += test_clock_out();
     printf("%s\n", bad ? "SMK UI TEST FAILED" : "smk ui test passed");
     return bad != 0;

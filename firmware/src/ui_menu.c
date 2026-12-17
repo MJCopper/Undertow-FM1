@@ -600,7 +600,8 @@ static void menu_close(void)
  * (ui_input.c). (The footer says ALGO TAB only: a fourth hint would not fit) */
 static void menu_move(int32_t s)                       /* PRESETS: the next / previous row of the tab */
 {
-    uint32_t t = menu_tab(), f = mtab_first(t), n = mtab_rows(t), k = (ui.menu_sel - f + (s > 0 ? 1u : n - 1u)) % n;
+    uint32_t t = menu_tab(), f = mtab_first(t), n = mtab_rows(t);
+    uint32_t k = (uint32_t)((int32_t)(ui.menu_sel - f) + s % (int32_t)n + (int32_t)n) % n;
     ui.menu_sel = (uint8_t)(f + k);
     ui.menu_row[t] = (uint8_t)k;
 }
@@ -608,7 +609,7 @@ static void menu_tab_go(int32_t s)                     /* ALGORITHM, SELECT: the
 {
     uint32_t t = menu_tab(), k;
     ui.menu_row[t] = (uint8_t)(ui.menu_sel - mtab_first(t));
-    t = (t + (s > 0 ? 1u : MTAB_COUNT - 1u)) % MTAB_COUNT;
+    t = (uint32_t)((int32_t)t + s % (int32_t)MTAB_COUNT + (int32_t)MTAB_COUNT) % MTAB_COUNT;
     k = ui.menu_row[t] < mtab_rows(t) ? ui.menu_row[t] : 0u;
     ui.menu_sel = (uint8_t)(mtab_first(t) + k);
 }
@@ -658,8 +659,6 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
     } else if (up) {
         if (ui.menu_sel == MI_PROJECTS) {
             menu_close();ui.home=1;open_family(FAM_SAVE);
-        } else if (ui.menu_sel == MI_ENDPERF) {
-            transport_stop_now();gen_exit();menu_close();ui.force=1;
         } else if (ui.menu_sel == MI_PANEL) {
             panel_setup();
             scrn.idle = fm1_ms;                         /* (SCREEN OFF: its own loop had the input) */

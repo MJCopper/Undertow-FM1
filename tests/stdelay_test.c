@@ -552,6 +552,12 @@ static void demo(const char *dir, const char *name, int16_t mode, int chorus)
 
 int main(int argc, char **argv)
 {
+    fresh(DM_MONO);
+    song.g[G_BPM] = 40;
+    song.g[G_DTIME] = 0;
+    check("slow quarter-note delay clamps to the shortened line", delay_samples() == 54783u);
+    song.g[G_BPM] = 120;
+    check("shorter quarter-note delay retains its tempo timing", delay_samples() == div_samples(0));
     test_mono_identical();
     test_phaser_wrap();
     test_sides();

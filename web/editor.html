@@ -650,13 +650,46 @@ const UndertowBinary = (() => {
 // SPDX-License-Identifier: GPL-3.0-only
 // Shared checksums and MIDI-safe binary packing for projects and backups.
 const fail = message => { throw new Error(message); };
+const CRC_TABLE = new Uint32Array([
+  0x00000000, 0x1db71064, 0x3b6e20c8, 0x26d930ac,
+  0x76dc4190, 0x6b6b51f4, 0x4db26158, 0x5005713c,
+  0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c,
+  0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c
+]);
 function crc32(input) {
   let c = 0xffffffff;
-  for (const b of input) { c ^= b; for (let j = 0; j < 8; j++) c = (c >>> 1) ^ ((c & 1) ? 0xedb88320 : 0); }
+  for (const b of input) {
+    c ^= b;
+    c = (c >>> 4) ^ CRC_TABLE[c & 15];
+    c = (c >>> 4) ^ CRC_TABLE[c & 15];
+  }
   return (~c) >>> 0;
 }
-function pack7(a) { const out = []; for (let p = 0; p < a.length; p += 7) { const part = a.slice(p, p + 7); out.push(part.reduce((m, b, i) => m | (b >> 7) << i, 0), ...Array.from(part, b => b & 127)); } return out; }
-function unpack7(a) { const out = []; for (let p = 0; p < a.length;) { const m = a[p++], k = Math.min(7, a.length - p); if (!k || m >> k) fail('Invalid packed data.'); for (let j = 0; j < k; j++) out.push(a[p++] | (m >> j & 1) << 7); } return new Uint8Array(out); }
+function pack7(a) {
+  const out = [];
+  for (let p = 0; p < a.length; p += 7) {
+    let mask = 0;
+    const at = out.length;
+    out.push(0);
+    for (let i = 0; i < 7 && p + i < a.length; i++) {
+      const b = a[p + i];
+      mask |= (b >> 7) << i;
+      out.push(b & 127);
+    }
+    out[at] = mask;
+  }
+  return out;
+}
+function unpack7(a) {
+  const out = new Uint8Array(a.length - Math.ceil(a.length / 8));
+  let o = 0;
+  for (let p = 0; p < a.length;) {
+    const m = a[p++], k = Math.min(7, a.length - p);
+    if (!k || m >> k) fail('Invalid packed data.');
+    for (let j = 0; j < k; j++) out[o++] = a[p++] | (m >> j & 1) << 7;
+  }
+  return out;
+}
 
 // Legacy archive tags are read-only compatibility identifiers. New exports
 // always carry the Undertow name; checksums and binary payloads are unchanged.

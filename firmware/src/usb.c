@@ -80,23 +80,25 @@ static struct {
 
 #if UNDERTOW_UAC
 /* USB audio input. I2S and USB clocks drift independently; packet sizes keep
- * the render-start fill inside this band. A 192-frame startup reserve (~4.35 ms)
- * gives USB more jitter tolerance without changing I2S latency or ring storage.
- * Capacity must cover the high-water band, a complete render and a USB packet. */
+ * the render-start fill inside this band. Capacity must cover the high-water
+ * band, a complete render and a USB packet. The 48 kHz reserve is smaller to
+ * leave room for the resampled 768-frame render without enlarging the ring. */
 #define UA_N 1024u               /* ring, stereo frames (4 KiB) */
 #define UA_PRIME 192u
 #define UA_LO 160u
-#define UA_HI 224u
+#define UA_HI 204u
 _Static_assert(UA_LO <= UA_PRIME && UA_PRIME <= UA_HI, "USB reserve is inside its drift band");
 #define UAC_RATE 44100u
 #if UNDERTOW_UAC_48K
-/* 48 kHz: the same times in 48 kHz frames (x 160 / 147); the render size scales likewise */
-#define UA_PRIME48 209u
-#define UA_LO48 174u
-#define UA_HI48 244u
+/* 48 kHz frames; the render size scales by 160 / 147. */
+#define UA_PRIME48 124u
+#define UA_LO48 108u
+#define UA_HI48 132u
 #define UA_REND48 ((HALF_FRAMES * 160u + 146u) / 147u)
 #define UA_MAXF 49u              /* frames in the largest packet: 48 + 1 */
-_Static_assert(UA_HI48 + UA_REND48 + UA_MAXF < UA_N, "the ring holds the band, a render and a packet (48 kHz)");
+_Static_assert(UA_LO48 <= UA_PRIME48 && UA_PRIME48 <= UA_HI48, "USB reserve is inside its 48 kHz drift band");
+/* The block-space check can reserve four frames more than a 32-frame block produces. */
+_Static_assert(UA_HI48 + UA_REND48 + UA_MAXF + 4u < UA_N, "the ring holds the band, a render and a packet (48 kHz)");
 #else
 #define UA_MAXF 46u              /* frames in the largest packet */
 #endif

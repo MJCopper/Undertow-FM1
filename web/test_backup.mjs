@@ -2,8 +2,27 @@
 import assert from 'node:assert/strict';
 import {captureBackup,readBackup,restoreBackup,BACKUP_IDS,bkU32,bkCrc,bkPack} from './fm1backup.js';
 import {pack7,unpack7,crc32} from './fm1binary.js';
+const crcReference=input=>{let c=0xffffffff;for(const b of input){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (~c)>>>0;};
+const packReference=a=>{const out=[];for(let p=0;p<a.length;p+=7){const part=a.slice(p,p+7);out.push(part.reduce((m,b,i)=>m|(b>>7)<<i,0),...Array.from(part,b=>b&127));}return out;};
+assert.equal(crc32(new TextEncoder().encode('123456789')),0xcbf43926);
+assert.equal(crc32([]),0);
+for(const n of [...Array.from({length:81},(_,i)=>i),255,256,257,1024,16128]){
+ const data=Uint8Array.from({length:n+2},(_,i)=>(i*157+(i>>2)*53+129)&255).subarray(1,n+1);
+ assert.equal(crc32(data),crcReference(data));
+ assert.equal(crc32(data.values()),crcReference(data));
+ assert.deepEqual(pack7(data),packReference(data));
+ assert.deepEqual(pack7(Array.from(data)),packReference(Array.from(data)));
+ assert.deepEqual(unpack7(pack7(data)),data);
+}
 const bytes=Uint8Array.from({length:1024},(_,i)=>i&255);
 assert.deepEqual(unpack7(pack7(bytes)),bytes);
+for(let n=1;n<=7;n++){
+ const data=Uint8Array.from({length:n},(_,i)=>i%2?i:128+i),packed=pack7(data);
+ assert.deepEqual(unpack7(Uint8Array.from([0,...packed,0]).subarray(1,-1)),data);
+ assert.throws(()=>unpack7([1<<n,...packed.slice(1)]),/Invalid packed data/);
+}
+assert.throws(()=>unpack7([0]),/Invalid packed data/);
+assert.throws(()=>unpack7([0,1,2,3,4,5,6,7,0]),/Invalid packed data/);
 const calls=[];
 const manifest=ids=>[1,0,ids.length,...ids.flatMap(id=>[id,...bkU32(id<2||id===44?1:0),...bkU32(id<2||id===44?bkCrc(Uint8Array.of(id)):0)])];
 const request=async ([cmd,args])=>{

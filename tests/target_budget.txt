@@ -89,6 +89,8 @@ gen_audio 14
 gen_event 82
 # Marker tracking adds three instructions per note to detect an octave change.
 gen_pitch 26
+# Octave processes at most eight retained drum lanes per note event, without per-lane calls.
+gen_pitch_lanes 25
 gen_note_effects 0
 gen_thin 0
 # Two more loop instructions check for retained drum-lane hits.

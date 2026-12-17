@@ -41,7 +41,7 @@ Saved serial `status` output from an existing compatible console build is also a
 
 Stage maxima can occur in different blocks: do not add their maxima and call that a measured worst audio half. Timed stages are the usual mixer path; effect-tail cleanup takes a separate path. `audio_max_us` and `audio_late` remain the full audio-half checks. Instrumentation adds overhead; compare an instrumented run with normal-build audio counters before drawing close-to-deadline conclusions.
 
-At 44.1 kHz the current 512-frame half lasts about 11,610 microseconds. For older 128-, 256-, 384-, or 448-frame captures, pass `--half-frames 128` or `--baseline-half-frames 128`. The report calculates peak deadline usage and flags late buffers. Aim for useful headroom, rather than only an average CPU figure.
+At 44.1 kHz the current 768-frame half lasts about 17,415 microseconds. For older 128-, 256-, 384-, 448- or 512-frame captures, pass the matching `--half-frames` or `--baseline-half-frames` value. The report calculates peak deadline usage and flags late buffers. Aim for useful headroom, rather than only an average CPU figure.
 
 ## Repeatable checks
 
@@ -83,7 +83,7 @@ Core 1 and Core 2 show smoothed audio workload as a share of one audio
 buffer interval. Core 1 includes interrupt time during the render and
 excludes time waiting for Core 2. Core 2 measures the track jobs it runs.
 AUDIO PEAK US measures the entire render interval, including the wait and
-interrupt work. Compare this with the roughly 11,610 us audio deadline.
+interrupt work. Compare this with the roughly 17,415 us audio deadline.
 
 For the complex groove test, use the peak trace build
 (`UNDERTOW_PEAK_TRACE=1 UNDERTOW_CAST=0 ./build.sh --release 1.4`).

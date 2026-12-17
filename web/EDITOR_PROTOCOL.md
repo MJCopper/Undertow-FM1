@@ -860,8 +860,8 @@ from an experimental firmware is not a SONG or preference capability.
 Command 33 remains SONG. Older editors can ignore the additional INFO bytes.
 
 `uiCaps`: bit 0 palette, bit 1 font weight (retired: firmware since the 1.0 UI has one
-weight and no longer sets it), bit 2 reserved for a MIDI monitor, bit 3 favorites, (Undertow #27) bit 4 COLORS
-(THEME CUSTOM, cmd 39, below). This build advertises 25 (palette, favorites, COLORS).
+weight and no longer sets it), bit 2 reserved for a MIDI monitor, bit 3 favorites, (Undertow #27) bit 4 COLORS.
+Palette and COLORS are unsupported; monitor and favorites depend on build options.
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
@@ -870,12 +870,11 @@ weight and no longer sets it), bit 2 reserved for a MIDI monitor, bit 3 favorite
 | 36 UI_PALETTES | none | count, count × name string |
 | 37 FAV_GET | engine, start v14, count 1..32 | rc; on success: engine, start v14, count, count × on/off |
 | 38 FAV_SET | engine, preset v14, on/off | rc; when applied: engine, preset v14, on/off |
-| 39 COLORS (Undertow #27) | none, or op [, look, pack7 colours] | rc, flags, look, pack7 colours (THEME CUSTOM, below) |
+| 39 COLORS (Undertow #27) | none, or op [, look, pack7 colours] | rc 2, then three zero bytes (unsupported) |
 
-UI_SET ids: 0 palette (0..count-1, the order of UI_PALETTES: GREY GREEN AMBER ICE VIOLET ROSE PAPER
-HI-CON NIGHT MONO; 1.0.2: GREY is the MONO of 1.0.1, MONO a new black and white palette; Undertow: UNDERTOW HI-CON PAPER
-CRYPT NEON QUARK, and (#27) CUSTOM last while a set is stored), 1 font (retired: rc 2), 2 reserved, 3 preset filter (0 all, 1 favorites). Unsupported state
-fields are 127.
+UI_SET ids: 0 palette (unsupported: rc 2), 1 font (retired: rc 2), 2 monitor when built,
+3 preset filter when favorites are built (0 all, 1 favorites). Unsupported state fields are 127,
+except the retained palette field.
 Both u28 signatures are four least-significant-first 7-bit bytes; compare them
 to refresh changed favorites and user slots. Factory references use stable
 engine/preset ids; engine NENGINES denotes a user slot. An empty user slot
@@ -991,41 +990,12 @@ SOUND), only as it was loaded (an edited one refused); op 9 puts any preset or u
 takes the entry's sound with it, a COPY+ copies it. The editor marks an entry with a sound as the device does, its
 tile's top right corner cut.
 
-## THEME CUSTOM (39; Undertow #27)
+## Theme and custom colours
 
-MENU › DISPLAY › THEME has the user's colours as its last value, CUSTOM, once the editor has stored a set (after
-Undertow 1.6's CUSTOM palette and its PALETTE_GET / PALETTE_SET by Leo Kuroshita; Undertow's 80 is PERFORM, so here one
-command does both). A set is eleven colours: BG SURF TEXT THEME ACCENT, then the six tracks' (T1..T6), each RGB565,
-22 bytes low byte first as the device stores them and sent as pack7 (26 bytes; Undertow sends three 7-bit bytes a
-colour, which costs the FM-1 more code), and a look: the built-in THEME (0..5, the order of
-`UI_PALETTES`) whose faces and widgets it wears (CRYPT's pixel letters and skulls, NEON's chrome and sun, QUARK's
-brackets; UNDERTOW, HI-CON and PAPER: BLOCKS). The device derives the other tokens from the five as for its own palettes
-(`firmware/src/gfx.c` `palette_set`); a look's art keeps its own colours (CRYPT's flame, NEON's sun bands). `uiCaps`
-bit 4 says the device has it; firmware without it answers no COLORS.
-
-| cmd | Request args | Reply args |
-| --- | --- | --- |
-| 39 COLORS | none: the state; op 0 show: 0, look, pack7 colours; op 1 store: 1, look, pack7 colours; op 2 remove: 2; op 3 drop what is shown: 3 | rc, flags (bit 0 a set stored, bit 1 in use), look, then pack7 colours: the stored set (none stored: flags 0, look 0, the bytes as they are) |
-
-Op 0 shows the colours in that look at once and stores nothing (RAM only; the device's THEME, op 3 or a restart bring
-back the THEME in use). Op 1 stores them, makes CUSTOM the THEME in use and saves like `UI_SET` (rc 0 saved, 3 RAM
-only, 4 saved at STOP). Op 2 removes the set: the look's own colours are in use (THEME stays the look), saved the same
-way. rc 1: arguments (other than none, 1 or 28 bytes; an op past 3; a look past 5; pack7 that is not 22 bytes);
-nothing changes. **The device takes any colours**: the editor warns of those hard to read (`web/editor.html` `colorWarnings`:
-TEXT on BG and on SURF below 4.5:1, THEME and ACCENT on BG below 3:1, a track's colour on BG below 3:1; no
-THEME of the device's falls short). With colours nobody can read, the way back is op 2, or the device's MENU: hold HOME,
-THEME is the first row of the first tab (DISPLAY), a knob turn picks a built-in THEME.
-
-While a set is stored, CUSTOM is the last name of `UI_PALETTES` (cmd 36: count 7), `UI_SET` id 0 and `MENU_SET` id 0
-take 6, `UI_STATE`'s palette byte is 6 while it is in use, and MENU_DESC id 0 has seven values. With none stored: six,
-and `UI_SET` 0 with 6 answers rc 1.
-
-Stored with the settings (object 1: a full backup carries it), in favourites bytes no engine uses: the eleven colours
-low byte first at `factory[14][8..29]` (DRUM-X's row past its presets; `eng_drumx.c` keeps them at 64 at most),
-`factory[15][14]` bit 0 a set stored, bit 1 in use, bits 2..4 the look; read only once the old scenes are freed
-(`factory[15][24]` 0xA5, every unit since phase 5). In use, the settings' palette field is the look: firmware before
-shows that THEME and keeps the bytes, so a round trip through it loses nothing. Settings of before have the bytes 0:
-no set, nothing changes.
+The current firmware uses UNDERTOW and does not offer theme selection or custom colours on the
+device or in the editor. `UI_PALETTES` (36) lists only UNDERTOW, `UI_SET` (35) for the palette
+returns rc 2 (unsupported), and MENU setting id 0 is retired. `COLORS` (39) also returns rc 2
+followed by three zero bytes; the corresponding capability bits are clear.
 
 ## MENU settings (72, 73; 1.0.4)
 
@@ -1054,7 +1024,7 @@ is told: no list of settings is fixed in the editor. INFO advertises `4E 01 coun
   both), and saved through the same settings record (`settings_save`; unchanged values write nothing). If the
   device shows the MENU page, it redraws with the new value. There is no push: an editor that wants to follow
   changes made on the device reads MENU_DESC again (for instance when its settings page opens).
-- CALIBRATION and ABOUT have no value and are not offered. COLOR (id 0) is the same setting as `UI_SET` id 0.
+- CALIBRATION and ABOUT have no value and are not offered. COLOR (id 0) is retired.
 - **tab** (1.0.5): the MENU shows its settings in tabs (ALGORITHM steps between them on the device). After the
   names (kind 0) or the unit (kind 1) the reply carries the item's tab: its index (0.., the device's tab order,
   left to right) and its name (≤ 12 characters). An editor that wants the device's grouping shows the items by tab,
@@ -1065,33 +1035,34 @@ is told: no list of settings is fixed in the editor. INFO advertises `4E 01 coun
   A tab may hold items with no value that are not offered (this firmware: SYSTEM also holds CALIBRATION and ABOUT).
   For a kind it does not know, an editor cannot find the tab (it does not know that kind's bytes).
 
-This firmware (count 19; tabs 0 DISPLAY, 1 CONTROL, 2 AUDIO, 3 SYSTEM; 1.0.5 had the first 12, 1.1 the first 15, 1.2
-before SCALE LEDS the first 16, before SCREEN OFF the first 17; Undertow before #27 the first 16, 2.0 to 2.2 the first 18; the SMK-37 build has
-KEY VELOCITY, id 18, before PLAYHEAD and no LEDS). (Undertow U2) STYLE, id 1, and FX LATCH, id 7, are retired:
+This firmware has 18 entries with USB SERIAL built, or 17 without it; tabs 0 DISPLAY, 1 CONTROL,
+2 AUDIO, 3 SYSTEM. The SMK-37 build has KEY VELOCITY, id 18, before PLAYHEAD and no LEDS.
+THEME, id 0, STYLE, id 1, and FX LATCH, id 7, are retired:
 BLOCKS is the only look, and a locked FX layer (SHIFT + FX) latches. Their ids stay unused (a MENU_SET to one answers
 rc 1), and the indexes after them are lower than before:
 
+The indexes below are for FM-1 with USB SERIAL built; omitted items shift later indexes.
+
 | index | id | name | kind | values (min 0) | default | tab |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | THEME (Undertow's COLOR) | 0 | 0..5: UNDERTOW HI-CON PAPER CRYPT NEON QUARK (the order of `UI_PALETTES`); (#27) 6 CUSTOM while a set is stored | UNDERTOW (a new unit) | 0 DISPLAY |
-| 1 | 2 | LARGE | 0 | 0 OFF, 1 ON | OFF | 0 DISPLAY |
-| 2 | 3 | ANIM | 0 | 0 ON, 1 OFF | ON | 0 DISPLAY |
-| 3 | 4 | LEDS | 0 | 0 OFF, 1 DIM LO, 2 DIM HI, 3 INV (darkest first, as the menu steps them) | DIM HI | 0 DISPLAY |
-| 4 | 5 | HOLD | 0 | 0 "0.3 s", 1 "0.4 s", 2 "0.5 s", 3 "0.6 s" | 0.4 s | 1 CONTROL |
-| 5 | 6 | KNOB ACCEL | 0 | 0 OFF, 1 ON | OFF | 1 CONTROL |
-| 6 | 8 | BPM LOCK | 0 | 0 OFF, 1 ON | ON (Undertow: turned on once on every unit) | 1 CONTROL |
-| 7 | 9 | SPEAKER EQ | 0 | 0 FLAT, 1 LOWCUT, 2 BASS+ | FLAT | 2 AUDIO |
-| 8 | 10 | USB LEVEL | 0 | 0 MASTER, 1 FIXED | MASTER | 2 AUDIO |
-| 9 | 11 | USB SERIAL | 0 | 0 ON, 1 OFF | ON | 3 SYSTEM |
-| 10 | 12 | CLICK | 0 | 0 OFF, 1 REC, 2 ON (1.1) | OFF | 2 AUDIO |
-| 11 | 13 | CLICK LEVEL | 0 | 0 LOW, 1 MID, 2 HIGH (1.1) | MID | 2 AUDIO |
-| 12 | 14 | COUNT-IN | 0 | 0 OFF, 1 "1 BAR", 2 "2 BARS" (1.1) | OFF | 2 AUDIO |
-| 13 | 15 | RESTORE LAST | 0 | 0 ON, 1 OFF (1.2) | ON | 3 SYSTEM |
-| 14 | 16 | SCALE LEDS | 0 | 0 OFF, 1 ON (1.2) | OFF | 1 CONTROL |
-| 15 | 17 | SCREEN OFF | 0 | 0 NEVER, 1 "5 MIN", 2 "15 MIN", 3 "30 MIN", 4 "60 MIN" (1.1.5) | 30 MIN | 0 DISPLAY |
-| 16 | 19 | PLAYHEAD | 0 | 0 THEME, 1 LINE (Undertow #27) | THEME | 0 DISPLAY |
-| 17 | 20 | RETURN | 0 | 0 SNAP, 1 "1 BEAT", 2 "1 BAR" (Undertow 2.0) | 1 BAR | 1 CONTROL |
-| 18 | 21 | KEEP SENDS | 0 | 0 OFF, 1 ON (Undertow 2.5): ON, a sound load keeps the track's CHORUS DELAY REVERB sends | OFF | 1 CONTROL |
+| 0 | 2 | LARGE | 0 | 0 OFF, 1 ON | OFF | 0 DISPLAY |
+| 1 | 3 | ANIM | 0 | 0 ON, 1 OFF | ON | 0 DISPLAY |
+| 2 | 4 | LEDS | 0 | 0 OFF, 1 DIM LO, 2 DIM HI, 3 INV (darkest first, as the menu steps them) | DIM HI | 0 DISPLAY |
+| 3 | 5 | HOLD | 0 | 0 "0.3 s", 1 "0.4 s", 2 "0.5 s", 3 "0.6 s" | 0.4 s | 1 CONTROL |
+| 4 | 6 | KNOB ACCEL | 0 | 0 OFF, 1 ON | OFF | 1 CONTROL |
+| 5 | 8 | BPM LOCK | 0 | 0 OFF, 1 ON | ON (Undertow: turned on once on every unit) | 1 CONTROL |
+| 6 | 9 | SPEAKER EQ | 0 | 0 FLAT, 1 LOWCUT, 2 BASS+ | FLAT | 2 AUDIO |
+| 7 | 10 | USB LEVEL | 0 | 0 MASTER, 1 FIXED | MASTER | 2 AUDIO |
+| 8 | 11 | USB SERIAL | 0 | 0 ON, 1 OFF | ON | 3 SYSTEM |
+| 9 | 12 | CLICK | 0 | 0 OFF, 1 REC, 2 ON (1.1) | OFF | 2 AUDIO |
+| 10 | 13 | CLICK LEVEL | 0 | 0 LOW, 1 MID, 2 HIGH (1.1) | MID | 2 AUDIO |
+| 11 | 14 | COUNT-IN | 0 | 0 OFF, 1 "1 BAR", 2 "2 BARS" (1.1) | OFF | 2 AUDIO |
+| 12 | 15 | RESTORE LAST | 0 | 0 ON, 1 OFF (1.2) | ON | 3 SYSTEM |
+| 13 | 16 | SCALE LEDS | 0 | 0 OFF, 1 ON (1.2) | OFF | 1 CONTROL |
+| 14 | 17 | SCREEN OFF | 0 | 0 NEVER, 1 "5 MIN", 2 "15 MIN", 3 "30 MIN", 4 "60 MIN" (1.1.5) | 30 MIN | 0 DISPLAY |
+| 15 | 19 | PLAYHEAD | 0 | 0 THEME, 1 LINE (Undertow #27) | THEME | 0 DISPLAY |
+| 16 | 20 | RETURN | 0 | 0 SNAP, 1 "1 BEAT", 2 "1 BAR" (Undertow 2.0) | 1 BAR | 1 CONTROL |
+| 17 | 21 | KEEP SENDS | 0 | 0 OFF, 1 ON (Undertow 2.5): ON, a sound load keeps the track's CHORUS DELAY REVERB sends | OFF | 1 CONTROL |
 
 PLAYHEAD (id 19, Undertow #27): THEME draws the THEME's figure at the playhead on HOME's selected lane (CRYPT's torch,
 NEON's car, QUARK's collision), LINE the playhead's line only; UNDERTOW, HI-CON and PAPER draw no figure either way.

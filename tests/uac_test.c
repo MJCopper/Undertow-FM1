@@ -5,7 +5,7 @@
  *                class codes, the UAC1 chain (AC header collection, terminals, AS general, type I
  *                format: 44100 and 48000 Hz, the isochronous endpoint: 49 frames), the IADs; with and
  *                without CDC (-DT_CDC=0/1)
- *   ring         uac_render_start / uac_tap (the audio ISR) against uac_packet (TIMER5): renders of 256
+ *   ring         uac_render_start / uac_tap (the audio ISR) against uac_packet (TIMER5): renders of HALF_FRAMES
  *                frames at the I2S rate, as late as the load makes them, packets at 1 kHz: sizes 43..46,
  *                44.1 on average, every frame delivered in order (bit for bit: 44.1 kHz is not resampled),
  *                then an underrun (repeats), an overrun (drops, the ring never overfills) and a restart.
@@ -321,6 +321,9 @@ static void test_ring(void)
     snprintf(s, sizeof s, "1000 packets, %.1f ms renders: mean %.3f, no glitch", REND_MAX / 1e6, (double)sum / npk);
     check(s, (double)sum / npk > 44.0 && (double)sum / npk < 44.25 && cons_bad == 0 && cons_rep == 0 &&
           uac.underruns + uac.overruns == base_p);
+    run(5000, REND_MIN, 1, 1);
+    check("44.1 kHz: fast renders after slow renders have no glitch",
+          cons_bad == 0 && cons_rep == 0 && uac.underruns + uac.overruns == base_p);
 
     base_p = uac.underruns;
     run(30, 0, 0, 1);                                   /* the render stops (a crash would; a stuck ISR) */
@@ -332,8 +335,10 @@ static void test_ring(void)
     check("consumer stopped 40 ms: overruns counted, the ring never overfills", uac.overruns > base_p &&
           ua_w - ua_r <= UA_N);
     uac_stream(0);
-    run(10, 0, 1, 1);
-    check("alt 0: nothing fed, nothing taken", ua_w - ua_r <= UA_N && !uac.feed);
+    run((uint32_t)(HALF_FRAMES * 1000.0 / FS_DEV) + 2u, 0, 1, 1);
+    base_p = ua_w;
+    run((uint32_t)(HALF_FRAMES * 1000.0 / FS_DEV) + 2u, 0, 1, 1);
+    check("alt 0: nothing fed, nothing taken", ua_w == base_p && ua_w - ua_r <= UA_N && !uac.feed);
     uac_stream(1);
     uac.flowing = 1;
     cons_n = 0;
@@ -770,6 +775,9 @@ static void test_ring48(void)
         run(1, REND_MAX, 1, 1);
     snprintf(s, sizeof s, "  1000 packets, %.1f ms renders: no glitch", REND_MAX / 1e6);
     check(s, bad48 == 0 && uac.underruns + uac.overruns == base_p);
+    run(5000, REND_MIN, 1, 1);
+    check("48 kHz: fast renders after slow renders have no glitch",
+          bad48 == 0 && uac.underruns + uac.overruns == base_p);
 
     /* a slow I2S clock: the ring drains, packets one frame shorter now and then */
     fs_dev = 44085.0;
@@ -810,7 +818,7 @@ static void test_ring48(void)
     uac_rate_set(44100);
 }
 
-/* Four missing producer milliseconds fit the reserve at either stream rate. */
+/* Check the startup reserves against missing producer milliseconds. */
 static void test_reserve(void){
  for(unsigned rate=0;rate<2;rate++){
 #if !UNDERTOW_UAC_48K
@@ -824,17 +832,44 @@ static void test_reserve(void){
   ua_r=0;ua_w=prime;uac.fill_min=prime;
   for(unsigned i=0;i<prime;i++)ua_ring[UA_AT(i)]=i;
   uint32_t packet[UA_MAXF];unsigned count=0;
-  for(unsigned ms=0;ms<4;ms++)count+=uac_packet(packet);
-  check(rate?"48 kHz reserve covers a 4 ms producer gap":"44.1 kHz reserve covers a 4 ms producer gap",
-        !uac.underruns&&count==(rate?192u:176u)&&ua_w>ua_r);
+  unsigned gap=rate?2u:4u;
+  for(unsigned ms=0;ms<gap;ms++)count+=uac_packet(packet);
+  check(rate?"48 kHz reserve covers a 2 ms producer gap":"44.1 kHz reserve covers a 4 ms producer gap",
+        !uac.underruns&&count==(rate?96u:176u)&&ua_w>ua_r);
  }
  memset(&uac,0,sizeof uac);ua_r=ua_w=0;
+}
+
+static void test_full_render(void)
+{
+    unsigned ok = 1;
+    for (unsigned rate = 0; rate < 2; rate++) {
+        unsigned phases = rate ? 160u : 1u;
+        for (unsigned phase = 0; phase < phases; phase++) {
+            memset(&uac, 0, sizeof uac);
+            memset(&rs, 0, sizeof rs);
+            rs.ph = phase;
+            uac.feed = 1;
+            uac.ring48 = (uint8_t)rate;
+            ua_r = 0;
+            ua_w = (rate ? UA_HI48 : UA_HI) + UA_MAXF;
+            for (unsigned i = 0; i < HALF_FRAMES / 32u; i++)
+                render_block();
+            ok &= !uac.overruns && ua_w - ua_r <= UA_N;
+        }
+        check(rate ? "48 kHz: full render fits at maximum fill for every phase" :
+                     "44.1 kHz: full render fits at maximum fill", ok);
+    }
+    memset(&uac, 0, sizeof uac);
+    memset(&rs, 0, sizeof rs);
+    ua_r = ua_w = prod_n = 0;
 }
 
 int main(void)
 {
     printf("-- USB audio input, CDC %s\n", T_CDC ? "on" : "off");
     test_reserve();
+    test_full_render();
     test_descriptors();
     test_ring();
     test_rate();

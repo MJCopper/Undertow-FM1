@@ -1734,7 +1734,7 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
         fol_step(t, nn, m);                         /* ((2.1) its chord now, for the tracks following it) */
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u) {
-            nn[m] = DRUM_LANE_NOTE[i];
+            nn[m] = (uint8_t)gen_lane_pitch(s,k,i);
             vv[m] = (uint8_t)((s->acc >> i) & 1u ? 127u : vel);
             sk |= ((skip >> (8u + i)) & 1u) << m;
             m++;
@@ -1836,7 +1836,7 @@ static __attribute__((noinline,minsize)) void seq_ratchet(track_t *t, uint32_t p
 {
     const step_t *s = gn.on && gn.running && gn.event_valid[t-trk] ? &gn.event[t-trk] : &t->step[t->fire_idx];
     uint32_t hits = step_ratchet(s),skip=SEQ_REP;
-    if(gn.on&&gen_fill_active()&&(uint32_t)(t-trk)==gn.drums){
+    if(gn.on&&gen_fill_active()&&(uint32_t)(t-trk)==gn.drums&&drum_engine(t->engine)){
         skip|=1u<<8; /* fill rolls never repeat hit-mask or note-encoded kicks */
         for(unsigned i=0;i<s->n&&i<4u;i++)if(!drum_lane(s->note[i]))skip|=1u<<i;
     }
@@ -1930,7 +1930,7 @@ static __attribute__((noinline,minsize)) void seq_fire(track_t *t, uint32_t idx,
                 if (s->note[i] == t->rskip[k])
                     skip |= 1u << i;
             for (i = 0; i < NLANE; i++)
-                if (((s->hit >> i) & 1u) && DRUM_LANE_NOTE[i] == t->rskip[k])
+                if (((s->hit >> i) & 1u) && gen_lane_pitch(s,trk_index(t),i) == t->rskip[k])
                     skip |= 1u << (8u + i);
         }
         t->rskip_n = 0;
@@ -2173,9 +2173,13 @@ static void mo_ccs_out(const track_t *t, const uint8_t *cc, const uint8_t *id, c
 static __attribute__((noinline,minsize)) void mo_motion(track_t *t, uint32_t idx, uint32_t play)
 {
     uint8_t cc[MO_CCN], id[MO_CCN], v[MO_CCN];
-    uint32_t n = trk_ext(trk_index(t)) ? mo_ccs(t, cc, id, v) : 0u;
+    uint32_t n;
+    if (!motion_enabled(t))
+        return;
+    n = trk_ext(trk_index(t)) ? mo_ccs(t, cc, id, v) : 0u;
     motion_step(t, idx, &motion, play);
-    mo_ccs_out(t, cc, id, v, n);
+    if (n)
+        mo_ccs_out(t, cc, id, v, n);
 }
 /* .. the transport stops: the automation's values back (motion.c motion_end), an EXT track's CCs with them */
 static __attribute__((noinline)) void mo_motion_end(void)

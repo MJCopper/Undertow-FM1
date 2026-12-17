@@ -345,7 +345,7 @@ def check(img, syms, dis, rt):
                  f"RAM code + .ramx {rtx} B of {rt_len}")
     if ram_len - bss < 256:
         errors.append(f"general RAM headroom {ram_len - bss} B < 256 B")
-    # The 512-frame DMA halves leave a smaller reserve for static pool growth.
+    # The DMA halves leave a smaller reserve for static pool growth.
     if pool_len - pool < 1536:
         errors.append(f"pool headroom {pool_len - pool} B < 1536 B")
     return errors, notes

@@ -25,13 +25,13 @@
 enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED, MI_PREVIEW,
        MI_RETURN, MI_KEEPS, MI_KVEL, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_CLK, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_ENDPERF, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
+       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_CLK, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
 static const char *const KVEL_N[SMK_KV_N] = {"DYNAMIC", "SOFT", "HARD", "FIXED 64", "FIXED 100", "FIXED 127"};
 #else
 enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_LEDS, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED,
        MI_PREVIEW, MI_RETURN, MI_KEEPS, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_CLK, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_ENDPERF, MI_DIAG, MI_COUNT, MI_COLOR MI_SERIAL_OUT };
+       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_CLK, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR MI_SERIAL_OUT };
 #endif   /* ((Undertow U4, A3) HINTS; RESET SETTINGS, a row with no value: its dialog) */   /* ((Undertow U3, R8, R2) CLOCK, MIDI IN, TUNE: the unit's, GLOBAL's and SYSTEM's before; CPU: read) */   /* (1.1: the metronome's rows in
                                                                                              * AUDIO; 1.2: RESTORE LAST in SYSTEM, SCALE LEDS
                                                                                              * in CONTROL) */
@@ -51,7 +51,7 @@ static const char *const MI_NAME[MI_COUNT] = {"PLAYHEAD", "LARGE", "ANIM",
                                               "T1 CHANNEL", "T2 CHANNEL", "T3 CHANNEL", "T4 CHANNEL", "T5 CHANNEL", "T6 CHANNEL",
                                               "NOTES OUT", "CC OUT", "THRU", "REMOTE", "MIDI LEARN", "LEARN CLEAR",
                                               MI_SERIAL_NAME "RESTORE LAST", "CPU", "CPU CLOCK", "CALIBRATION", "RESET SETTINGS",
-                                              "ABOUT", "PROJECTS", "END PERFORMANCE", "DIAGNOSTICS"
+                                              "ABOUT", "PROJECTS", "DIAGNOSTICS"
 
 };
 /* 1.0.5: the MENU's tabs (ui_menu.c: ALGORITHM steps between them, PRESETS among one tab's rows; the editor gets a
@@ -93,7 +93,7 @@ static const uint8_t MI_TAB[MI_COUNT] = {
     MTAB_MIDI, MTAB_MIDI,                                                   /* (1.3) MIDI LEARN, LEARN CLEAR */
     MI_SERIAL_TAB MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,                    /* USB SERIAL, RESTORE LAST, (Undertow U3) CPU,
                                                                              * (Undertow) CPU CLOCK (SYSTEM's seven scroll) */
-    MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,         MTAB_SYSTEM, /* System actions */
+    MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,        /* System actions */
 
 };
 typedef char mtab_fits_ui[sizeof ui.menu_row >= MTAB_COUNT ? 1 : -1];   /* (ui.c: the row last picked per tab) */
@@ -106,10 +106,10 @@ static uint32_t mtab_first(uint32_t t)                 /* a tab's first row */
 }
 static uint32_t mtab_rows(uint32_t t)                  /* .. and how many it has */
 {
-    uint32_t i, n = 0;
-    for (i = 0; i < MI_COUNT; i++)
-        n += MI_TAB[i] == t;
-    return n;
+    uint32_t first = mtab_first(t), end = first;
+    while (end < MI_COUNT && MI_TAB[end] == t)
+        end++;
+    return end - first;
 }
 /* a row OCT+ acts on, with no value to step: CALIBRATION, RESET SETTINGS, ABOUT; (1.3) MIDI LEARN (on, the MENU closed;
  * midi_learn.c), LEARN CLEAR */
@@ -427,13 +427,15 @@ static uint32_t menu_step(uint32_t row, int32_t s)
 {
     const menu_flag_t *f = menu_flag(row);
     uint32_t v = menu_get(row), n = menu_n(row);
+    if (row == MI_COLOR)
+        s %= (int32_t)n;
+    else
+        s = clamp(s, -(int32_t)n, (int32_t)n);
     if ((f && str_eq(f->name[0], "ON")) || row == MI_HINTS || row == MI_SYNCINV)   /* (ANIM, USB SERIAL, RESTORE LAST,
                                                                                     * HINTS, SYNC INVERT: ON is their
                                                                                     * value 0) */
         s = -s;
-    if (s > 0)
-        return v + 1u < n ? v + 1u : row == MI_COLOR ? 0u : v;
-    if (s < 0)
-        return v ? v - 1u : row == MI_COLOR ? n - 1u : 0u;
-    return v;
+    if (row == MI_COLOR)
+        return (uint32_t)((int32_t)v + s + (int32_t)n) % n;
+    return (uint32_t)clamp((int32_t)v + s, 0, (int32_t)n - 1);
 }

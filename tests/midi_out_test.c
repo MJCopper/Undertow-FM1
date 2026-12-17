@@ -434,8 +434,29 @@ static int test_cc(void)
     t->p[cut] = 30;
     bad += check("  T1 EXT, CC OUT OFF: step 2's lock out as CC74 before its note, its base value back after it",
                  at_cc && at_on && at_cc < at_on && before >= 2u && lg[at_cc - 1u].d2 == c);
-    ui_mch(0) = 0;
     motion_clear(t);
+    t->p[P_PAN] = 0;
+    ok = !motion_set_event(t, 1, P_PAN, 32);
+    motion_set_enabled(t, 0);
+    motion_begin();
+    lgn = 0;
+    mo_motion(t, 1, 1);
+    mo_drain();
+    ok &= t->p[P_PAN] == 0 && !lgn && !motion_active[0][P_PAN / 32u];
+    bad += check("  EXT automation disabled: no parameter change or CC", ok);
+    motion_set_enabled(t, 1);
+    mo_motion(t, 1, 1);
+    mo_drain();
+    ok = t->p[P_PAN] == 32 && lgn == 1u && lg[0].st == 0xB0u && lg[0].d1 == 10u &&
+         lg[0].d2 == cc_value(t, P_PAN);
+    mo_motion(t, 0, 1);
+    mo_drain();
+    ok &= t->p[P_PAN] == 0 && lgn == 2u && lg[1].st == 0xB0u && lg[1].d1 == 10u &&
+          lg[1].d2 == cc_value(t, P_PAN);
+    bad += check("  EXT automation enabled: CC on the event and on loop restoration", ok);
+    motion_end();
+    motion_clear(t);
+    ui_mch(0) = 0;
     return bad;
 }
 

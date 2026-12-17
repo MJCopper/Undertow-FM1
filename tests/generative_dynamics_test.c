@@ -15,20 +15,29 @@ int main(void){
  gen_on();neutral&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0;gen_off();
  bad+=check("DYNAMICS: zero preserves exact notes and bypassed filters",neutral);
  gn.value[GN_DYNAMICS][0]=100;
- bad+=check("DYNAMICS: full Accent gives clear quarter/eighth/offbeat contrast",gen_event(t,0)->vel==127&&gen_event(t,2)->vel==127&&gen_event(t,1)->vel==20);
+ bad+=check("DYNAMICS: full Accent gives wider quarter/eighth/offbeat contrast",gen_event(t,0)->vel==127&&gen_event(t,2)->vel==127&&gen_event(t,1)->vel==1);
  gn.value[GN_DYNAMICS][0]=50;
- bad+=check("DYNAMICS: half Accent gives moderate contrast",gen_event(t,0)->vel==120&&gen_event(t,2)->vel==100&&gen_event(t,1)->vel==60);
+ bad+=check("DYNAMICS: half Accent gives stronger contrast",gen_event(t,0)->vel==127&&gen_event(t,2)->vel==116&&gen_event(t,1)->vel==44);
  gn.value[GN_DYNAMICS][0]=5;int gentle=gen_event(t,0)->vel==82&&gen_event(t,1)->vel==79;
  gn.value[GN_DYNAMICS][0]=100;t->step[0].vel=120;t->step[1].vel=5;
  bad+=check("DYNAMICS: gentle travel and MIDI limits never produce zero or overflow",gentle&&gen_event(t,0)->vel==127&&gen_event(t,1)->vel==1);
  t->step[0].vel=t->step[1].vel=80;t->step[0].flags=SF_ACCENT;
  bad+=check("DYNAMICS: explicit source accents retain their flag",(gen_event(t,0)->flags&SF_ACCENT)!=0);t->step[0].flags=0;
+ gn.value[GN_DYNAMICS][0]=0;gn.cue=GN_DROP;
+ bad+=check("DYNAMICS: DROP's automatic Accent retains its original strength",gen_event(t,0)->vel==108);
+ gn.cue=GN_MAIN;
  gn.value[GN_DYNAMICS][0]=0;int lo[2]={127,127},hi[2]={0,0};
  for(unsigned i=0;i<2048;i++)for(unsigned n=0;n<2;n++){
   gn.pass[0]=i+1;gn.value[GN_DYNAMICS][2]=n?100:50;int v=gen_event(t,0)->vel;
   if(v<lo[n])lo[n]=v;if(v>hi[n])hi[n]=v;
  }
- bad+=check("DYNAMICS: Velocity reaches +/-30 at half and the MIDI limits at full",lo[0]==50&&hi[0]==110&&lo[1]==1&&hi[1]==127);
+ bad+=check("DYNAMICS: Velocity reaches +/-40 at half and the MIDI limits at full",lo[0]==40&&hi[0]==120&&lo[1]==1&&hi[1]==127);
+ int loud=127,quiet=1;t->step[0].vel=127;
+ for(unsigned i=0;i<2048;i++){gn.pass[0]=i+1;int v=gen_event(t,0)->vel;if(v<loud)loud=v;}
+ t->step[0].vel=1;
+ for(unsigned i=0;i<2048;i++){gn.pass[0]=i+1;int v=gen_event(t,0)->vel;if(v>quiet)quiet=v;}
+ bad+=check("DYNAMICS: full Velocity varies loud and quiet source notes by up to 120",loud==7&&quiet==121);
+ t->step[0].vel=80;
  gn.locked=1;gn.lock_epoch[0]=42;unsigned locked=gen_event(t,0)->vel;int stable=1;
  for(unsigned j=0;j<64;j++){gn.pass[0]++;stable&=gen_event(t,0)->vel==locked;}gn.locked=0;
  bad+=check("DYNAMICS: LOCK keeps repeatable velocity choices",stable);

@@ -15,19 +15,19 @@ int main(void){
  gn.step=16;gn.start=1;gn.bar=1;gen_on();int tone=1;
  for(unsigned k=0;k<NTRK;k++)tone&=trk[k].p[P_FCUT]==(k<2?127:80)&&trk[k].p[P_FTYPE]==(k<2?1:0)&&trk[k].p[P_FRES]==20;
  bad+=check("DROP: the landing retains source tone even at full performance Filter depth",tone);
- bad+=check("DROP: targeted melodies gain a reverb bloom without changing drums or other sends",trk[0].p[P_REV]==81&&trk[1].p[P_REV]==81&&trk[2].p[P_REV]==8&&trk[5].p[P_REV]==8);gen_off();
+ bad+=check("DROP: targeted melodies gain a reverb bloom without changing drums or other sends",trk[0].p[P_REV]==82&&trk[1].p[P_REV]==82&&trk[2].p[P_REV]==8&&trk[5].p[P_REV]==8);gen_off();
  int restore=1;for(unsigned k=0;k<NTRK;k++)restore&=!memcmp(source[k],trk[k].p,sizeof source[k]);
  bad+=check("DROP: all source parameters restore after the render block",restore);
- int bloom=1;for(unsigned step=0;step<16;step++){gn.step=16+step;gen_on();bloom&=trk[0].p[P_REV]==81;gen_off();}
+ int bloom=1;for(unsigned step=0;step<16;step++){gn.step=16+step;gen_on();bloom&=trk[0].p[P_REV]==82;gen_off();}
  unsigned clockPeriod=div_samples(2);gn.step=31;gn.samples=clockPeriod-CTL;
  trk[0].seq_n=1;trk[0].seq_notes[0]=60;trk[0].seq_off=clockPeriod;unsigned off=trk[0].seq_off;
  gen_clock(CTL);gen_on();
- bad+=check("DROP: MAIN starts with the same tone, hold and reverb without releasing held notes",bloom&&gn.cue==GN_MAIN&&trk[0].p[P_FCUT]==127&&trk[0].p[P_FTYPE]==1&&trk[0].p[P_REV]==81&&gen_gate(&trk[0],48)==112&&trk[0].seq_n==1&&trk[0].seq_off==off);gen_off();
- int last=81,gateLast=112,release=1;for(unsigned at=0;at<FS/2;){
+ bad+=check("DROP: MAIN starts with the same tone, hold and reverb without releasing held notes",bloom&&gn.cue==GN_MAIN&&trk[0].p[P_FCUT]==127&&trk[0].p[P_FTYPE]==1&&trk[0].p[P_REV]==82&&gen_gate(&trk[0],48)==112&&trk[0].seq_n==1&&trk[0].seq_off==off);gen_off();
+ int last=82,gateLast=112,release=1;for(unsigned at=0;at<FS/2;){
   unsigned n=FS/2-at<CTL?FS/2-at:CTL;gen_clock(n);at+=n;gen_on();
-  int gate=gen_gate(&trk[0],48);release&=trk[0].p[P_REV]<=last&&trk[0].p[P_REV]>=33&&gate<=gateLast&&gate>=48;last=trk[0].p[P_REV];gateLast=gate;gen_off();
+  int gate=gen_gate(&trk[0],48);release&=trk[0].p[P_REV]<=last&&trk[0].p[P_REV]>=34&&gate<=gateLast&&gate>=48;last=trk[0].p[P_REV];gateLast=gate;gen_off();
  }
- gen_on();bad+=check("DROP: reverb input and note holds release over 0.5 seconds into MAIN",release&&gn.cue_fade==0&&trk[0].p[P_REV]==33&&gen_gate(&trk[0],48)==48&&gn.value[GN_SPACE][2]==25);gen_off();
+ gen_on();bad+=check("DROP: reverb input and note holds release over 0.5 seconds into MAIN",release&&gn.cue_fade==0&&trk[0].p[P_REV]==34&&gen_gate(&trk[0],48)==48&&gn.value[GN_SPACE][2]==25);gen_off();
  gn.step=48;gen_on();bad+=check("DROP: the retained performance Filter resumes after its soft handoff",trk[0].p[P_FCUT]==0&&trk[0].p[P_FTYPE]==1&&gn.value[GN_DYNAMICS][3]==100);gen_off();
  drop_fixture();for(unsigned j=0;j<NSTEP;j++)trk[5].step[j]=(step_t){.time=ST_REST};
  step_t drumSource[NSTEP];memcpy(drumSource,trk[5].step,sizeof drumSource);const step_t*fill=gen_event(&trk[5],12);

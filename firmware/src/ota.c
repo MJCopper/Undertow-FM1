@@ -157,7 +157,12 @@ static uint32_t ota_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_
 }
 
 static uint8_t ota_msg[8 + 32], ota_wire[2 + 48];
+#ifdef OTA_DEC_BUFFER
+#define ota_dec OTA_DEC_BUFFER
+_Static_assert(sizeof ota_dec == OTA_FRAME_MAX, "OTA decode scratch has the wrong size");
+#else
 static uint8_t ota_dec[OTA_FRAME_MAX];           /* decoded host message */
+#endif
 
 static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)   /* n <= 32 */
 {

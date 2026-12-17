@@ -21,7 +21,7 @@ static void gen_snapshot(gen_screen_t*s){
    const step_t*r=base+j<len?&trk[k].step[base+j]:0;
    if(r&&r->time==ST_NOTE&&(r->n||r->hit))s->source[k]|=(uint16_t)(1u<<j);
    if(r&&r->time==ST_TIE)s->ties[k]|=(uint16_t)(1u<<j);
-   s->original[k][j]=(uint8_t)(r&&r->n&&melodic?r->note[0]:0);
+   s->original[k][j]=(uint8_t)(r&&melodic?(r->n?r->note[0]:r->hit?DRUM_LANE_NOTE[__builtin_ctz(r->hit)]:0):0);
   }
  }
 #if UNDERTOW_PROFILE

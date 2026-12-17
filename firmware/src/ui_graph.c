@@ -16,8 +16,12 @@
 /* the height ADSR and LFO are drawn on: 100 px, or (MENU > LARGE's strip: draw_graph) the strip's ~ 56 */
 static int32_t graph_ht = 100;
 
-/* (Undertow 2.0) the envelope graphs' one buffer (ENV in every theme, ENV DEST: one is drawn at a time) */
-static int16_t eg_lv[217]; /* main-loop scratch: use spare BSS, keeping pool headroom for both boards */
+/* Graphs and OTA decoding run sequentially in the main loop, never from an ISR. */
+static union {
+    int16_t scope[SCOPE_N];
+    int16_t envelope[217];
+    uint8_t ota[640];
+} graph_scratch;
 /* (Undertow 2.0) a column under a curve from (x, y) to the foot: NEON the sun's bands (from top), QUARK a Monte Carlo fill,
  * else fill */
 static void pg_under(int32_t x, int32_t y, int32_t top, int32_t foot, uint16_t fill)
@@ -61,7 +65,7 @@ static void env_fill4(int32_t at, int32_t de, int32_t su, int32_t re, int16_t *l
  * (the knob just turned's the flame's colour) */
 static void cr_adsr(const track_t *t)
 {
-    int16_t *const lv = eg_lv;
+    int16_t *const lv = graph_scratch.envelope;
     const page_t *pg = cur_page();
     uint8_t L[37];
     int32_t rows = (graph_ht - 6) / 9, i, pt[3], hc = ui.hot_t ? (int32_t)ui.hot_col : -1;
@@ -123,6 +127,7 @@ static void cr_lfo(const track_t *t)
  * axis is the parameter value (the times themselves are exponential). */
 static void graph_adsr(const track_t *t, uint16_t c)
 {
+    int16_t *const eg_lv = graph_scratch.envelope;
     const page_t *pg = cur_page();
     int32_t a = 4 + t->p[pg->id[0]] * 50 / 127, d = 6 + t->p[pg->id[1]] * 50 / 127, r = 6 + t->p[pg->id[3]] * 60 / 127;
     int32_t top = 6 * graph_ht / 100, bot = 88 * graph_ht / 100, sus = t->p[pg->id[2]] * 1000 / 127;   /* 0..1000 */
@@ -2575,7 +2580,7 @@ static void sk_sea(void)
  * a flat line on it; MENU > SCREEN OFF keeps it from staying on the panel for hours) */
 static void graph_scope(uint16_t c)
 {
-    static int16_t snap[SCOPE_N];
+    int16_t *const snap = graph_scratch.scope;
     uint32_t w, i, trig = 0;
     int32_t cy = (int32_t)cv_h / 2, py = cy, x, peak = 1500, a = cv_h >= H_GRAPH ? 46 : cy - 6;   /* (LARGE: the strip) */
     CAST_READ();                                     /* (Undertow Studio: the sound read here, the copy's at the same block) */

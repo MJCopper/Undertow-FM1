@@ -210,7 +210,7 @@ static struct {
     int16_t bpm0, len0, div0;                           /* the tempo, LEN and DIV it opened with */
 } fr;
 static step_t fr_from[NSTEP] __attribute__((section(".pool")));   /* the steps as it opened */
-static uint16_t fr_on[FR_NON] __attribute__((section(".pool")));  /* the phrase's onsets: ms / 2 after its first */
+static uint16_t fr_on[FR_NON];                   /* the phrase's onsets: ms / 2 after its first */
 #define FE_T(e) ((e) & 0x7FFFu)
 #define FE_NOTE(e) (((e) >> 15) & 127u)
 #define FE_VEL(e) (((e) >> 22) & 127u)

@@ -133,6 +133,39 @@ static int density_on_switched_drum_pattern(void){
  }
  return ok;
 }
+static int switched_drum_rhythm_dynamics(void){
+ int ok=1;
+ for(unsigned k=0;k<NTRK;k++){
+  fresh_graph();gn.cue=GN_MAIN;gn.targets=(uint8_t)(1u<<k);gn.drums=(uint8_t)k;gn.protect=1;
+  track_t*t=&trk[k];host_preset(t,ENGI_DRUM,0);t->p[P_SLEN]=4;
+  for(unsigned j=0;j<4;j++)t->step[j]=(step_t){.time=ST_REST};
+  t->step[0]=(step_t){.time=ST_NOTE,.hit=1,.vel=80};step_t source=t->step[0];
+  host_preset(t,ENGI_FMINI,0);t->p[P_QUANT]=QN_OFF;t->p[P_SGATE]=64;
+  uint32_t period=div_samples(2);
+  gn.value[GN_RHYTHM][1]=1;seq_fire(t,3,period,0);
+  ok&=t->seq_n==1&&t->seq_notes[0]==36&&(gv.cell[k][3].fx&GF_ROTATE);
+  gn.value[GN_RHYTHM][1]=0;gn.value[GN_RHYTHM][2]=100;gn.overlay[0].active=1;
+  seq_fire(t,0,period,0);
+  ok&=t->rat_left>0&&(gv.cell[k][0].fx&GF_REPEAT);
+  unsigned hits=t->hits;t->rat_pos=step_samples(t,period,0);seq_ratchet(t,period);
+  ok&=t->hits>hits;
+  gn.overlay[0].active=0;gn.value[GN_RHYTHM][2]=0;gn.value[GN_DYNAMICS][0]=100;gn.value[GN_DYNAMICS][1]=-100;
+  seq_fire(t,0,period,0);
+  ok&=gn.event[k].vel==127&&t->seq_off==period/128u&&
+      (gv.cell[k][0].fx&(GF_ACCENT|GF_GATE))==(GF_ACCENT|GF_GATE);
+  gn.value[GN_DYNAMICS][0]=0;gn.value[GN_DYNAMICS][2]=100;
+  int varied=0;
+  for(unsigned pass=1;pass<=16;pass++){gn.pass[k]=pass;seq_fire(t,0,period,0);varied|=!!(gv.cell[k][0].fx&GF_VELOCITY);}
+  ok&=varied&&!memcmp(&source,&t->step[0],sizeof source);
+ }
+ fresh_graph();gn.cue=GN_MAIN;gn.drums=4;gn.overlay[0].active=1;
+ track_t*t=&trk[4];host_preset(t,ENGI_DRUM,0);t->p[P_SLEN]=4;
+ t->step[0]=(step_t){.time=ST_NOTE,.hit=1u|(1u<<3),.vel=80};step_set_ratchet(&t->step[0],2);
+ uint32_t period=div_samples(2);seq_fire(t,0,period,0);
+ t->rat_pos=step_samples(t,period,0);seq_ratchet(t,period);
+ ok&=t->seq_n==1&&t->seq_notes[0]==42;
+ return ok;
+}
 static int track_five_effects(void){
  int bad=0;
  for(unsigned engine=0;engine<NENGINES;engine++){
@@ -203,7 +236,7 @@ static int track_five_effects(void){
   int space=1,pan=0;
   for(unsigned pass=1;pass<=16;pass++){
    gn.pass[4]=pass;gen_on();
-   space&=t->p[P_DLY]==100&&t->p[P_REV]==100&&song.g[G_DFDBK]==60;
+   space&=t->p[P_DLY]==127&&t->p[P_REV]==127&&song.g[G_DFDBK]==60;
    pan|=t->p[P_PAN]!=0;
    gen_off();
   }
@@ -371,6 +404,7 @@ int main(int argc,char**argv){
  bad+=check("GRAPH: Density additions on T5 trigger despite source ties, chance or conditions",density_generated_notes_trigger());
  bad+=check("GRAPH: Density re-articulates held mono and legato notes on ties",density_rearticulates_tie());
  bad+=check("GRAPH: FMINI on T5 adds notes from a former drum-lane pattern",density_on_switched_drum_pattern());
+ bad+=check("GRAPH: Rhythm and Dynamics apply to retained lanes on all melodic tracks despite drum protection",switched_drum_rhythm_dynamics());
  bad+=check("GRAPH: passing crosses a longer gap and Passing/Echo use their own colours",ornament_indicators());
  bad+=check("GRAPH: Phrase End marks changed triggered notes, including rotated notes",phrase_end_indicators());
  bad+=check("GRAPH: every effect has a per-step bank marker, including shared feedback",note_effect_markers());

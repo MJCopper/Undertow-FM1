@@ -169,6 +169,10 @@ static uint32_t perf_pick(uint32_t a)
 {
     uint32_t e, best = PF_N;
     a &= PF_BUF;
+    if (!a)
+        return PF_N;
+    if (!(a & (a - 1u)))
+        return 31u - (uint32_t)__builtin_clz(a);
     for (e = 0; e < PF_M1; e++)
         if (((a >> e) & 1u) && (best == PF_N || perf_ord[e] - perf_ord[best] < 0x80000000u))
             best = e;

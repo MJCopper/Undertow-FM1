@@ -161,7 +161,10 @@ static void cast_piece(void);
 #include "project.c"
 #include "bank.c"                /* Undertow: the pattern bank (SAVE > PATTERNS) */
 #if UNDERTOW_OTA
+#define OTA_DEC_BUFFER graph_scratch.ota
 #include "ota.c"
+#undef ota_dec
+#undef OTA_DEC_BUFFER
 #include "ota_hw.c"
 #include "editor.c"              /* web editor SysEx (needs the OTA SysEx plumbing) */
 #endif

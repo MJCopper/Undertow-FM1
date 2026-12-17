@@ -165,10 +165,11 @@ static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
     uint32_t p, i, best = NVOICE, cat = 4;
     for (p = 0; p < NPART; p++) {
         track_t *t = &trk[p];
-        uint32_t mode = trk_vmode(t);
-        uint32_t low = mode == V_POLY ? lowest_held(t) : NVOICE;
+        uint32_t mode, low;
         if (soft && t == self)
             continue;
+        mode = trk_vmode(t);
+        low = !soft && mode == V_POLY ? lowest_held(t) : NVOICE;
         for (i = 0; i < NVOICE; i++) {
             const voice_t *v = &t->v[i];
             uint32_t c;
@@ -806,7 +807,7 @@ static __attribute__((noinline)) AUDIO_RAM void esync_coef(track_t *t)   /* (not
         uint32_t q = beat_samples();
         t->esync_k[0] = esync_one(q, p[P_ATK], 0);
         t->esync_k[1] = esync_one(q, p[P_DEC], 1);
-        t->esync_k[2] = esync_one(q, p[P_REL], 2);
+        t->esync_k[2] = p[P_REL] == p[P_DEC] ? t->esync_k[1] : esync_one(q, p[P_REL], 2);
     } else {                                            /* OFF: the tables, as always */
         t->esync_k[0] = ENV_LIN[p[P_ATK] & 127];
         t->esync_k[1] = ENV_EXP[p[P_DEC] & 127];

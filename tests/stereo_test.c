@@ -18,7 +18,7 @@ int main(void)
             format=d[4]==2 && d[5]==2 && d[6]==16 && d[7]==1 && (d[8]|d[9]<<8|d[10]<<16)==44100;
         if(d[1]==5 && d[2]==0x84) endpoint=(d[4]|d[5]<<8)==184;
     }
-    assert(terminal && format && endpoint && sizeof ua_ring==2048);
+    assert(terminal && format && endpoint && sizeof ua_ring==4096);
     puts("stereo: two channels, L/R placement, 16-bit 44.1 kHz, 184-byte maximum packet");
 
     host_tracks_init();

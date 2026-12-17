@@ -18,14 +18,16 @@ static uint64_t delay_tail(unsigned amount,int impulse){
  return energy;
 }
 int main(void){
- int bad=0;space_fixture();int sends=1,untargeted=1,restored=1;
+ int bad=0;space_fixture();int sends=1,untargeted=1,restored=1,last=-1,low=0,half=0,full=0;
  for(unsigned amount=0;amount<=100;amount++){
   gn.value[GN_SPACE][0]=gn.value[GN_SPACE][2]=amount;gen_on();
-  sends&=trk[0].p[P_DLY]==(int)amount&&trk[0].p[P_REV]==(int)amount;
+  int send=trk[0].p[P_DLY];
+  sends&=send>=last&&send<=127&&trk[0].p[P_REV]==send;last=send;
+  if(amount==5)low=send;if(amount==50)half=send;if(amount==100)full=send;
   untargeted&=!trk[1].p[P_DLY]&&!trk[1].p[P_REV];gen_off();
   restored&=!trk[0].p[P_DLY]&&!trk[0].p[P_REV];
  }
- bad+=check("SPACE: Throw/Reverb span full-strength sends with useful proportional low travel",sends);
+ bad+=check("SPACE: Throw/Reverb retain low control and reach maximum sends",sends&&low==5&&half==56&&full==127);
  bad+=check("SPACE: sends affect only targets and restore exact source parameters",untargeted&&restored);
  trk[0].p[P_DLY]=90;trk[0].p[P_REV]=110;gen_on();
  bad+=check("SPACE: stronger sends clamp to legal maxima",trk[0].p[P_DLY]==127&&trk[0].p[P_REV]==127);gen_off();

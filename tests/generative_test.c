@@ -141,7 +141,7 @@ int main(void) {
  bad+=check("GEN: BUILD and FILL queue independently",gn.pending==GN_BUILD&&gn.overlay[0].pending==1&&!gn.overlay[0].active);
  gen_request(GN_FILL);gen_request(GN_FILL);bad+=check("GEN: repeating pending FILL adds a bar",gn.pending==GN_BUILD&&gn.overlay[0].pending==3);
  trk[0].step[0].vel=80;gn.value[GN_DYNAMICS][0]=25;int gentle=gen_event(&trk[0],0)->vel;gn.value[GN_DYNAMICS][0]=100;
- bad+=check("GEN: accents increase gradually without binary accent flags",gentle==94&&gen_event(&trk[0],0)->vel==127&&!(gen_event(&trk[0],0)->flags&SF_ACCENT));
+ bad+=check("GEN: accents increase gradually without binary accent flags",gentle==102&&gen_event(&trk[0],0)->vel==127&&!(gen_event(&trk[0],0)->flags&SF_ACCENT));
  gn.value[GN_DYNAMICS][0]=0;gn.cue=GN_BUILD;gn.step=48;gn.start=0;gn.active_span=4;
  bad+=check("GEN: BUILD increases accents automatically",gen_event(&trk[0],0)->vel>80);gen_restore();
  step_t weak={.time=ST_NOTE,.n=1,.vel=35},strong={.time=ST_NOTE,.n=1,.vel=110,.flags=SF_ACCENT};

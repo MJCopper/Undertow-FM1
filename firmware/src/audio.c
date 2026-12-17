@@ -7,9 +7,10 @@
 /* registers: hal/fm1_audio.h */
 #define AUDIO_DIAGNOSTICS 1
 #define HALF_WORDS (HALF_FRAMES * 2u)
-#define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~93 ms whatever the half */
+#define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~87 ms */
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
 
+_Static_assert(HALF_FRAMES % CTL == 0u, "DMA halves contain whole control blocks");
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4), section(".pool")));
 
 /* diagnostics, kept across resets and UBOOT entry: read with `fm1t memr` */

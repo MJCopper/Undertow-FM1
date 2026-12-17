@@ -192,15 +192,30 @@ hardware observation. No storage format or saved data changes are involved.
 
 The take log (2,048 bytes, still 256 entries) and drum preview state (528 bytes)
 now live in `.pool` rather than `.ramx`. Undo history, recording capacity, engine
-state, effects buffers and stack guards retain their sizes. This frees 2,576 bytes
-in RAMTEXT without copying or allocating memory during playback.
+state and stack guards retain their sizes. This frees 2,576 bytes in RAMTEXT without
+copying or allocating memory during playback.
 
 Run `python3 tools/memory_report.py --check --output build/memory-report.json`
 after a firmware build. `--baseline path/to/previous.elf` adds allocation deltas
-and verifies unchanged recording, undo, effects capacities and stack boundaries.
-The current FM-1 checks require at least 2 KiB free in RAMTEXT, 1 KiB in general RAM
-and 8 KiB in the buffer pool. The report lists large allocations and separates
+and verifies unchanged recording, undo, effects capacities and stack boundaries;
+it requires a baseline with the same delay capacity.
+The current FM-1 checks require at least 2 KiB free in RAMTEXT, 256 bytes in general RAM
+and 1,536 bytes in the buffer pool. The report lists large allocations and separates
 code from `.ramx` data. Stack capacities are reported, not runtime high-water marks.
+
+The scope snapshot, envelope graph and OTA decoder share main-loop scratch; none
+of these can run concurrently. The free-take onset array lives in general RAM,
+leaving its capacity unchanged while returning 256 bytes to the pool.
+
+The I2S DMA buffer uses 12,288 pool bytes for two 768-frame stereo halves
+(17.41 ms per half at 44.1 kHz). The delay line was reduced by 2,048 samples,
+from approximately 1.289 to 1.242 seconds maximum, to keep pool use unchanged.
+The USB ring remains 1,024 stereo frames; its 44.1 kHz startup reserve is
+192 frames (4.35 ms), and its optional 48 kHz reserve is 124 frames (2.58 ms).
+Each additional frame per half costs 16 bytes, and the half size must be a
+multiple of the 32-frame control block. Check pool headroom and the USB audio
+ring constraints before increasing it; larger halves also increase latency and
+require on-device timing and playback validation.
 
 The scratch-buffer audit deliberately keeps these allocations independent:
 
