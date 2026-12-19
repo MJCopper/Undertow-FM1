@@ -47,7 +47,7 @@ static uint8_t part_cost_dirty; /* primary-core note events invalidate estimates
 _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPART,
                "a track mask is a uint8_t; each part protects one voice (voice.c)");
 #define NSTEP 64
-#define HALF_FRAMES 768          /* I2S half buffer: 17.41 ms at 44.1 kHz. */
+#define HALF_FRAMES 1024         /* I2S half buffer: 23.22 ms at 44.1 kHz. */
 #define DAC_TICKS 544u           /* TIMER4 ticks per I2S frame (24 MHz / 44,117.6 Hz): (2.2) MIDI OUT's times (usb.c mo) */
 #ifndef AUDIO_RAM
 #define AUDIO_RAM                /* (Undertow) audio code run from RAM on the unit (undertow.c); host builds: nothing */

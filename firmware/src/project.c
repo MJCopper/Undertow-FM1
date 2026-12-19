@@ -788,7 +788,7 @@ static void settings_poll(void)
     }
     /* Boot-critical CPU/clock changes must be durable before RESTART is shown.
      * Failed writes always retain the retry delay, including these exceptions. */
-    int urgent = (p.s.cpu ^ persist_saved.s.cpu) & 5u;
+    int urgent = (p.s.cpu ^ persist_saved.s.cpu) & 1u;
     if ((uint32_t)(fm1_ms - persist_retry_ms) < SETTINGS_IDLE_MS &&
         (persist_pending == 2u || !urgent)) return;
     if (!urgent && !autosave_quiet()) return;

@@ -4,7 +4,7 @@
 static void dynamics_fixture(void){
  gen_exit();memset(&gn_ui,0,sizeof gn_ui);ui_power_on();gen_enter();gn.running=1;gn.cue=GN_MAIN;gn.targets=1;gn.interval=1;
  for(unsigned k=0;k<NTRK;k++){
-  trk[k].p[P_SLEN]=16;trk[k].p[P_FCUT]=127;trk[k].p[P_FTYPE]=0;
+  trk[k].p[P_SLEN]=16;trk[k].p[P_FCUT]=127;trk[k].p[P_FTYPE]=0;trk[k].p[P_FRES]=0;trk[k].p[P_FDRV]=0;
   for(unsigned j=0;j<16;j++)trk[k].step[j]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
  }
  trk[5].engine=trk[5].eng_req=ENGI_DRUM;
@@ -52,15 +52,43 @@ int main(void){
  gn.value[GN_DYNAMICS][1]=100;int maximum=gen_gate(t,24);
  bad+=check("DYNAMICS: Gate stays gentle near zero and reaches both endpoints",shortGate==91&&longGate==30&&minimum==1&&maximum==127);
  dynamics_fixture();t=&trk[0];gn.value[GN_DYNAMICS][3]=100;
- const unsigned phases[]={0,8,16,24,32};const int cutoffs[]={127,77,27,77,127};int sweep=1;
+ const unsigned phases[]={0,1,2,3,4};const int cutoffs[]={24,59,93,127,24},resonance[]={118,78,39,0,118},drive[]={110,73,36,0,110};int sweep=1;
  for(unsigned j=0;j<5;j++){
-  gn.step=phases[j];gen_on();sweep&=t->p[P_FCUT]==cutoffs[j]&&t->p[P_FTYPE]==1&&trk[1].p[P_FCUT]==127&&trk[1].p[P_FTYPE]==0;
-  gen_off();sweep&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0;
+  gn.step=phases[j];gen_on();sweep&=t->p[P_FDRV]==drive[j]&&t->p[P_FRES]==resonance[j]&&t->p[P_FCUT]==cutoffs[j]&&t->p[P_FTYPE]==1&&trk[1].p[P_FCUT]==127&&trk[1].p[P_FTYPE]==0;
+  gen_off();sweep&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0&&t->p[P_FRES]==0&&t->p[P_FDRV]==0;
  }
- bad+=check("DYNAMICS: Filter makes a deeper 32-step sweep and restores each source",sweep);
- gn.step=16;gn.value[GN_DYNAMICS][3]=50;gen_on();int half=t->p[P_FCUT]==77;gen_off();
- t->p[P_FCUT]=30;t->p[P_FTYPE]=3;gn.value[GN_DYNAMICS][3]=100;gen_on();int bounded=t->p[P_FCUT]==0&&t->p[P_FTYPE]==3;gen_off();
+ bad+=check("DYNAMICS: Filter drives and resonates at each beat and restores the source",sweep);
+ gn.step=0;gn.value[GN_DYNAMICS][3]=50;gen_on();int half=t->p[P_FCUT]==90&&t->p[P_FDRV]==9;gen_off();
+ t->p[P_FCUT]=30;t->p[P_FTYPE]=3;gn.value[GN_DYNAMICS][3]=100;gen_on();int bounded=t->p[P_FCUT]==16&&t->p[P_FTYPE]==3;gen_off();
  bad+=check("DYNAMICS: half Filter depth is useful, extremes clamp and filter types survive",half&&bounded&&t->p[P_FCUT]==30&&t->p[P_FTYPE]==3);
+ gn.step=0;gn.samples=div_samples(2)/2;
+ gen_on();int between=t->p[P_FCUT];gen_off();
+ gn.samples=0;gn.step=3;gen_on();int bright=t->p[P_FCUT];gen_off();
+ bad+=check("DYNAMICS: cutoff moves between steps and brightens dark source patches",bright==123&&between>16&&between<bright);
+ gn.meter=2;gn.step=3;int meterSync=gen_filter_wave()==256;
+ gn.meter=3;gn.step=4;meterSync&=gen_filter_wave()==256;
+ gn.step=8;meterSync&=gen_filter_wave()==256;
+ gn.step=12;meterSync&=gen_filter_wave()>0;
+ gn.step=14;meterSync&=gen_filter_wave()==256;
+ bad+=check("DYNAMICS: Filter follows the compound and odd-meter beat boundaries",meterSync);
+ dynamics_fixture();t=&trk[0];gn.value[GN_DYNAMICS][3]=100;
+ /* Measure the track filter on a low fundamental and an upper harmonic. */
+ uint64_t energy[2][2]={{0}};
+ const unsigned cycles[]={1,12};
+ for(unsigned band=0;band<2;band++)for(unsigned phase=0;phase<2;phase++){
+  flt_t filter={0};gn.step=phase?0:3;
+  gen_on();
+  for(unsigned block=0;block<32;block++){
+   int32_t samples[CTL];
+   for(unsigned i=0;i<CTL;i++)
+    samples[i]=(int32_t)(4096*sin(6.283185307179586*cycles[band]*(block*CTL+i)/512));
+   flt_run(&filter,0,samples,CTL,t->p[P_FTYPE],t->p[P_FCUT],t->p[P_FRES],0,t->p[P_FDRV],0);
+   if(block>=16)for(unsigned i=0;i<CTL;i++)energy[band][phase]+=(int64_t)samples[i]*samples[i];
+  }
+  gen_off();
+ }
+ bad+=check("DYNAMICS: the strong sweep attenuates upper harmonics more than the fundamental",
+            energy[0][1]>energy[0][0]/4&&energy[1][1]<energy[1][0]/8);
  dynamics_fixture();project_t before,after;project_capture(&before);gn.targets=63;gn.value[GN_DYNAMICS][0]=100;gn.value[GN_DYNAMICS][2]=100;gn.value[GN_DYNAMICS][3]=100;
  for(unsigned j=0;j<64;j++){gn.step=j;gen_on();for(unsigned k=0;k<NTRK;k++)gen_event(&trk[k],j%16);gen_off();}project_capture(&after);
  bad+=check("DYNAMICS: playing transformations never changes the saved source project",!memcmp(&before,&after,sizeof before));

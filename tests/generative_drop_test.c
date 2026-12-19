@@ -28,7 +28,7 @@ int main(void){
   int gate=gen_gate(&trk[0],48);release&=trk[0].p[P_REV]<=last&&trk[0].p[P_REV]>=34&&gate<=gateLast&&gate>=48;last=trk[0].p[P_REV];gateLast=gate;gen_off();
  }
  gen_on();bad+=check("DROP: reverb input and note holds release over 0.5 seconds into MAIN",release&&gn.cue_fade==0&&trk[0].p[P_REV]==34&&gen_gate(&trk[0],48)==48&&gn.value[GN_SPACE][2]==25);gen_off();
- gn.step=48;gen_on();bad+=check("DROP: the retained performance Filter resumes after its soft handoff",trk[0].p[P_FCUT]==0&&trk[0].p[P_FTYPE]==1&&gn.value[GN_DYNAMICS][3]==100);gen_off();
+ gn.step=48;gn.samples=0;gen_on();bad+=check("DROP: the retained performance Filter resumes after its soft handoff",trk[0].p[P_FCUT]==24&&trk[0].p[P_FTYPE]==1&&gn.value[GN_DYNAMICS][3]==100);gen_off();
  drop_fixture();for(unsigned j=0;j<NSTEP;j++)trk[5].step[j]=(step_t){.time=ST_REST};
  step_t drumSource[NSTEP];memcpy(drumSource,trk[5].step,sizeof drumSource);const step_t*fill=gen_event(&trk[5],12);
  bad+=check("DROP: its automatic Fill adds the normal phrase on untargeted drums without editing source",gen_fill_active()&&fill->time==ST_NOTE&&(fill->hit&2u)&&step_ratchet(fill)==1&&!memcmp(drumSource,trk[5].step,sizeof drumSource)&&!gn.overlay[0].active);

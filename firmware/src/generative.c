@@ -17,6 +17,7 @@ static const uint8_t GN_MAX[4][4]={{100,8,100,8},{100,100,100,100},{100,100,100,
 static int gen_bipolar(unsigned page,unsigned col){return (0x24bu>>(page*4+col))&1u;}
 /* Signed quadratic response: half travel gives a quarter of full effect. */
 static __attribute__((noinline)) int gen_amount(int v,int scale){return v*(v<0?-v:v)/scale;}
+enum { GN_MIX_PARAMS=7 };
 typedef struct {
  volatile uint8_t on,visible,running,armed,cue,pending,finish,dirty;
  uint8_t targets,page,span,active_span,meter,follow,interval,lead[2],drums,protect,locked;
@@ -27,8 +28,10 @@ typedef struct {
  uint16_t event_fx[NTRK];
  step_t event[NTRK];uint8_t event_valid[NTRK];
  uint8_t lane_pitch[NTRK][NLANE],lane_pitch_mask[NTRK];
- int32_t gain[NTRK];
- int16_t saved[NTRK][6],put[NTRK][6],feedback;
+ int32_t gain[NTRK],dynamics_gain[NTRK]; /* Dynamics stores its gain relative to unity. */
+ int16_t velocity_gain[NTRK];
+ uint8_t long_gate;
+ int16_t saved[NTRK][GN_MIX_PARAMS],put[NTRK][GN_MIX_PARAMS],feedback;
  uint8_t applied,tail_clear,muted;
  uint16_t cue_fade,fade[NTRK],break_fade[NTRK];
  uint32_t tail_samples,tail_quiet;
@@ -89,6 +92,7 @@ static __attribute__((noinline,minsize)) void gen_started(void) {
  if(!gn.on)return;
  unsigned direct=gn.armed==2;gen_vis_reset();gn.running=1;gn.armed=0;gn.samples=gn.step=gn.bar=gn.start=0;gn.cue=direct?GN_MAIN:GN_INTRO;gn.active_span=gn.span; /* STOP/entry already cleared queued actions. */
  memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);
+ memset(gn.velocity_gain,0,sizeof gn.velocity_gain);gn.long_gate=0;
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=direct?32768:0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) void gen_request(uint32_t cue) {
@@ -165,8 +169,26 @@ static int gen_gain(uint32_t k){
 }
 /* Cold exact-silence clear stays outside the gain-ramp loop. */
 static __attribute__((noinline,minsize)) void gen_zero(int32_t*b,uint32_t n){memset(b,0,n*sizeof *b);}
+static __attribute__((noinline,minsize)) void gen_dynamics_audio(unsigned k,int32_t*b,unsigned n){
+ int32_t target=0,gain=gn.dynamics_gain[k];
+ if(gn.running&&((gn.targets>>k)&1u)){
+  if(gn.value[GN_DYNAMICS][2])target=gn.velocity_gain[k];
+  int gate=gn.value[GN_DYNAMICS][1];
+  if(gate< -30&&!trk[k].seq_n){
+   int32_t closed=(-gate-30)*32768/70;
+   target-=((target+32768)*closed)>>15;
+  }
+ }
+ if(!gain&&!target)return;
+ for(unsigned i=0;i<n;i++){
+  gain+=clamp(target-gain,-512,512);
+  b[i]=(int32_t)(((int64_t)b[i]*(32768+gain))>>15);
+ }
+ gn.dynamics_gain[k]=gain;
+}
 /* No per-sample cost at neutral unity. Each part owns its ramp, including core 1. */
 static __attribute__((noinline)) void gen_audio(uint32_t k,int32_t *b,uint32_t n) {
+ gen_dynamics_audio(k,b,n);
  int32_t target=gen_gain(k)*32768/127,g=gn.gain[k];
  target=target*(FS-gn.fade[k])/FS;
  target=target*(FS-gn.break_fade[k])/FS;
@@ -178,11 +200,30 @@ static __attribute__((noinline)) void gen_audio(uint32_t k,int32_t *b,uint32_t n
 /* One existing phase counter serves BUILD entry and DROP release. */
 static __attribute__((noinline,minsize)) int gen_drop_level(void){unsigned cue=gn.cue;return cue==GN_DROP?256:cue==GN_MAIN?(gn.cue_fade>>7):0;}
 static __attribute__((noinline,minsize)) int gen_fill_active(void){return gn.cue==GN_DROP?1:gn.overlay[0].active;}
-static const uint8_t GN_PARAM[6]={P_FCUT,P_FRES,P_DLY,P_REV,P_PAN,P_FTYPE};
+static const uint8_t GN_PARAM[GN_MIX_PARAMS]={P_FCUT,P_FRES,P_DLY,P_REV,P_PAN,P_FTYPE,P_FDRV};
 static int gen_depth(int amount){return amount?amount+gen_amount(amount,370):0;}
+/* Reach the dip at the beat so even short attacks hear it. */
+static __attribute__((noinline,minsize)) unsigned gen_filter_wave(void){
+ unsigned period=div_samples(2),beat=4,step=gn.step;
+ if(gn.meter==2)beat=3; /* 6/8 counts two dotted-quarter pulses. */
+ if(gn.meter==3){
+  step%=14;
+  if(step>=8){step-=8;beat=6;} /* 7/8 groups 2+2+3 eighth notes. */
+ }
+ unsigned phase=((step%beat)*period+gn.samples)*1024u/(beat*period);
+ if(phase>=1024)return 0; /* Tempo can change between the clock and the render. */
+ return phase<768?(768-phase)/3:phase-768;
+}
 static __attribute__((noinline,minsize)) void gen_on(void) {
  if(!gn.on||!gn.running)return;
  int build=gn.cue==GN_BUILD?gen_progress():-1,entry=(gn.cue_fade>>7),drop=gn.cue==GN_DROP?256:gn.cue==GN_MAIN?entry:0;
+ unsigned filter=gn.value[GN_DYNAMICS][3];
+ unsigned wave=filter&&drop<256?gen_filter_wave():0;
+ unsigned push=filter>30?filter-30:0;
+ push=push*(push+70u)/196u;
+ unsigned extreme=filter>60?filter-60:0;
+ extreme=extreme*extreme/40u;
+ unsigned sweep=wave*(256-drop);
  int delay=gen_depth(gn.value[GN_SPACE][0]),reverb=gen_depth(gn.value[GN_SPACE][2]);
  gn.feedback=song.g[G_DFDBK];song.g[G_DFDBK]=gn.value[GN_SPACE][1]?(int16_t)clamp(gn.feedback+gn.value[GN_SPACE][1]*3/5,0,120):gn.feedback;
  for(unsigned k=0;k<NTRK;k++){
@@ -190,11 +231,23 @@ static __attribute__((noinline,minsize)) void gen_on(void) {
   /* Reuse the block overlay slots for deltas, then replace them with effective values. */
   memset(d,0,sizeof gn.put[k]);
   if(selected){
-   int wave=(int)(gn.step%32u);wave=wave<16?wave:32-wave;
-   d[0]=(int16_t)(-gn.value[GN_DYNAMICS][3]*wave/16);
-   if(drop&&gn.value[GN_DYNAMICS][3]){
-    int from=t->p[P_FTYPE]?0:127-t->p[P_FCUT];
-    d[0]=(int16_t)(from+((d[0]-from)*(256-drop)>>8));
+   if(filter){
+    int from=t->p[P_FTYPE]?t->p[P_FCUT]:127;
+    /* Keep the dark point within the midrange and open dark patches further. */
+    int depth=(int)filter;
+    int low=from-clamp(from-56,0,71)*depth/100;
+    int high=from+clamp(96-from,0,48)*depth/100;
+    /* Push the existing sweep into saturation above 30%. */
+    low-=clamp(low-32,0,16)*(int)push/50;
+    low-=clamp(low-16,0,16)*(int)extreme/40;
+    high=clamp(high+(int)(push/2+extreme/2),0,127);
+    int cutoff=high-((high-low)*(int)wave>>8);
+    d[0]=(int16_t)(from-t->p[P_FCUT]+((cutoff-from)*(256-drop)>>8));
+    int resonance=t->p[P_FRES];
+    int ceiling=clamp(96+(int)(push/2+extreme/3),96,124);
+    if(resonance<ceiling)
+     d[1]=(int16_t)clamp((int)((filter+filter/4+3u*push+5u*extreme)*sweep>>18),0,ceiling-resonance);
+    d[6]=(int16_t)((push+3u*extreme/2u)*sweep>>16);
    }
    d[2]=(int16_t)delay;d[3]=(int16_t)reverb;
    if(drop&&!drum_engine(t->engine))d[3]+=(int16_t)(drop*48>>8);
@@ -204,9 +257,9 @@ static __attribute__((noinline,minsize)) void gen_on(void) {
    int v=t->p[P_FCUT],from=t->p[P_FTYPE]||(selected&&gn.value[GN_DYNAMICS][3])?v+d[0]:127;
    d[0]=(int16_t)(from-v+((v+d[0]+build/2-63-from)*entry>>8));
   }
-  d[1]=(int16_t)(build/10);
+  d[1]+=(int16_t)(build/10);
   d[5]=!t->p[P_FTYPE]&&((selected&&gn.value[GN_DYNAMICS][3])||(build>=0&&entry));
-  for(unsigned j=0;j<6;j++){
+  for(unsigned j=0;j<GN_MIX_PARAMS;j++){
    int v=t->p[GN_PARAM[j]];gn.saved[k][j]=(int16_t)v;
    d[j]=(int16_t)clamp(v+d[j],j==4?-64:0,j==4?64:127);t->p[GN_PARAM[j]]=d[j];
   }
@@ -215,10 +268,22 @@ static __attribute__((noinline,minsize)) void gen_on(void) {
 }
 static __attribute__((noinline,minsize)) void gen_off(void) {
  if(!gn.applied)return;
- for(uint32_t k=0;k<NTRK;k++)for(uint32_t j=0;j<6;j++)if(trk[k].p[GN_PARAM[j]]==gn.put[k][j])trk[k].p[GN_PARAM[j]]=gn.saved[k][j];
+ for(uint32_t k=0;k<NTRK;k++)for(uint32_t j=0;j<GN_MIX_PARAMS;j++)if(trk[k].p[GN_PARAM[j]]==gn.put[k][j])trk[k].p[GN_PARAM[j]]=gn.saved[k][j];
  song.g[G_DFDBK]=gn.feedback;gn.applied=0;
 }
 static __attribute__((noinline,minsize)) int gen_selected(const track_t *t) {return gn.on&&gn.running&&((gn.targets>>(t-trk))&1u);}
+/* Share the Velocity roll with the note MIDI velocity, with a post-voice gain
+ * swing so the effect also reaches patches whose envelopes obscure velocity. */
+static __attribute__((noinline,minsize)) void gen_velocity_hit(track_t*t,const step_t*s){
+ unsigned k=(unsigned)(t-trk);
+ int amount=gn.value[GN_DYNAMICS][2];
+ gn.velocity_gain[k]=0;
+ if(amount&&gen_selected(t)&&!(k==gn.drums&&gn.protect&&drum_engine(t->engine)&&(s->hit&3u))){
+  int roll=(int)((gen_random(k,t->fire_idx)>>16)%81u)-40;
+  int gain=roll*(amount+gen_amount(amount,100))*8;
+  gn.velocity_gain[k]=(int16_t)clamp(gain,-32768,32767);
+ }
+}
 static __attribute__((noinline,minsize)) int gen_gate(const track_t*t,int gate){
  if(gen_selected(t)){
   int offset=gen_amount(gn.value[GN_DYNAMICS][1],100);

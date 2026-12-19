@@ -331,8 +331,8 @@ static void test_ring(void)
           cons_bad == 0);
     check("  the empty ring repeats the last frame", cons_rep > 0);
     base_p = uac.overruns;
-    run(40, 0, 1, 0);                                   /* the consumer stops (flowing still 1) */
-    check("consumer stopped 40 ms: overruns counted, the ring never overfills", uac.overruns > base_p &&
+    run((uint32_t)((UA_N + HALF_FRAMES) * 1000.0 / FS_DEV) + 2u, 0, 1, 0);                                   /* the consumer stops (flowing still 1) */
+    check("consumer paused beyond ring capacity: overruns counted, the ring never overfills", uac.overruns > base_p &&
           ua_w - ua_r <= UA_N);
     uac_stream(0);
     run((uint32_t)(HALF_FRAMES * 1000.0 / FS_DEV) + 2u, 0, 1, 1);

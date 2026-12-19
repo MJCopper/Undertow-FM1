@@ -155,8 +155,8 @@ static void dma(void)
     uint32_t i, expected;
     fresh();
     audio_init();
-    check("DMA uses two 768-frame stereo halves",
-          HALF_FRAMES == 768u && sizeof abuf == 12288u && host_init_buffer == abuf && host_init_words == 1536u);
+    check("DMA uses two 1024-frame stereo halves",
+          HALF_FRAMES == 1024u && sizeof abuf == 16384u && host_init_buffer == abuf && host_init_words == 2048u);
     host_pending = 0;
     fm1_alnk0_irq();
     check("an auxiliary interrupt does not render a DMA half", !host_acks && !audio_halves && !undertow_dbg.in_audio);

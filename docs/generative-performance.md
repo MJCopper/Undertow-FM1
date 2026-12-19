@@ -58,10 +58,7 @@ On a melodic engine, Melody treats retained drum-lane hits as their played pitch
 
 Dynamics shapes targeted sequencer notes. ACCENT and VELOCITY build more strongly toward 100%. Accent adds up to 252 velocity units on quarter-note anchors and subtracts up to 126 on sixteenth-note offbeats before clamping. Velocity adds deterministic variation up to ±120 units at 100% and ±40 at 50%. Both clamp to MIDI velocity 1…127. Programmed accents and kick/snare protection still apply.
 
-FILTER moves the existing cutoff downward and back over 32 steps (two bars
-in standard 4/4), reaching a 100-unit dip at 100% and a 50-unit dip at 50%.
-The source filter type is retained; bypassed filters temporarily use low-pass.
-The saved cutoff and type return when the overlay is removed. BUILD and DROP also use the Accent curve for their automatic accents.
+FILTER follows the transport beat. The cutoff reaches its darkest point on the beat so short note attacks catch the sweep. It reopens gradually over the first three quarters of the beat, then closes into the next beat. Above 30%, filter drive ramps in and the sweep widens. Above 60%, cutoff, resonance and drive change more sharply. At 100%, a fully open cutoff dips to 24 and the sweep can add up to 118 resonance units and 110 drive units before parameter limits. The sweep moves upward from darker authored cutoffs and uses a temporary low-pass on bypassed tracks. The filter smooths cutoff changes across audio blocks. In 4/4, each beat spans four sixteenth steps. In 6/8 it spans three, and 7/8 uses groups of four, four and six. BUILD layers its longer filter move over this motion. DROP eases the beat sweep out and back in.
 
 Velocity changes use the normal per-voice gain ramp. Ringing drum hits now
 retain the preceding gain when retriggered at a different velocity, so their

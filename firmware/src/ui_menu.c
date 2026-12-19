@@ -71,7 +71,7 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"Emilie Gillet / MIT", MC_TEXT},
     {"pichenettes/eurorack", MC_GITHUB},
     {"", MC_TEXT},
-    {"FM1-CLK320-PROBE", MC_TITLE},              /* (Undertow) MENU > CPU CLOCK 320 MHZ (hal/fm1_clk320.h) */
+    {"FM1-CLK320-PROBE", MC_TITLE},              /* (Undertow) clock probe attribution */
     {"curist: the 320 MHz switch / MIT, after the JieLi AC79 SDK (Apache-2.0)", MC_TEXT},
     {"curist/fm1-clk320-probe", MC_GITHUB},
     {"", MC_TEXT},
@@ -145,7 +145,7 @@ static int32_t menu_document(int32_t y, int draw)
         cv_text(6, y + 38, &AF_S, "By MCopper", T_TEXT);
         cv_text(6, y + 58, &AF_M, UNDERTOW_VERSION, T_THEME);
         cv_text_r(232, y + 61, &AF_S, __DATE__, T_MID, T_BG);
-        {   /* (Undertow) the core clock now, from the PLL (hal/fm1_clk.h; MENU > SYSTEM > CPU CLOCK) */
+        {   /* (Undertow) the core clock now, from the PLL (hal/fm1_clk.h) */
             char c[16] = "CPU ?";
             if (CLK_MHZ())
                 fmt_int(c + 4, (int32_t)CLK_MHZ());
@@ -464,7 +464,18 @@ static void draw_diagnostics(void)
 #endif
     for (unsigned half = 0; half < 2; half++) {
         cv_begin(240, 120, T_BG);
-        if (!half) cv_text(8, 4, &AF_M, "DIAGNOSTICS", T_TEXT);
+        if (!half) {
+            char clock[24] = "CPU ";
+            unsigned mhz = CLK_MHZ();
+            if (mhz) {
+                fmt_int(clock + 4, (int32_t)mhz);
+                str_cpy(clock + str_len(clock), " MHz", 6);
+            } else {
+                str_cpy(clock + 4, "-- MHz", sizeof clock - 4);
+            }
+            cv_text(8, 4, &AF_M, "DIAGNOSTICS", T_TEXT);
+            cv_text_r(230, 7, &AF_S, clock, T_TEXT, T_BG);
+        }
         for (unsigned i = half*4; i < (half ? 7u : 4u); i++) {
             char value[16];
             int y = 28 + (int)(i%4)*21;

@@ -14,7 +14,7 @@ def report(text, half_frames=None):
             except ValueError: pass
     missing={'audio_max_us','audio_late'}-values.keys()
     if missing: raise ValueError('Missing device counters: '+', '.join(sorted(missing)))
-    half_frames=half_frames or (json.loads(text).get("half_frames") if text.lstrip().startswith("{") else None) or 768
+    half_frames=half_frames or (json.loads(text).get("half_frames") if text.lstrip().startswith("{") else None) or 1024
     deadline=half_frames*1_000_000/44100
     return {'device_counters':values,'half_frames':half_frames,'audio_half_deadline_us':round(deadline,2),
             'peak_deadline_percent':round(values.get('audio_elapsed_max_us',values['audio_max_us'])*100/deadline,2),
@@ -51,8 +51,8 @@ def main():
     parser.add_argument('--midi-port',help='Explicit input/output MIDI port of a profiling build')
     parser.add_argument('--reset',action='store_true',help='Reset diagnostic counters only (requires --midi-port)')
     parser.add_argument('--baseline',type=Path)
-    parser.add_argument('--half-frames',type=int,choices=(128,256,384,448,512,768),help='Select the half size for older captures')
-    parser.add_argument('--baseline-half-frames',type=int,choices=(128,256,384,448,512,768))
+    parser.add_argument('--half-frames',type=int,choices=(128,256,384,448,512,768,1024),help='Select the half size for older captures')
+    parser.add_argument('--baseline-half-frames',type=int,choices=(128,256,384,448,512,768,1024))
     args=parser.parse_args()
     try:
         if bool(args.status)==bool(args.midi_port):raise ValueError('Choose a status file or --midi-port')

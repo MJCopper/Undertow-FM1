@@ -223,7 +223,7 @@ static int track_five_effects(void){
   }
   gn.step=16;t->p[P_FCUT]=127;t->p[P_FTYPE]=0;
   turn(EN_K4,100);gen_on();
-  dynamics&=velocity&&t->p[P_FCUT]==27&&t->p[P_FTYPE]==1;
+  dynamics&=velocity&&t->p[P_FCUT]==24&&t->p[P_FTYPE]==1;
   gen_off();
   dynamics&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0;
   snprintf(label,sizeof label,"T5 %s: dynamics",ENGINES[engine]->name);

@@ -25,13 +25,13 @@
 enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED, MI_PREVIEW,
        MI_RETURN, MI_KEEPS, MI_KVEL, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_CLK, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
+       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
 static const char *const KVEL_N[SMK_KV_N] = {"DYNAMIC", "SOFT", "HARD", "FIXED 64", "FIXED 100", "FIXED 127"};
 #else
 enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_LEDS, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED,
        MI_PREVIEW, MI_RETURN, MI_KEEPS, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_CLK, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR MI_SERIAL_OUT };
+       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR MI_SERIAL_OUT };
 #endif   /* ((Undertow U4, A3) HINTS; RESET SETTINGS, a row with no value: its dialog) */   /* ((Undertow U3, R8, R2) CLOCK, MIDI IN, TUNE: the unit's, GLOBAL's and SYSTEM's before; CPU: read) */   /* (1.1: the metronome's rows in
                                                                                              * AUDIO; 1.2: RESTORE LAST in SYSTEM, SCALE LEDS
                                                                                              * in CONTROL) */
@@ -50,7 +50,7 @@ static const char *const MI_NAME[MI_COUNT] = {"PLAYHEAD", "LARGE", "ANIM",
                                               "CLOCK", "CLOCK OUT", "MIDI IN", "AUTO CHANNEL",
                                               "T1 CHANNEL", "T2 CHANNEL", "T3 CHANNEL", "T4 CHANNEL", "T5 CHANNEL", "T6 CHANNEL",
                                               "NOTES OUT", "CC OUT", "THRU", "REMOTE", "MIDI LEARN", "LEARN CLEAR",
-                                              MI_SERIAL_NAME "RESTORE LAST", "CPU", "CPU CLOCK", "CALIBRATION", "RESET SETTINGS",
+                                              MI_SERIAL_NAME "RESTORE LAST", "CPU", "CALIBRATION", "RESET SETTINGS",
                                               "ABOUT", "PROJECTS", "DIAGNOSTICS"
 
 };
@@ -91,8 +91,7 @@ static const uint8_t MI_TAB[MI_COUNT] = {
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,       /* (1.3) T1..T6 CHANNEL */
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,                             /* (2.2) NOTES OUT, CC OUT, THRU, REMOTE */
     MTAB_MIDI, MTAB_MIDI,                                                   /* (1.3) MIDI LEARN, LEARN CLEAR */
-    MI_SERIAL_TAB MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,                    /* USB SERIAL, RESTORE LAST, (Undertow U3) CPU,
-                                                                             * (Undertow) CPU CLOCK (SYSTEM's seven scroll) */
+    MI_SERIAL_TAB MTAB_SYSTEM, MTAB_SYSTEM,                                /* USB SERIAL, RESTORE LAST, CPU */
     MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,        /* System actions */
 
 };
@@ -228,7 +227,6 @@ static uint32_t menu_get(uint32_t row)
 #if UNDERTOW_CPU2
     case MI_CPU: return CPU2_SET ? 1u : 0u;            /* ((Undertow 1.3) 1 CORE, 2 CORES (BETA): from the next power-on) */
 #endif
-    case MI_CLK: return CLK320_SET ? 1u : 0u;          /* ((Undertow) 360 MHZ, 320 MHZ: from the next power-on) */
 #if BOARD_SMK37
     case MI_KVEL: return SMK_KV_BYTE % SMK_KV_N;
 #endif
@@ -303,16 +301,7 @@ static const char *menu_vname(uint32_t row, uint32_t v)
         str_cpy(b + str_len(b), row == MI_TUNE ? " CT" : row == MI_PPQN ? "" : " %", sizeof b - str_len(b));
         return b;
     }
-    case MI_CLK: {                                     /* ((Undertow) "320 MHZ"; set another way than this power-on runs, as
-                                                        * CPU's: ": RESTART" (playing ": STOP"), and 320 refused at boot
-                                                        * (main.c; its header message said why): ": REFUSED" */
-        static char m[20] __attribute__((section(".pool")));
-        str_cpy(m, v ? "320 MHZ" : "360 MHZ", sizeof m);
-        if (CLK_MHZ() != (v ? 320u : 360u))
-            str_cpy(m + str_len(m), transport_busy() ? ": STOP" : v && clk320.state >= CLK_REFUSED ? ": REFUSED" :
-                    ": RESTART", sizeof m - str_len(m));
-        return m;
-    }
+
     }
     return "";
 }
@@ -374,10 +363,7 @@ static void menu_put(uint32_t row, uint32_t v)
                                                         * at STOP, and the row says STOP till then) */
         break;
 #endif
-    case MI_CLK:                                       /* ((Undertow) the clock: switched at boot only, main.c; saved as CPU) */
-        CPU2_BYTE = (uint8_t)(v ? CPU2_BYTE | 4u : CPU2_BYTE & ~4u);
-        settings_save();
-        break;
+
     }
 }
 /* (Undertow U4, the review's A3) MENU > SYSTEM > RESET SETTINGS, after its dialog (ui_input.c): every MENU setting as a new
@@ -418,7 +404,6 @@ static void settings_reset(void)
 #if UNDERTOW_CPU2
     menu_put(MI_CPU, CPU2_DEFAULT);                    /* ((2.5) 2 CORES on the FM-1, 1 CORE on the SMK-37: ui.c) */
 #endif
-    menu_put(MI_CLK, CPU2_DEFAULT);                    /* ((2.7.1, #126) 320 MHZ with 2 CORES, 360 on the SMK-37) */
     settings_save();
 }
 /* the menu's step, any of KNOB 1..4 or OCT+ (s > 0) / OCT- (s < 0): the next / previous value, stopping at the ends;

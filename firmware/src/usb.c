@@ -81,9 +81,9 @@ static struct {
 #if UNDERTOW_UAC
 /* USB audio input. I2S and USB clocks drift independently; packet sizes keep
  * the render-start fill inside this band. Capacity must cover the high-water
- * band, a complete render and a USB packet. The 48 kHz reserve is smaller to
- * leave room for the resampled 768-frame render without enlarging the ring. */
-#define UA_N 1024u               /* ring, stereo frames (4 KiB) */
+ * band, a complete render (including at 48 kHz) and a USB packet.
+ * The 48 kHz stream uses its own reserve and drift band. */
+#define UA_N 2048u               /* ring, stereo frames (8 KiB) */
 #define UA_PRIME 192u
 #define UA_LO 160u
 #define UA_HI 204u

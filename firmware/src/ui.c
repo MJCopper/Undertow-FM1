@@ -155,16 +155,6 @@ static uint32_t ret_mode(void)
 }
 static uint32_t ret_beats(void) { return ret_mode() == RET_BAR ? 4u : ret_mode(); }   /* (SNAP 0, a beat, a bar) */
 static const char *const RET_SAY[3] = {"BACK", "BACK OVER 1 BEAT", "BACK OVER 1 BAR"};   /* (the footers: LET GO: ..) */
-/* (Undertow) MENU > SYSTEM > CPU CLOCK 320 MHZ: JieLi's rated clock instead of the boot stage's 360 (hal/fm1_clk.h), switched
- * at boot (main.c), bit 2 of CPU2_BYTE; clear: 360, as 1.3. clk320: what this boot did about it, kept across a soft reset
- * (which keeps the PLL), forgotten at power-on; CLK_WHY: FM1_CLK320_E*'s words (hal/fm1_clk320_probe.h) */
-#define CLK320_SET ((CPU2_BYTE >> 2) & 1u)
-enum { CLK_NONE, CLK_ARMED, CLK_ON, CLK_KEPT, CLK_REFUSED, CLK_TRIPPED };   /* (ARMED: switching; TRIPPED: a reset then, so
-                                                        * no switch till power-off) */
-#define CLK320_MAGIC 0x434C4B32u                       /* "CLK2" */
-struct { uint32_t magic; uint8_t state, why; uint16_t loop_mhz; } clk320 __attribute__((section(".noinit")));
-static const char *const CLK_WHY[11] = {"", "ALREADY 320", "SYS MODE", "PLL2 NOT 270", "PLL2 REF", "DIVIDERS",
-                                        "SYS NOT ON PLL", "USB ON PLL2", "SDRAM", "CACHE B9", "VERIFY"};
 #ifndef CLK_MHZ
 #define CLK_MHZ() 360u                                 /* the core clock now (undertow.c: the PLL's); the host, the browser */
 #endif
@@ -694,10 +684,8 @@ static void clock_wait_poll(void)                /* ((2.2) when the audio ISR gi
 #if UNDERTOW_CPU2
 static uint8_t cpu_boot_byte(uint8_t b, uint32_t crashed, uint8_t *fell)
 {
-    *fell = (b & 1u) && crashed ? ((b & 4u) || !CPU2_DEFAULT ? 1u : 2u) : 0u;
-    if (*fell == 2u)
-        b |= 4u;
-    return b;
+    *fell = (b & 1u) && crashed;
+    return (uint8_t)(b & ~4u); /* Ignore the retired clock bit in older settings. */
 }
 #endif
 

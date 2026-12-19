@@ -7,7 +7,7 @@
 /* registers: hal/fm1_audio.h */
 #define AUDIO_DIAGNOSTICS 1
 #define HALF_WORDS (HALF_FRAMES * 2u)
-#define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~87 ms */
+#define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~93 ms */
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
 
 _Static_assert(HALF_FRAMES % CTL == 0u, "DMA halves contain whole control blocks");

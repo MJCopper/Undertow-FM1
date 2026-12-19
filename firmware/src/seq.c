@@ -1695,6 +1695,8 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
         return;
     }
     if (s->time == ST_REST || (!s->n && !s->hit)) {
+        if (t->seq_n && (gn.long_gate & (1u<<k)) && gen_selected(t) && gn.value[GN_DYNAMICS][1]>50)
+            return;
         if (!ties || !held) {
             seq_release(t);
             return;
@@ -1774,6 +1776,8 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
         t->slide_glide = (uint8_t)slide_in;
         if (!held)
             seq_release(t);
+        if (gn.on && gn.running && (((1u<<m)-1u)&~(sk|on|xs)))
+            gen_velocity_hit(t,s);
         for (i = 0; i < m; i++)
             if (!(((sk | on | xs) >> i) & 1u))
                 trk_note_on(t, nn[i], vv[i]);
@@ -1789,6 +1793,12 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
                 tm |= ((on >> i) & 1u) << t->seq_n;
                 t->seq_notes[t->seq_n++] = nn[i];
             }
+        gn.long_gate&=(uint8_t)~(1u<<k);
+        if (t->seq_n && hits==1u && !grace && !ornament && !drum_engine(t->engine) &&
+            ns->time==ST_REST && gen_selected(t) && gn.value[GN_DYNAMICS][1]>50) {
+            gate=step_samples(t,period,f)+period*(gn.value[GN_DYNAMICS][1]-50)/50u;
+            gn.long_gate|=(uint8_t)(1u<<k);
+        }
         t->seq_off = gate;
         /* next step a TIE: keep the notes to it (a ratchet or, Undertow, a flam never slides or ties out); (2.0) a NOTE
          * step tying some of them: those, at the GATE (seq_gate_end; not in RAND: the next one isn't known) */
@@ -1868,7 +1878,7 @@ static __attribute__((noinline,minsize)) unsigned gen_effect_marks(track_t*t,con
    int original=t->p[P_SGATE],effective=gen_gate(t,original);
    if(original<112&&!drum_engine(t->engine))original+=((112-original)*gen_drop_level())>>8;
    if(s->flags&GEN_ORNAMENT){if(original>32)original=32;if(effective>32)effective=32;}
-   if(!t->seq_hold&&original!=effective)fx|=GF_GATE;
+   if((gn.long_gate&(1u<<k))||gn.value[GN_DYNAMICS][1]<-30||(!t->seq_hold&&original!=effective))fx|=GF_GATE;
   }
   if(gn.value[GN_DYNAMICS][3])fx|=GF_FILTER;
   if(gn.value[GN_SPACE][0])fx|=GF_THROW;

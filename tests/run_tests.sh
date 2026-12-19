@@ -57,7 +57,7 @@ $CC -DT_CDC=0 -DT_UAC=1 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_string_test
 $CC -DUNDERTOW_LOADER=1 -DT_CDC=0 -DT_UAC=0 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_loader_string_test" tests/usb_string_test.c
 "$OUT/usb_loader_string_test"
 echo "== uac"
-$CC -DHALF_FRAMES=768 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
+$CC -DHALF_FRAMES=1024 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
 "$OUT/uac_test"
 node web/test_project_import.mjs
 node web/test_web.mjs

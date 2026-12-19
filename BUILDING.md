@@ -207,10 +207,11 @@ The scope snapshot, envelope graph and OTA decoder share main-loop scratch; none
 of these can run concurrently. The free-take onset array lives in general RAM,
 leaving its capacity unchanged while returning 256 bytes to the pool.
 
-The I2S DMA buffer uses 12,288 pool bytes for two 768-frame stereo halves
-(17.41 ms per half at 44.1 kHz). The delay line was reduced by 2,048 samples,
-from approximately 1.289 to 1.242 seconds maximum, to keep pool use unchanged.
-The USB ring remains 1,024 stereo frames; its 44.1 kHz startup reserve is
+The I2S DMA buffer uses 16,384 pool bytes for two 1,024-frame stereo halves
+(23.22 ms per half at 44.1 kHz). The USB ring uses 8,192 pool bytes for 2,048
+stereo frames. Reducing the delay line by 4,096 samples shifts its maximum
+from 1.242 to 1.149 seconds and keeps total pool use unchanged.
+The USB ring’s 44.1 kHz startup reserve is
 192 frames (4.35 ms), and its optional 48 kHz reserve is 124 frames (2.58 ms).
 Each additional frame per half costs 16 bytes, and the half size must be a
 multiple of the 32-frame control block. Check pool headroom and the USB audio

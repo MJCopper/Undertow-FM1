@@ -7,7 +7,7 @@
 /* Effects: per-track DIST insert, then sends into three
  * shared buses (chorus, tempo delay, reverb). Mono buses (HALL with its stereo difference), stereo dry mix. */
 #include "generative.c"
-#define DLY_LEN 54784u           /* 1.24 s: 1/4 at 49 BPM, retaining pool headroom for engines and USB.
+#define DLY_LEN 50688u           /* 1.15 s: 1/4 at 53 BPM, retaining pool headroom for engines and USB.
                                   * Not a power of two: dly_at wraps by a compare. */
 /* (custom) the delay line's index dl samples behind the write index w (both inside the line, dl < DLY_LEN) */
 static inline uint32_t dly_at(uint32_t w, uint32_t dl) { return w >= dl ? w - dl : w + DLY_LEN - dl; }
@@ -823,7 +823,7 @@ static __attribute__((noinline)) void dly_mono(const int32_t *in, int32_t *wet, 
  * from the right: rev_side_mix); back to 44.1 kHz between samples. The loop's products round towards 0 (as SPRING's):
  * a floor would hold a small offset round the lines for ever (MONO's does, as 2.2's); these die to exact silence. A
  * block of CTL samples (audio.c) */
-#define DLY_HALF (DLY_LEN / 2u)          /* 27424: 1.24 s each at 22.05 kHz; no power of two either */
+#define DLY_HALF (DLY_LEN / 2u)          /* 25344: 1.15 s each at 22.05 kHz; no power of two either */
 static inline int32_t mulq15z(int32_t x, int32_t g)     /* x g in Q15, towards 0 (|x g| < 2^31) */
 {
     int32_t v = x * g;
@@ -1522,12 +1522,12 @@ static void mix_part(track_t *t, uint32_t n SM_DECL);
 /* Fade all of a part's sums from the same ramp position. Otherwise SPREAD
  * and lane PAN retain an unfaded side signal after the mono sum has faded. */
 static __attribute__((noinline)) void gen_part_audio(track_t*t,int32_t*b,uint32_t n){
- uint32_t k=(uint32_t)(t-trk);int32_t from=gn.gain[k];
+ uint32_t k=(uint32_t)(t-trk);int32_t from=gn.gain[k],dynamics=gn.dynamics_gain[k];
  gn.break_fade[k]=(uint16_t)clamp((int)gn.break_fade[k]+(gn.running&&gn.overlay[1].active&&((gn.targets>>k)&1u)?2*(int)n:-2*(int)n),0,FS);
  gn.fade[k]=(uint16_t)clamp((int)gn.fade[k]+(((gn.muted>>k)&1u)?(int)n:-(int)n),0,FS);
  if(t->spread_on||t->lpan_on){
-  gen_audio(k,SPREAD_BUF(t),n);gn.gain[k]=from;
-  if(t->lpan_on){gen_audio(k,LPAN_BUF(t),n);gn.gain[k]=from;}
+  gen_audio(k,SPREAD_BUF(t),n);gn.gain[k]=from;gn.dynamics_gain[k]=dynamics;
+  if(t->lpan_on){gen_audio(k,LPAN_BUF(t),n);gn.gain[k]=from;gn.dynamics_gain[k]=dynamics;}
  }
  gen_audio(k,b,n);
 }

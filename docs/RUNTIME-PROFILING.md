@@ -41,7 +41,7 @@ Saved serial `status` output from an existing compatible console build is also a
 
 Stage maxima can occur in different blocks: do not add their maxima and call that a measured worst audio half. Timed stages are the usual mixer path; effect-tail cleanup takes a separate path. `audio_max_us` and `audio_late` remain the full audio-half checks. Instrumentation adds overhead; compare an instrumented run with normal-build audio counters before drawing close-to-deadline conclusions.
 
-At 44.1 kHz the current 768-frame half lasts about 17,415 microseconds. For older 128-, 256-, 384-, 448- or 512-frame captures, pass the matching `--half-frames` or `--baseline-half-frames` value. The report calculates peak deadline usage and flags late buffers. Aim for useful headroom, rather than only an average CPU figure.
+At 44.1 kHz the current 1,024-frame half lasts about 23,220 microseconds. For older 128-, 256-, 384-, 448-, 512- or 768-frame captures, pass the matching `--half-frames` or `--baseline-half-frames` value. The report calculates peak deadline usage and flags late buffers. Aim for useful headroom, rather than only an average CPU figure.
 
 ## Repeatable checks
 

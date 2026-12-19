@@ -457,7 +457,7 @@ int main(void)
     project_transfer_busy=0;fm1_in.buttons=1;settings_poll();ok&=erases==before;fm1_in.buttons=0;settings_poll();
     bad+=check("automatic settings writes wait for released keys, voice tails, transfers and buttons",ok&&erases==before+1&&!persist_pending);before=erases;
     CPU2_BYTE^=1u;settings_save();bad+=check("restart-critical CPU changes commit before showing RESTART",erases==before+1&&!persist_pending&&persist_saved.s.cpu==CPU2_BYTE);
-    before=erases;CPU2_BYTE^=4u;erase_error=1;settings_save();
+    before=erases;CPU2_BYTE^=1u;erase_error=1;settings_save();
     ok=persist_pending==2&&erases==before+1;before=erases;settings_poll();ok&=erases==before;
     fm1_ms+=999;settings_poll();ok&=erases==before;erase_error=0;fm1_ms++;settings_poll();
     bad+=check("restart-critical failure still obeys the retry interval",ok&&erases==before+1&&!persist_pending);
