@@ -19,6 +19,156 @@ static void ck(const char *w, int ok)
     printf("synth: %-82s %s\n", w, ok ? "ok" : "FAIL");
     bad += !ok;
 }
+
+static void modal_equivalence(void)
+{
+    static const unsigned notes[] = {24, 36, 48, 60, 72, 84, 96, 108};
+    static const unsigned shapes[] = {0, 31, 63, 64, 96, 127};
+    static const unsigned mods[] = {0, 63, 127};
+    uint64_t hash = 1469598103934665603ull;
+#define HASH_MODAL(value) (hash = (hash ^ (uint32_t)(value)) * 1099511628211ull)
+    for (unsigned bright = 0; bright < 128; bright++)
+        for (unsigned ni = 0; ni < sizeof notes / sizeof notes[0]; ni++)
+            for (unsigned si = 0; si < sizeof shapes / sizeof shapes[0]; si++)
+                for (unsigned mi = 0; mi < sizeof mods / sizeof mods[0]; mi++) {
+                    sy_modal_t state = {0};
+                    int32_t seed = 0x1234567;
+                    state.bright = bright;
+                    state.pos = (bright * 17) % 128;
+                    state.exc = 24;
+                    for (unsigned block = 0; block < 6; block++) {
+                        int32_t out[CTL] = {0};
+                        sy_modal(&state, pitch_inc(notes[ni] * 16), shapes[si] << 8, mods[mi],
+                                 out, CTL, 24576, &seed);
+                        for (unsigned i = 0; i < CTL; i++)
+                            HASH_MODAL(out[i]);
+                    }
+                    for (unsigned i = 0; i < SY_NMODE * 2; i++)
+                        HASH_MODAL(state.y[i]);
+                    HASH_MODAL(state.exc);
+                    HASH_MODAL(state.lp);
+                    HASH_MODAL(seed);
+                }
+#undef HASH_MODAL
+    ck("MODAL: brightness sweep preserves reference PCM, filter state and noise", hash == 0x5a0e3cf4ce995540ull);
+}
+/* Compare the block path with sample-by-sample polyBLEP and the original gain stages. */
+static void swarm_equivalence(void)
+{
+    uint32_t seed = 0x58ca21u;
+    int exact = 1;
+    for (unsigned pass = 0; pass < 256; pass++) {
+        uint32_t rate = pass == 0 ? 0u : pass == 1 ? 16384u : pitch_inc((int32_t)(24 + pass % 85) * 16);
+        uint32_t phase = seed, expected_phase = phase;
+        int32_t shape = (int32_t)(pass % 128) << 8, amount = (int32_t)((pass * 37) % 128);
+        int32_t spread = mulq15(shape, 9830 + mulq15(shape, 22937));
+        int32_t sides = amount * 258, centre = 32767 - amount * 140, gain = 16384 + (int32_t)pass;
+        int32_t scale = clamp((int32_t)((32767u * 32768u) /
+                    (uint32_t)(centre + ((sides * 5) >> 1) + 1)), 0, 32767);
+        uint32_t phases[7], reference[7], rates[7];
+        int32_t output[CTL] = {0};
+        unsigned n = pass % 31 == 0 ? 0 : 1 + pass % CTL;
+        sides = mulq15(sides, scale);
+        centre = mulq15(centre, scale);
+        for (unsigned saw = 0; saw < 7; saw++) {
+            phases[saw] = reference[saw] = noise32(&seed);
+            rates[saw] = (uint32_t)((int64_t)rate + (((int64_t)rate * mulq15(SY_SWM[saw], spread)) >> 18));
+        }
+        if (pass % 5 == 0)
+            phases[0] = reference[0] = 0;
+        else if (pass % 5 == 1)
+            phases[0] = reference[0] = rate ? rate - 1u : 0u;
+        else if (pass % 5 == 2)
+            phases[0] = reference[0] = UINT32_MAX - rate;
+        else if (pass % 5 == 3)
+            phases[0] = reference[0] = UINT32_MAX - rate + 1u;
+        sy_swarm(&phase, phases, rate, shape, amount, output, n, gain, pass & 1u);
+        for (unsigned i = 0; i < n; i++) {
+            int32_t side = 0, dry = mulq15(osc_saw(reference[0], rates[0]), centre);
+            reference[0] += rates[0];
+            for (unsigned saw = 1; saw < 7; saw++) {
+                side += osc_saw(reference[saw], rates[saw]);
+                reference[saw] += rates[saw];
+            }
+            int32_t mixed = dry + mulq15(side, sides);
+            if (pass & 1u) mixed = mulq15(mixed, 32767);
+            exact &= output[i] == mulq15(mixed, gain);
+        }
+        exact &= phase == expected_phase + rate * n && !memcmp(phases, reference, sizeof phases);
+    }
+    ck("SWARM: fast blocks, polyBLEP edges and direct gain match PCM and phase", exact);
+}
+
+static void oscillator_block_equivalence(void)
+{
+    uint32_t seed = 0x7f012345u;
+    int exact = 1;
+    for (unsigned pass = 0; pass < 2048; pass++) {
+        uint32_t rate = pitch_inc((int32_t)(24 + pass % 100) * 16);
+        uint32_t phase = pass % 4 == 0 ? 0 : pass % 4 == 1 ? UINT32_MAX - rate :
+                         pass % 4 == 2 ? rate : noise32(&seed);
+        uint32_t initial = phase, sub = noise32(&seed), initial_sub = sub;
+        int32_t actual[CTL] = {0}, expected[CTL] = {0};
+        int32_t gain = 16000 + (int32_t)(pass % 16000), shape = (int32_t)(pass % 128) << 8;
+        int32_t mod = (int32_t)((pass * 37) % 128);
+        unsigned n = 1 + pass % CTL, model = pass % 3 == 0 ? SY_VA : pass % 3 == 1 ? SY_SQR : SY_PWM;
+        uint32_t width;
+        if (model == SY_VA) {
+            int32_t nz = 1, nl = 0, hold = 0;
+            sy_osc(model, &phase, rate, 0, 0, actual, n, gain, &sub, &nz, &nl, &hold, 0, 0);
+            for (unsigned i = 0; i < n; i++)
+                expected[i] = mulq15(osc_saw(initial + rate * i, rate), gain);
+            exact &= sub == initial_sub + (rate >> 1) * n;
+        } else {
+            if (model == SY_SQR) {
+                mod = 0;
+                width = 0x80000000u - (uint32_t)shape * 59447u;
+            } else {
+                int32_t sw = mulq15(osc_tri(initial_sub), mod * 258);
+                int64_t w = (int64_t)0x80000000u - (int64_t)shape * 52842 + (int64_t)sw * 52428;
+                width = (uint32_t)(w < 0x08000000 ? 0x08000000 : w > 0xF8000000u ? 0xF8000000u : w);
+            }
+            sy_anlg(model, &phase, rate, shape, mod, actual, n, gain, &sub, 0);
+            for (unsigned i = 0; i < n; i++)
+                expected[i] = mulq15(osc_pulse(initial + rate * i, rate, width) << 1, gain);
+            exact &= sub == initial_sub + (model == SY_PWM ? 77925u * n : 0u);
+        }
+        exact &= phase == initial + rate * n && !memcmp(actual, expected, n * sizeof actual[0]);
+    }
+    ck("VA saw, square and PWM blocks match polyBLEP samples and oscillator state", exact);
+}
+
+static void chord_equivalence(void)
+{
+    uint32_t seed = 0x13bacdefu;
+    int exact = 1;
+    for (unsigned pass = 0; pass < 1024; pass++) {
+        uint32_t rate = pitch_inc((int32_t)(24 + pass % 100) * 16), phase = noise32(&seed);
+        uint32_t initial = phase, phases[4], reference[4], rates[4], count = 0;
+        int32_t shape = (int32_t)(pass % 128) << 8, mod = (int32_t)((pass * 31) % 128);
+        int32_t actual[CTL] = {0}, expected[CTL] = {0}, gain = 24576;
+        unsigned n = 1 + pass % CTL, chord = (uint32_t)shape * 11u / (128u << 8), inv = (uint32_t)mod * 5u / 128u;
+        for (unsigned k = 0; k < 4; k++) {
+            uint32_t semitones = SY_CHD[chord][k] + (k < inv ? 12u : 0u) + (inv > 3u && !k ? 12u : 0u);
+            uint64_t f = (((uint64_t)rate * SY_SEMI[semitones % 12u]) >> 16) << (semitones / 12u);
+            if (f < 0x68000000ull)
+                rates[count++] = (uint32_t)f;
+            phases[k] = reference[k] = pass % 3 == 0 ? 0 : pass % 3 == 1 ? UINT32_MAX - rate : noise32(&seed);
+        }
+        sy_chord(&phase, phases, rate, shape, mod, actual, n, gain);
+        for (unsigned i = 0; i < n; i++) {
+            int32_t sum = 0;
+            for (unsigned k = 0; k < count; k++) {
+                sum += osc_saw(reference[k], rates[k]);
+                reference[k] += rates[k];
+            }
+            expected[i] = mulq15(sum >> 1, gain);
+        }
+        exact &= phase == initial + rate * n && !memcmp(phases, reference, sizeof phases) &&
+                 !memcmp(actual, expected, n * sizeof actual[0]);
+    }
+    ck("CHORD: fast blocks match polyBLEP samples and all oscillator phases", exact);
+}
 static void fresh(uint32_t preset)
 {
     host_tracks_init();
@@ -90,6 +240,10 @@ static const uint8_t PHRASE[][2] = {{48, 0}, {55, 0}, {60, 0}, {64, 2}, {67, 4},
 
 int main(int argc, char **argv)
 {
+    swarm_equivalence();
+    oscillator_block_equivalence();
+    chord_equivalence();
+    modal_equivalence();
     const char *dir = argc > 1 ? argv[1] : "build/synth_demo";
     char w[200];
     uint32_t k, i, n;

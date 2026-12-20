@@ -520,6 +520,19 @@ static int test_menu(void)
         bad += check("SMK MENU: tab row counts include every row", ok);
     }
     bad += check("SMK MENU: KEY VELOCITY in CONTROL, no LEDS row", kv == 1u && leds == 0u && MI_LEDS > MI_COUNT);
+    menu_put(MI_PHEAD, 1u);
+    bad += check("SMK MENU: PLAYHEAD remains available", MI_PHEAD < MI_COUNT && menu_n(MI_PHEAD) == 2u &&
+                 menu_get(MI_PHEAD) == 1u && str_eq(menu_vname(MI_PHEAD, 1u), "LINE"));
+    menu_put(MI_PHEAD, 0u);
+    {
+        uint8_t rev = SETTINGS_REV_BYTE;
+        int usb_ok = !usb_level_migrate() && SETTINGS_REV_BYTE == rev && menu_n(MI_USB) == 2u;
+        menu_put(MI_USB, 1u);
+        usb_ok &= menu_get(MI_USB) == 1u && fx_usb_fixed;
+        menu_put(MI_USB, 0u);
+        usb_ok &= menu_get(MI_USB) == 0u && !fx_usb_fixed;
+        bad += check("SMK USB LEVEL remains MASTER / FIXED without migration", usb_ok);
+    }
     bad += check("SMK MENU > CLOCK: INT and USB only (no TRS MIDI IN)", menu_n(MI_CLOCK) == 2u && GP[G_CLOCK].max == 1);
     menu_put(MI_KVEL, SMK_KV_HARD);
     bad += check("SMK MENU > KEY VELOCITY HARD: the settings byte and the mode", SMK_KV_BYTE == SMK_KV_HARD &&

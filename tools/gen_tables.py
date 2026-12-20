@@ -62,6 +62,38 @@ def main(path):
     L += arr("LFO_INC", "uint32_t", inc, 8)
     # ((custom) the rate in 1/100 Hz from LFO_INC, as params.c shows it: the old LFO_HZ_X100 bit for bit, 512 B less)
     assert CTL == 32 and all((i * FS * 100 + (1 << 36)) >> 37 == int(round(h * 100)) for i, h in zip(inc, hz))
+    # SYNTH SWARM level normalization depends only on its 0..127 MOD value.
+    swarm_centre, swarm_sides = [], []
+    for amount in range(128):
+        centre, sides = 32767 - 140 * amount, 258 * amount
+        norm = min(32767, 32767 * 32768 // (centre + ((sides * 5) >> 1) + 1))
+        swarm_centre.append(centre * norm >> 15)
+        swarm_sides.append(sides * norm >> 15)
+    L += arr("SWARM_CENTRE", "int16_t", swarm_centre)
+    L += arr("SWARM_SIDES", "int16_t", swarm_sides)
+    # MEMB's mode ratios and exact reciprocal-square levels for each HARM setting.
+    memb_ideal = [65536, 104421, 139955, 150432, 173871, 191188, 206797, 229386, 235830, 239039]
+    memb_loaded = [65536, 131072, 196608, 197263, 262144, 261489, 327680, 328991, 326369, 393216]
+    memb_inv2 = []
+    for harm in range(128):
+        for ideal, loaded in zip(memb_ideal[1:], memb_loaded[1:]):
+            ratio = ideal + ((loaded - ideal) * harm * 516 >> 16)
+            inv = (1 << 32) // ratio
+            value = (inv * inv) >> 16
+            assert 0 <= value <= 65535
+            memb_inv2.append(value)
+    L += arr("PX_MEMB_IDEAL", "uint32_t", memb_ideal)
+    L += arr("PX_MEMB_LOADED", "uint32_t", memb_loaded)
+    L += arr("PX_MEMB_INV2", "uint16_t", memb_inv2)
+    ima_step = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73,
+                80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494,
+                544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499,
+                2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
+                11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
+    ima_diff = [(step >> 3) + (step if code & 4 else 0) + (step >> 1 if code & 2 else 0)
+                + (step >> 2 if code & 1 else 0) for step in ima_step for code in range(8)]
+    L += arr("IMA_STEP", "int16_t", ima_step)
+    L += arr("IMA_DIFF", "uint16_t", ima_diff)
     # filter cutoff 30 Hz .. 16 kHz
     fc = [30.0 * ((16000 / 30) ** (v / 127)) for v in range(128)]
     L += arr("CUTOFF_HZ", "uint16_t", [int(round(f)) for f in fc])

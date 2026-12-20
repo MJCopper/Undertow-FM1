@@ -48,7 +48,11 @@ static int settings_import(void *b, int n)
     settings.lowcut = s->lowcut <= 2u ? s->lowcut : 0;
     settings.zoom = s->zoom;
     settings_hold = (uint8_t)hold_from_stored(s->bold);
+#if BOARD_SMK37
     settings_leds = (uint8_t)leds_from_stored(s->zoom);
+#else
+    settings_leds = LEDS_DIM;
+#endif
     if (panel_valid(&s->panel)) panel = s->panel;
     memcpy(favorites.factory, s->fav, sizeof s->fav);
     memcpy(favorites.factory[15], &s->s, sizeof s->s);
@@ -71,7 +75,11 @@ static void settings_export(sks_t *s)
     settings.palette = UI_UNDERTOW_INDEX;
     s->palette = palette_to_stored(UI_UNDERTOW_INDEX);
     s->lowcut = settings.lowcut;
+#if BOARD_SMK37
     s->zoom = settings.zoom = leds_to_stored(settings.zoom, settings_leds);
+#else
+    s->zoom = settings.zoom;
+#endif
     s->panel = panel;
     s->bold = hold_to_stored(s->bold, settings_hold);
     sks_pack(s, (const uint8_t (*)[32])favorites.factory, favorites.user, favorites.filter);

@@ -24,10 +24,10 @@ int main(void)
  ui_power_on();trk[0].p[P_LEVEL]=104;project_save_as(19,"PERFORM");
  gen_enter();gen_request(GN_INTRO);seq_start();gn.value[0][0]=55;
  press(B_SAVE);bad+=check("Performance SAV reveals normal screens while playback continues",gn.on&&!gn.visible&&gn.running);
- ui.menu=1;ui.menu_sel=MI_PROJECTS;menu_input(2);song.g[G_SLOT]=20;
- bad+=check("Settings Projects opens the normal Projects page",!ui.menu&&cur_fam()==FAM_SAVE&&cur_page()->graph==GR_SLOTS&&gn.running);
+ press(B_HOME);press(B_SAVE);song.g[G_SLOT]=20;
+ bad+=check("SAVE opens the normal Projects page",!ui.menu&&cur_fam()==FAM_SAVE&&cur_page()->graph==GR_SLOTS&&gn.running);
  press(B_PLAY);bad+=check("PLAY returns from normal Projects without clearing transforms",gn.visible&&gn.running&&gn.value[0][0]==55);
- press(B_SAVE);ui.menu=1;ui.menu_sel=MI_PROJECTS;menu_input(2);trk[0].p[P_LEVEL]=5;turn(EN_K3,1);press(B_OCTUP);
+ press(B_SAVE);press(B_HOME);press(B_SAVE);trk[0].p[P_LEVEL]=5;turn(EN_K3,1);press(B_OCTUP);
  bad+=check("Normal project load confirms while Performance remains active",ui.confirm==CF_LOAD_PROJ&&gn.on&&!gn.visible);
  press(B_OCTUP);
  bad+=check("Confirmed normal project load ends session and restores slot T",!gn.on&&!gn.visible&&!song.playing&&trk[0].p[P_LEVEL]==104&&proj_cur==19);

@@ -145,6 +145,10 @@ static __attribute__((noinline)) void pd_bends(pd_t *b, const track_t *t, voice_
     v->s[7] = (int32_t)dcw;
     for (k = 0; k < 2u; k++) {
         uint32_t w = k && w2 ? w2 - 1u : w1;
+        if (k && w == w1) {
+            b[k] = b[0];
+            continue;
+        }
         pd_setup(&b[k], w, dcw);
         if (was != dcw && was < 56000u) {
             pd_setup(&b[k + 2u], w, was);
@@ -194,8 +198,11 @@ static inline __attribute__((always_inline)) void phase_loop(track_t *t, voice_t
     int32_t tg0 = v->s[0], tg1 = v->s[1];                    /* WAVE / WAVE2 toggles */
     int32_t fx1 = fg ? v->s[4] : 0, fhp = fg ? v->s[5] : 0;  /* FOLD's DC blocker: the last fold, its output */
     pd_t b[4];                                               /* WAVE, WAVE2; (#41) at the last block's DCW */
-    inc2 = pitch_inc(clamp(m->pitch16 + d16, 0, 2047));
-    inc2 += (uint32_t)((int32_t)(inc2 >> 12) * (rem * 2367 / 16000));
+    inc2 = 0;
+    if (line2) {
+        inc2 = pitch_inc(clamp(m->pitch16 + d16, 0, 2047));
+        inc2 += (uint32_t)((int32_t)(inc2 >> 12) * (rem * 2367 / 16000));
+    }
     pd_bends(b, t, v, m);
     for (i = 0; i < n; i++) {
         uint32_t old = ph0;
@@ -294,12 +301,12 @@ static void phase_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
 
 static const preset_t PHASE_PRESETS[] = {
     /* name, {WAVE, WAVE2, DCW, ENV, DTN, LINE, SUB, FOLD}, {A D S R}, fenv, mono */
-    {"PD BRASS", {0, 0, 30, 90, 0, 0, 0, 0}, {14, 70, 90, 40}, 0, 0, FX(0, 20, 20, 40), TAG(PT_LEAD)},   /* ((custom) ATK 14: its
+    {"PD BRASS", {0, 0, 30, 90, 0, 0, 0, 0}, {14, 70, 90, 40}, 0, 0, FX(0, 20, 20, 40), CATEGORY(PT_LEAD, PC_WIND)},   /* ((custom) ATK 14: its
                                                          * 1.8 ms on the time curve from 0, as 8 was) */
     {"PD ORGAN", {3, 0, 40, 0, 0, 0, 0, 0}, {0, 127, 127, 30}, 0, 0, FX(0, 40, 0, 30), TAG(PT_KEYS)},
     {"PD STRINGS", {0, 4, 50, 40, 12, 0, 0, 0}, {40, 90, 100, 70}, 0, 0, FX(0, 50, 20, 60), TAG(PT_PAD)},
     {"RESO", {5, 0, 60, 60, 0, 0, 0, 0}, {0, 70, 30, 60}, 0, 0, FX(0, 0, 40, 40), TAG(PT_LEAD)},
-    {"PD BELL", {6, 0, 80, 50, 0, 0, 0, 0}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 70), TAG(PT_KEYS)},
+    {"PD BELL", {6, 0, 80, 50, 0, 0, 0, 0}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 70), CATEGORY(PT_KEYS, PC_MALLET)},
     {"WIRE", {4, 7, 70, 40, 7, 0, 0, 0}, {10, 80, 80, 60}, 0, 0, FX(15, 30, 30, 40), TAG(PT_LEAD)},
     /* (Undertow) for the themes: CRYPT (dungeon synth), NEON (synthwave), QUARK (particles) */
     {"NEUTRINO", {3, 0, 20, 70, 0, 0, 0, 0}, {0, 80, 0, 75}, 0, 0, FX(0, 10, 75, 55), TAG(PT_PLUCK)},

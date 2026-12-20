@@ -16,21 +16,21 @@ import sys
 
 # ((custom) ANALOG TRIO WHEEL NOISE DRUM-X retired (retire.c): analog_render trio_render trio_pass wheel_render
 # wheel_block drumx_render noise_render are gone; DRUM-X's voice (dx_run) plays DRUM's DX kits)
-FUNCS = ["phase_render", "lofi_render", "sample_render", "formant_render",
+FUNCS = ["phase_render", "lofi_render", "sample_render", "sample_run_effects", "formant_render",
          "gen_observe", "gen_effect_marks", "gen_tail_audio", "gen_audio", "gen_event", "gen_pitch", "gen_pitch_lanes", "gen_note_effects",
          "gen_thin", "gen_density_add", "gen_density_gap", "gen_density_rearticulate", "gen_accent_velocity", "gen_rotated", "gen_drop_level", "gen_fill_active", "gen_gate", "gen_elapsed_ms", "gen_on", "gen_fill_phrase", "gen_off", "seq_ratchet", "gen_tick", "gen_clock", "transport_block", "seq_tick",
          "grain_render", "grain_block", "phys_render", "drum_render", "drum_smp", "dx_run",
-         "fm6_render", "fm6_op_run", "fm6_op_fb", "px_modal_block", "px_modal_run", "px_memb_block",
+         "fm6_render", "fm6_op_run", "fm6_op_steady", "fl_ob12_morph", "fm6_op_fb", "fm6_op_fb_add", "sy_modal",
+         "px_modal_block", "px_modal_run", "px_memb_block", "px_memb_levels",
          "px_string_excite", "px_string_run", "px_symp_run",
          "dv_metal_run", "dv_kick_run", "dv_snare_run", "dv_clap_run", "dv_hat_run", "dv_tom_run",   # drum_voice.c
          "dv_rim_run", "dv_bell_run", "dv_cym_run", "dv_out", "dv_metal_mix",
          # ((2.5) slicer_track: inlined into mix_part, which runs from RAM (fx.c AUDIO_RAM, flatten): counted there)
          "slice_render", "slc_rev",                          # SLICE (eng_slice.c): the render, the reverse windows
          "fm1_alnk0_irq", "fm1_timer5_irq",               # the audio ISR; TIMER5: the key / LED scan (hal/fm1_input.h)
-         "events_block", "keyboard_block",                 # ((2.2) a block's events, the keys' changes: out of the audio
+         "events_block", "keyboard_block", "keyboard_audition",                 # ((2.2) a block's events, the keys' changes: out of the audio
                                                            # ISR's own (seq.c), measured here
          "ep1_tx",                                         # ((2.2) MIDI OUT's sender (usb.c): TIMER5, two callers now
-         "uac_tap48",                                       # the USB audio input at 48 kHz: the 44.1 -> 48 resampler (usb.c)
          "click_render",                                    # the metronome's click (click.c), while it sounds
          "mod_begin", "mod_voice", "mod_end",                 # the modulation matrix (mod.c), called when active
          "perf_begin", "perf_mute", "perf_pre", "perf_block", "perf_master",   # the FX layer (perform.c), when busy
@@ -53,7 +53,7 @@ FUNCS = ["phase_render", "lofi_render", "sample_render", "formant_render",
          "lpan_render", "lpan_mix",              # (2.0, #36) a kit's lane panned: its voice, the mix (voice.c, fx.c)
          "drum_out",
          "track_dist"]                           # ((custom) DRIVE, out of mix_part and mix_spread: fx.c)                             # ((custom) a DRUM lane's DRV and knee, out of drum_render: eng_drum.c)
-OPTIONAL = {"uac_tap48": 504, "sample_render": 126, "slice_render": 453, "slc_rev": 120,
+OPTIONAL = {"sample_render": 126, "sample_run_effects": 126, "slice_render": 453, "slc_rev": 120,
             "drum_smp": 0}  # User kits are unavailable on FM-1.
 TOL = 0.10                      # exact (no noise): small edits pass, a grown render loop does not
 DIV_W = 8                       # a divide weighs 1 + 8 instructions

@@ -255,9 +255,11 @@ static __attribute__((noinline)) void sy_modal(sy_modal_t *mm, uint32_t inc, int
                                                uint32_t n, int32_t g, int32_t *nz)
 {
     int32_t a1[SY_NMODE], a2[SY_NMODE], sw[SY_NMODE], i, k, t = sh >> 8, w = t < 64 ? t * 4 : (t - 64) * 4, m;
+    int32_t bright_weight = 32767, bright_scale;
     uint32_t b = t < 64 ? 0u : 1u;
     if (!mm)
         return;
+    bright_scale = 11500 + mm->bright * 167;
     m = (int32_t)SY_NMODE;
     for (k = 0; k < SY_NMODE; k++) {
         uint32_t r16 = (SY_MODE_R[b][k] * (uint32_t)(256 - w) + SY_MODE_R[b + 1u][k] * (uint32_t)w) >> 8;   /* x 1024 */
@@ -277,10 +279,8 @@ static __attribute__((noinline)) void sy_modal(sy_modal_t *mm, uint32_t inc, int
         a2[k] = (int32_t)(((uint64_t)r30 * r30) >> 30);   /* r^2 */
         sw[k] = mulq15(sn < 0 ? -sn : sn, SY_MODE_A[k]);   /* the strike scaled by sin w: each mode at its level */
         if (mm->bright < 127u) {                         /* (after Rings) BRIGHT: the higher modes softer, k steps of */
-            int32_t b = 11500 + mm->bright * 167, w = 32767, j;   /* 0.35 .. 1 (Q15) */
-            for (j = 0; j < k; j++)
-                w = mulq15(w, b);
-            sw[k] = mulq15(sw[k], w);
+            sw[k] = mulq15(sw[k], bright_weight);
+            bright_weight = mulq15(bright_weight, bright_scale);
         }
         if (mm->pos) {                                   /* (after Rings) POSITION: struck at pos of its length, mode k
                                                           * by |sin(pi (k + 1) pos)|, pos 0 .. 0.5 */
@@ -342,38 +342,63 @@ static __attribute__((noinline)) void sy_chord(uint32_t *ph, uint32_t *xp, uint3
         if (f < 0x68000000ull)                           /* (past ~18 kHz: out) */
             ik[nk++] = (uint32_t)f;
     }
-    for (i = 0; i < n; i++) {
-        int32_t x = 0;
-        for (k = 0; k < nk; k++) {
-            x += osc_saw(xp[k], ik[k]);
-            xp[k] += ik[k];
+    int32_t sum[CTL] = {0};
+    for (k = 0; k < nk; k++) {
+        uint32_t phase = xp[k], rate = ik[k];
+        if (osc_edge_free(phase, rate, n)) {
+            for (i = 0; i < n; i++, phase += rate)
+                sum[i] += osc_raw_saw(phase);
+        } else {
+            for (i = 0; i < n; i++, phase += rate)
+                sum[i] += osc_saw(phase, rate);
         }
-        y[i] += mulq15(x >> 1, g);                       /* (four saws: -6 dB) */
+        xp[k] = phase;
     }
+    for (i = 0; i < n; i++)
+        y[i] += mulq15(sum[i] >> 1, g);
     *ph += inc * n;
 }
 static __attribute__((noinline)) void sy_swarm(uint32_t *ph, uint32_t *xp, uint32_t inc, int32_t sh, int32_t mod,
-                                               int32_t *y, uint32_t n, int32_t g)
+                                               int32_t *y, uint32_t n, int32_t g, int premix)
 {
-    int32_t sp = mulq15(sh, 9830 + mulq15(sh, 22937)), gs = mod * 258, gc = 32767 - mod * 140, nm;   /* ((custom) the
-                                                          * spread on a curve: x (0.3 + 0.7 x), Q15 of ~12 %), the levels */
-    uint32_t i, k, ik[7];
-    nm = (int32_t)((32767u * 32768u) / (uint32_t)(gc + ((gs * 5) >> 1) + 1));   /* (the six ~ sqrt 6 = 2.5 x one) */
-    if (nm > 32767)
-        nm = 32767;
-    for (k = 0; k < 7u; k++)                             /* (+-12 % at full SHAPE: ~2 semitones) */
-        ik[k] = (uint32_t)((int64_t)inc + (((int64_t)inc * mulq15(SY_SWM[k], sp)) >> 18));
-    gs = mulq15(gs, nm);
-    gc = mulq15(gc, nm);
-    for (i = 0; i < n; i++) {
-        int32_t x = mulq15(osc_saw(xp[0], ik[0]), gc), z = 0;
-        xp[0] += ik[0];
-        for (k = 1; k < 7u; k++) {
-            z += osc_saw(xp[k], ik[k]);
-            xp[k] += ik[k];
+    int32_t sp = mulq15(sh, 9830 + mulq15(sh, 22937));
+    int32_t gs = SWARM_SIDES[mod], gc = SWARM_CENTRE[mod];
+    uint32_t i, k, phase = xp[0];
+    int32_t side[CTL] = {0};
+    /* Keep each saw's phase and increment local for the whole control block. */
+    for (k = 1; k < 7u; k++) {
+        uint32_t rate = (uint32_t)((int64_t)inc + (((int64_t)inc * mulq15(SY_SWM[k], sp)) >> 18));
+        uint32_t p = xp[k];
+        if (!gs) {
+            p += rate * n;
+        } else if (osc_edge_free(p, rate, n)) {
+            /* No wrap or polyBLEP edge anywhere in this block. */
+            for (i = 0; i < n; i++, p += rate)
+                side[i] += osc_raw_saw(p);
+        } else {
+            for (i = 0; i < n; i++, p += rate)
+                side[i] += osc_saw(p, rate);
         }
-        y[i] += mulq15(x + mulq15(z, gs), g);
+        xp[k] = p;
     }
+    if (osc_edge_free(phase, inc, n)) {
+        for (i = 0; i < n; i++, phase += inc) {
+            int32_t centre = mulq15(osc_raw_saw(phase), gc);
+            int32_t value = centre + mulq15(side[i], gs);
+            if (premix)
+                value = mulq15(value, 32767);
+            y[i] += mulq15(value, g);
+        }
+    } else {
+        for (i = 0; i < n; i++, phase += inc) {
+            int32_t centre = mulq15(osc_saw(phase, inc), gc);
+            int32_t value = centre + mulq15(side[i], gs);
+            if (premix)
+                value = mulq15(value, 32767);
+            y[i] += mulq15(value, g);
+        }
+    }
+    xp[0] = phase;
     *ph += inc * n;
 }
 
@@ -412,6 +437,14 @@ static __attribute__((noinline)) void sy_anlg(uint32_t md, uint32_t *ph, uint32_
             s2 += 77925u * n;
         } else if (md == SY_TRI)                             /* the drive: 1x .. 5x into a soft clip, blended in */
             dr = sh;
+        if (!pm && !sl && (md == SY_SQR || md == SY_PWM) &&
+            osc_edge_free(p, inc, n) && osc_edge_free(p + pw, inc, n)) {
+            for (i = 0; i < n; i++, p += inc)
+                y[i] += mulq15((osc_raw_saw(p) - osc_raw_saw(p + pw)) & ~1, g);
+            *ph = p;
+            *sub = s2;
+            return;
+        }
         for (i = 0; i < n; i++, p += inc) {
             uint32_t q = PQ(i);
             int32_t x;
@@ -453,6 +486,12 @@ static __attribute__((noinline)) void sy_osc(uint32_t md, uint32_t *ph, uint32_t
         uint32_t pw = sh < (64 << 8) ? 0x80000000u : 0x80000000u - (uint32_t)(sh - (64 << 8)) * 0x3333u;   /* 50 .. 10 % */
         int32_t sl = mod * 200;                              /* SUB, Q15 */
         uint32_t s2 = *sub, i2 = inc >> 1;
+        if (!sq && !sl && !pm && osc_edge_free(p, inc, n)) {
+            for (i = 0; i < n; i++, p += inc)
+                y[i] += mulq15(osc_raw_saw(p), g);
+            *sub = s2 + i2 * n;
+            break;
+        }
         for (i = 0; i < n; i++) {
             int32_t x;
             if (!sq)                                         /* a saw: one polyBLEP, not three */
@@ -569,7 +608,7 @@ static __attribute__((noinline)) void sy_osc(uint32_t md, uint32_t *ph, uint32_t
         break;
     case SY_SWARM:
         if (mm)
-            sy_swarm(&p, (uint32_t *)mm->y, inc, sh, mod, y, n, g);
+            sy_swarm(&p, (uint32_t *)mm->y, inc, sh, mod, y, n, g, 0);
         break;
     case SY_SQR: case SY_TRI: case SY_PWM: case SY_303: case SY_AWAVE:   /* (custom) sy_anlg */
         sy_anlg(md, &p, inc, sh, mod, y, n, g, sub, pm);
@@ -717,12 +756,16 @@ static __attribute__((noinline)) void sy_oscs(track_t *t, voice_t *v, const vmod
         ga = mulq15(ga, w);
         gb = mulq15(gb, w);
     }
-    incb = mb != SY_BOFF ? cents_inc(clamp(p16 + p[P_E5] * 16, 0, 2047), (gb || p[P_SYXMOD]) ? p[P_E6] * 50 / 127 : 0,
-                                  (gb || p[P_SYXMOD]) ? fine : 0) : 0u;
-    if (mb != SY_BOFF && p[P_SYBLOW]) {                  /* (custom, the Prophet's LOW FREQ) B an LFO: 0.5 Hz x 2^(B TUNE
-                                                          * + 24) / 12, the keys out */
-        uint32_t st = (uint32_t)clamp(p[P_E5] + 24, 0, 48);
-        incb = (uint32_t)(((uint64_t)((1ull << 31) / FS) * SY_SEMI[st % 12u]) >> 16) << (st / 12u);
+    incb = 0;
+    if (mb != SY_BOFF) {
+        if (p[P_SYBLOW]) {                               /* B as an LFO: independent of note and glide */
+            uint32_t st = (uint32_t)clamp(p[P_E5] + 24, 0, 48);
+            incb = (uint32_t)(((uint64_t)((1ull << 31) / FS) * SY_SEMI[st % 12u]) >> 16) << (st / 12u);
+        } else {
+            int audible = gb || p[P_SYXMOD];
+            incb = cents_inc(clamp(p16 + p[P_E5] * 16, 0, 2047), audible ? p[P_E6] * 50 / 127 : 0,
+                            audible ? fine : 0);
+        }
     }
     if ((p[P_SYXMOD] || pob) && mb < SY_N) {             /* (custom, OberVave's X-MOD; the Prophet's POLY MOD) B first */
         int32_t xm = p[P_SYXMOD] * 1032;                 /* (127: B at full scale moves A a whole cycle) */
@@ -744,11 +787,17 @@ static __attribute__((noinline)) void sy_oscs(track_t *t, voice_t *v, const vmod
             sha += (bs * pob) >> 7;
         brd = 1;
     }
-    for (i = 0; i < n; i++)
-        ya[i] = 0;
-    sy_osc(ma, &v->ph[0], inca, sha, p[P_E2], ya, n, 32767, &sub, &v->s[0], &v->s[1], &v->s[2], pm, &S->ma);
-    for (i = 0; i < n; i++)
-        y[i] += mulq15(ya[i], ga);
+    if (ma == SY_SWARM && !(mb == SY_RING && gb)) {
+        /* SWARM ignores phase modulation. Only RING needs A's separate signal.
+         * The direct path keeps the intermediate Q15 rounding. */
+        sy_swarm(&v->ph[0], (uint32_t *)S->ma.y, inca, clamp(sha, 0, 127 << 8), p[P_E2], y, n, ga, 1);
+    } else {
+        for (i = 0; i < n; i++)
+            ya[i] = 0;
+        sy_osc(ma, &v->ph[0], inca, sha, p[P_E2], ya, n, 32767, &sub, &v->s[0], &v->s[1], &v->s[2], pm, &S->ma);
+        for (i = 0; i < n; i++)
+            y[i] += mulq15(ya[i], ga);
+    }
     if (brd) {                                           /* (X-MOD, POLY MOD: B rendered above) */
         if (gb)
             for (i = 0; i < n; i++)
@@ -912,7 +961,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"INIT SYNTH", {SY_VA, 0, 0, 0, 0, 0, 0, 64}, {2, 80, 100, 40}, 20, 0, FX(0, 0, 0, 20),
      MORE(SYF(FT_LPMG, 90, 20), {P_FCHR, 0}), TAG(PT_LEAD)},
     {"OB BRASS", {SY_VA, 10, 0, 1 + SY_VA, 12, 0, 18, 64}, {30, 80, 100, 50}, 30, 0, FX(0, 30, 10, 40),
-     MORE(SYF(FT_OB12, 60, 40), {P_FCHR, 0}), TAG(PT_LEAD)},
+     MORE(SYF(FT_OB12, 60, 40), {P_FCHR, 0}), CATEGORY(PT_LEAD, PC_WIND)},
     {"OB STRINGS", {SY_VA, 70, 0, 1 + SY_VA, 90, 0, 30, 64}, {70, 90, 115, 80}, 8, 0, FX(0, 80, 15, 60),
      MORE(SYF(FT_OB12, 72, 25), {P_LD_SHP, 30}), TAG(PT_PAD)},
     {"LADDER BASS", {SY_VA, 0, 60, 1 + SY_VA, 0, -12, 10, 50}, {0, 60, 50, 30}, 40, 0, FX(0, 0, 5, 10),
@@ -924,13 +973,13 @@ static const preset_t SYNTH_PRESETS[] = {
     {"VOX PAD", {SY_WAVE, 108, 0, 1 + SY_WAVE, 100, 0, 25, 64}, {80, 90, 118, 90}, 0, 0, FX(0, 70, 20, 80),
      MORE(SYF(FT_VOWEL, 64, 70), {P_FCHR, 30}), TAG(PT_PAD)},
     {"DIGI BELL", {SY_WAVE, 127, 40, 1 + SY_ADD, 90, 19, 0, 40}, {0, 85, 0, 80}, 0, 0, FX(0, 20, 40, 60),
-     MORE(SYF(FT_SVF, 110, 10)), TAG(PT_KEYS)},
+     MORE(SYF(FT_SVF, 110, 10)), CATEGORY(PT_KEYS, PC_MALLET)},
     {"ORGAN WT", {SY_WAVE, 90, 0, 0, 0, 0, 0, 0}, {0, 100, 127, 20}, 0, 0, FX(0, 40, 0, 40),
      MORE(SYF(FT_LD, 110, 0), {P_FCHR, 127}), TAG(PT_KEYS)},
     {"ADD GLASS", {SY_ADD, 90, 0, 1 + SY_ADD, 110, 12, 8, 40}, {5, 90, 60, 80}, 0, 0, FX(0, 30, 30, 70),
      MORE(SYF(FT_SVF, 120, 0)), TAG(PT_KEYS)},
     {"ADD CLARINET", {SY_ADD, 70, 127, 0, 0, 0, 0, 0}, {20, 80, 110, 40}, 0, 0, FX(0, 10, 10, 40),
-     MORE(SYF(FT_LPMG, 100, 10), {P_LD_PIT, 6}), TAG(PT_LEAD)},
+     MORE(SYF(FT_LPMG, 100, 10), {P_LD_PIT, 6}), CATEGORY(PT_LEAD, PC_WIND)},
     {"SK SCREAM", {SY_VA, 30, 0, 1 + SY_VA, 30, 7, 30, 64}, {0, 70, 100, 40}, 40, 0, FX(10, 0, 30, 20),
      MORE(SYF(FT_SK, 70, 110), {P_FDRV, 50}), TAG(PT_LEAD)},
     {"OB24 POLY", {SY_VA, 0, 0, 1 + SY_VA, 40, 0, 22, 64}, {5, 80, 90, 45}, 30, 0, FX(0, 30, 25, 40),
@@ -943,13 +992,13 @@ static const preset_t SYNTH_PRESETS[] = {
     {"SY LOFI PNO", {SY_ADD, 70, 0, 1 + SY_ADD, 60, 12, 14, 30}, {0, 80, 0, 64}, 28, 0, FX(30, 20, 10, 40),
      MORE(SYF(FT_LD, 64, 10), {P_LD_PIT, 8}), TAG(PT_KEYS)},
     {"SY FLUTE", {SY_ADD, 28, 110, 1 + SY_NOISE, 100, 0, 0, 14}, {14, 80, 118, 50}, 6, 0, FX(0, 10, 15, 45),
-     MORE(SYF(FT_SVF, 104, 12), {P_LD_PIT, 6}), TAG(PT_LEAD)},
+     MORE(SYF(FT_SVF, 104, 12), {P_LD_PIT, 6}), CATEGORY(PT_LEAD, PC_WIND)},
     {"SY FLUTE PAD", {SY_ADD, 34, 100, 1 + SY_NOISE, 90, 0, 0, 10}, {80, 90, 120, 100}, 0, 0, FX(0, 60, 25, 90),
-     MORE(SYF(FT_SVF, 96, 10), {P_LD_PIT, 4}), TAG(PT_PAD)},
+     MORE(SYF(FT_SVF, 96, 10), {P_LD_PIT, 4}), CATEGORY(PT_PAD, PC_WIND)},
     {"SY SAX", {SY_VA, 58, 0, 1 + SY_VA, 40, 0, 9, 40}, {10, 80, 116, 40}, 30, 0, FX(10, 10, 15, 40),
-     MORE(SYF(FT_VOWEL, 66, 58), {P_FCHR, 22}), TAG(PT_LEAD)},
+     MORE(SYF(FT_VOWEL, 66, 58), {P_FCHR, 22}), CATEGORY(PT_LEAD, PC_WIND)},
     {"SY DARK SAX", {SY_VA, 50, 0, 1 + SY_VA, 30, -12, 9, 30}, {22, 80, 120, 55}, 24, 0, FX(0, 15, 20, 60),
-     MORE(SYF(FT_VOWEL, 52, 50), {P_FCHR, 60}), TAG(PT_LEAD)},
+     MORE(SYF(FT_VOWEL, 52, 50), {P_FCHR, 60}), CATEGORY(PT_LEAD, PC_WIND)},
     {"SY MUSICBOX", {SY_WAVE, 127, 30, 1 + SY_ADD, 110, 24, 0, 40}, {0, 90, 0, 80}, 0, 0, FX(0, 30, 40, 60),
      MORE(SYF(FT_SVF, 118, 0)), TAG(PT_PLUCK)},
     {"SY KOTO", {SY_VA, 20, 0, 1 + SY_WAVE, 110, 12, 4, 34}, {0, 72, 0, 50}, 50, 0, FX(0, 0, 25, 30),
@@ -969,7 +1018,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"SYNTH PLUCK", {SY_VA, 0, 0, 1 + SY_VA, 0, 0, 20, 50}, {0, 88, 0, 60}, 55, 0, FX(0, 20, 50, 30),
      MORE(SYF(FT_ANLG, 30, 40)), TAG(PT_PLUCK)},
     {"SYNTH BRASS", {SY_VA, 0, 0, 1 + SY_VA, 0, 0, 25, 64}, {35, 70, 90, 45}, 40, 0, FX(0, 20, 20, 40),
-     MORE(SYF(FT_ANLG, 45, 20), {P_FDRV, 10}), TAG(PT_LEAD)},
+     MORE(SYF(FT_ANLG, 45, 20), {P_FDRV, 10}), CATEGORY(PT_LEAD, PC_WIND)},
     {"REESE", {SY_VA, 0, 0, 1 + SY_VA, 0, 0, 101, 64}, {0, 64, 127, 30}, 10, 0, FX(10, 20, 5, 10),
      MORE(SYF(FT_ANLG, 52, 15), {P_LD_FLT, 8}), TAG(PT_BASS)},
     {"HARD SYNC", {SY_VA, 0, 0, SYB_SYNC, 0, 12, 0, 100}, {2, 70, 96, 40}, 16, 0, FX(0, 15, 40, 30),
@@ -983,7 +1032,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"SYNC LEAD", {SY_VA, 0, 0, SYB_SYNC, 30, 9, 0, 110}, {2, 70, 100, 40}, 18, 0, FX(0, 10, 40, 25),
      MORE(SYF(FT_LPMG, 82, 30)), TAG(PT_LEAD)},
     {"RING BELL", {SY_WAVE, 0, 0, SYB_RING, 127, 18, 0, 127}, {0, 92, 0, 80}, 0, 0, FX(0, 20, 35, 55),
-     MORE(SYF(FT_SVF, 96, 30)), TAG(PT_KEYS)},
+     MORE(SYF(FT_SVF, 96, 30)), CATEGORY(PT_KEYS, PC_MALLET)},
     {"CHIP CHOIR", {SY_VA, 100, 0, 1 + SY_VA, 80, 12, 20, 50}, {70, 90, 110, 85}, 30, 0, FX(0, 50, 20, 65),
      MORE(SYF(FT_LPMG, 62, 40)), TAG(PT_PAD)},
     {"FAT BASS", {SY_VA, 0, 0, 1 + SY_VA, 0, -12, 22, 64}, {0, 62, 60, 25}, 40, 0, FX(10, 0, 10, 10),
@@ -1009,7 +1058,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"GOSPEL", {SY_ORGAN, 51, 70, 0, 0, 0, 0, 0}, {0, 64, 127, 45}, 0, 0, FX(10, 50, 0, 40),
      MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
     {"SOFT FLUTE", {SY_ORGAN, 9, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 55}, 0, 0, FX(0, 40, 15, 55),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     MORE(SYF(FT_OFF, 127, 0)), CATEGORY(PT_KEYS, PC_WIND)},
     {"ROCK DRIVE", {SY_ORGAN, 60, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 40}, 0, 0, FX(35, 40, 10, 25),
      MORE(SYF(FT_LPMG, 110, 0), {P_FDRV, 90}), TAG(PT_KEYS)},
     {"CATHEDRAL", {SY_ORGAN, 102, 0, 0, 0, 0, 0, 0}, {48, 64, 127, 72}, 0, 0, FX(0, 0, 0, 110),
@@ -1022,11 +1071,11 @@ static const preset_t SYNTH_PRESETS[] = {
     {"STRUCK BAR", {SY_MODAL, 64, 40, 0, 0, 0, 0, 0}, {0, 90, 0, 60}, 0, 0, FX(0, 0, 10, 35),
      MORE(SYF(FT_OFF, 127, 0)), TAG(PT_PLUCK)},
     {"MODAL BELL", {SY_MODAL, 127, 10, 0, 0, 0, 0, 0}, {0, 100, 0, 90}, 0, 0, FX(0, 20, 30, 60),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     MORE(SYF(FT_OFF, 127, 0)), CATEGORY(PT_KEYS, PC_MALLET)},
     {"PLUCK STRING", {SY_MODAL, 0, 60, 0, 0, 0, 0, 0}, {0, 80, 0, 50}, 0, 0, FX(0, 10, 25, 40),
      MORE(SYF(FT_LPMG, 110, 0)), TAG(PT_PLUCK)},
     {"XMOD BELL", {SY_WAVE, 0, 0, 1 + SY_WAVE, 0, 19, 0, 0}, {0, 95, 0, 80}, 0, 0, FX(0, 20, 40, 50),
-     MORE(SYF(FT_LPMG, 100, 0), {P_SYXMOD, 70}), TAG(PT_KEYS)},
+     MORE(SYF(FT_LPMG, 100, 0), {P_SYXMOD, 70}), CATEGORY(PT_KEYS, PC_MALLET)},
     {"VINTAGE POLY", {SY_VA, 0, 0, 1 + SY_VA, 0, 0, 12, 64}, {10, 80, 100, 50}, 30, 0, FX(0, 40, 20, 40),
      MORE(SYF(FT_OB24, 70, 20), {P_SYDRFT, 90}), TAG(PT_KEYS)},
     /* (custom, after Plaits) FOLD CHORD SWARM */

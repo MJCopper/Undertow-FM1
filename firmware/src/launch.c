@@ -55,12 +55,14 @@ typedef struct {
     uint8_t eng, preset, user, kit, fm6;
 } esnd_t;
 static esnd_t esnd[NTRK];
+static volatile uint8_t esnd_revision[NTRK];
 static __attribute__((noinline)) void esnd_put(track_t *t, const esnd_t *s)
 {
     uint32_t k = trk_index(t), i;
     for (i = 0; i < P_COUNT; i++)
         if (!param_kept(i))
             t->p[i] = s->p[i];
+    esnd_revision[k]++;
     t->eng_req = s->eng;
     t->preset = s->preset;
     t->user = s->user;

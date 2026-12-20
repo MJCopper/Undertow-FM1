@@ -25,15 +25,24 @@ for sec in sections:
 lo=syms['_rt_start'][0];hi=syms['_rt_hot'][0]
 for name in ['fm1_led_scan_tick','fl_wait_ready']:
     address,size,index=syms[name];assert lo<=address<address+size<=hi,name
-address,size,index=syms['FM1__BR_K'];sec=sections[index]
-assert sec[2]&1 and syms['_data_start'][0]<=address<address+size<=syms['_data_end'][0]
-assert size==32
+if 'FM1__BR_K' in syms:
+    address,size,index=syms['FM1__BR_K'];sec=sections[index]
+    assert sec[2]&1 and syms['_data_start'][0]<=address<address+size<=syms['_data_end'][0]
+    assert size==32
+# With the fixed FM-1 LED mode the compiler can fold the RAM table into
+# immediate constants. In either case, the flash-safe region may not
+# materialize an XIP address from the application image.
+flash_start=0x02000000
+flash_end=syms['_data_load'][0] + syms['_data_end'][0] - syms['_data_start'][0]
 calls=0
 for line in Path('build/undertow.dis').read_text().splitlines():
     m=re.match(r'\s*([0-9a-f]+):',line)
     if not m:continue
     address=int(m[1],16)
-    if lo<=address<hi and re.search(r'\bcall\b',line):
+    if not lo<=address<hi:continue
+    if re.search(r'\bcall\b',line):
         dest=target(address,line);assert dest is not None and lo<=dest<hi,line;calls+=1
+    for ref in re.findall(r'<[^<>]* : ([0-9a-f]+) >',line):
+        assert not flash_start<=int(ref,16)<flash_end,line
 assert calls>=3
-print(f'Flash LED target: kernel and PWM constants in RAM; {calls} resolved RAM-only calls; unsafe call rejection verified')
+print(f'Flash LED target: RAM-only kernel and PWM constants; {calls} resolved RAM-only calls; unsafe call rejection verified')

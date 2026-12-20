@@ -397,6 +397,15 @@ typedef struct { uint8_t pi; struct { uint8_t id; int8_t v; } kv[PEXT_N]; } pres
 #define TAG(t) .tag = (t)
 enum { PT_NONE, PT_BASS, PT_LEAD, PT_PAD, PT_KEYS, PT_PLUCK, PT_DRUM, PT_FX, PT_N };   /* (stored: the LIST setting) */
 
+/* Browser categories extend the legacy tag without changing preset IDs or saved filters. */
+enum { PC_ALL, PC_BASS, PC_LEAD, PC_PAD, PC_KEYS, PC_PLUCK, PC_DRUM, PC_FX,
+       PC_WIND, PC_MALLET, PC_LOOP, PC_FAVORITE, PC_USER, PC_N };
+#define CATEGORY(legacy, category) .tag = (legacy) | ((category) << 4)
+static inline unsigned preset_category(const preset_t *p)
+{
+    return p->tag >> 4 ? p->tag >> 4 : p->tag & 15u;
+}
+
 struct track;
 typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c files) */
     const char *name;            /* "ANALOG" (PRESETS, the editor) */

@@ -161,8 +161,85 @@ static int drum_filter_envelope(void)
     bad += check("OPT: drum filter attack follows held and released voice gates", ok);
     return bad;
 }
+static int synth_scheduler(void)
+{
+    int bad = 0, ok;
+    track_t *t = &trk[0];
+    int32_t out[2 * CTL];
+    ui_power_on();
+    host_preset(t, ENGI_SYNTH, 0);
+    t->engine = ENGI_SYNTH;
+    t->p[P_E0] = SY_VA; t->p[P_E3] = SYB_OFF;
+    t->p[P_E7] = t->p[P_SYXMOD] = t->p[P_SYPMB] = 0;
+    t->p[P_FTYPE] = t->p[P_SYF2] = 0;
+    unsigned simple = part_estimate(t, 2);
+    t->p[P_E0] = SY_SWARM;
+    unsigned swarm = part_estimate(t, 2);
+    t->p[P_E3] = SYB_CHORD;
+    ok = swarm > simple && part_estimate(t, 2) == swarm;
+    t->p[P_E7] = 40;
+    unsigned dual = part_estimate(t, 2);
+    ok &= dual > swarm;
+    t->p[P_E7] = 0; t->p[P_SYXMOD] = 30;
+    ok &= part_estimate(t, 2) == dual;
+    t->p[P_FTYPE] = FT_LPMG;
+    unsigned filtered = part_estimate(t, 2);
+    t->p[P_SYF2] = 1;
+    ok &= filtered > dual && part_estimate(t, 2) > filtered;
+    t->p[P_E0] = SY_MODAL;
+    ok &= part_estimate(t, 2) > filtered;
+    bad += check("OPT: SYNTH cost accounts for active oscillators, modulation and filters", ok);
+
+    t->p[P_E0] = SY_VA; t->p[P_E3] = SYB_OFF; t->p[P_SYXMOD] = 0;
+    t->p[P_FTYPE] = t->p[P_SYF2] = 0;
+    simple = part_estimate(t, 2);
+    t->p[P_E0] = SY_SWARM;
+    swarm = part_estimate(t, 2);
+    memset(part_cost, 0, sizeof part_cost);
+    part_cost[0] = swarm; part_cost[1] = part_cost[2] = simple;
+    unsigned first_split = mix_split();
+    part_cost[0] = simple; part_cost[1] = swarm;
+    unsigned second_split = mix_split();
+    bad += check("OPT: scheduler rebalances when expensive SYNTH patch moves between tracks",
+                 first_split == 6u && second_split == 5u);
+
+    t->p[P_E0] = SY_VA;
+    trk_note_on(t, 60, 100);
+    mix_block(out, CTL);
+    simple = part_cost[0];
+    t->p[P_E0] = SY_SWARM;
+    mix_block(out, CTL);
+    swarm = part_cost[0];
+    t->p[P_E0] = SY_VA;
+    mix_block(out, CTL);
+    bad += check("OPT: live patch changes refresh cost after the next rendered block",
+                 swarm > simple && part_cost[0] == simple);
+    return bad;
+}
+static int engine_scheduler(void)
+{
+    track_t *t = &trk[0];
+    ui_power_on();
+    host_preset(t, ENGI_FM6, 0);
+    t->p[P_E1] = -7;
+    unsigned clean = part_estimate(t, 2);
+    t->p[P_E1] = 7;
+    unsigned feedback = part_estimate(t, 2);
+    int bad = check("OPT: FM6 feedback and additional rendering voices raise estimated cost",
+                    feedback > clean && part_estimate(t, 3) > feedback);
+    host_preset(t, ENGI_GRAIN, 0);
+    gr_part_t *part = eng_part(t);
+    memset(part, 0, sizeof *part);
+    clean = part_estimate(t, 2);
+    part->g[0].owner = 1;
+    unsigned forward = part_estimate(t, 2);
+    part->g[0].rev = 1;
+    bad += check("OPT: GRAIN cost accounts for active and reverse grains",
+                 forward > clean && part_estimate(t, 2) > forward);
+    return bad;
+}
 int main(void){
- int bad=sparse_motion()+follow_order()+performance_effect_selection()+synced_envelopes()+drum_filter_envelope();ui_power_on();
+ int bad=sparse_motion()+follow_order()+performance_effect_selection()+synced_envelopes()+drum_filter_envelope()+synth_scheduler()+engine_scheduler();ui_power_on();
  track_t*t=&trk[0];host_preset(t,ENGI_SYNTH,0);t->engine=ENGI_SYNTH;
  t->p[P_ITYPE]=t->p[P_FTYPE]=0;t->spread_on=t->lpan_on=0;
  unsigned cheap=part_estimate(t,2);t->p[P_ITYPE]=1;t->spread_on=1;

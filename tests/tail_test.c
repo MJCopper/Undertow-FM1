@@ -29,7 +29,8 @@ static void fm1_audio_ack_half(void) {}
 static void fm1_audio_init(int32_t *b, uint32_t n, void (*isr)(void), uint32_t p) { (void)b; (void)n; (void)isr; (void)p; }
 void isr_alnk0(void) {}
 #define UNDERTOW_UAC 1                                  /* audio.c taps USB: a stub (the words are made here, below) */
-static void uac_tap(const int32_t *out, const uint8_t *lo, uint32_t n) { (void)out; (void)lo; (void)n; }
+static uint32_t uac_route_active(void) { return 0; }
+static void uac_tap(const int32_t *out, const uint8_t *lo, uint32_t n, uint32_t gain) { (void)out; (void)lo; (void)n; (void)gain; }
 static void uac_render_start(void) {}
 #include "../firmware/src/audio.c"
 
@@ -65,7 +66,7 @@ static uint32_t render(int32_t master, uint32_t eq)
     trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = 0;
     trk[0].p[P_REL] = 120;                             /* a long release: the tail to measure */
     song.master_q12 = (uint32_t)master;
-    fx_usb_fixed = 0;
+    fx_usb_mode = USB_LEVEL_MASTER;
     lim_env = LIM_T;
     dc_l = dc_r = dce_l = dce_r = 0;
     fx_lowcut = (uint8_t)eq;

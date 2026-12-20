@@ -1367,15 +1367,15 @@ const hitsEnc = (hit, acc) => [hit & 0x7F, acc & 0x7F, (hit >> 7 & 1) | (acc >> 
 const MENU_TABS = ["DISPLAY", "CONTROL", "AUDIO", "SYSTEM"];
 const MENU = [
   { id: 0, name: "THEME", names: null, def: 0, tab: 0 }, { id: 2, name: "LARGE", names: ["OFF", "ON"], def: 0, tab: 0 },
-  { id: 3, name: "ANIM", names: ["ON", "OFF"], def: 0, tab: 0 }, { id: 4, name: "LEDS", names: ["OFF", "DIM LO", "DIM HI", "INV"], def: 2, tab: 0 },
+  { id: 3, name: "ANIM", names: ["ON", "OFF"], def: 0, tab: 0 }, { id: 4, name: "LEDS", names: ["DIM HI"], def: 0, tab: 0 },
   { id: 5, name: "HOLD", names: ["0.3 s", "0.4 s", "0.5 s", "0.6 s"], def: 1, tab: 1 }, { id: 6, name: "KNOB ACCEL", names: ["OFF", "ON"], def: 0, tab: 1 },
   { id: 8, name: "BPM LOCK", names: ["OFF", "ON"], def: 0, tab: 1 }, { id: 9, name: "SPEAKER EQ", names: ["FLAT", "LOWCUT", "BASS+"], def: 0, tab: 2 },
-  { id: 10, name: "USB LEVEL", names: ["MASTER", "FIXED"], def: 0, tab: 2 }, { id: 11, name: "USB SERIAL", names: ["ON", "OFF"], def: 0, tab: 3 },
+  { id: 10, name: "USB LEVEL", names: ["MASTER", "FIXED", "AUTO"], def: 2, tab: 2 }, { id: 11, name: "USB SERIAL", names: ["ON", "OFF"], def: 0, tab: 3 },
   { id: 12, name: "CLICK", names: ["OFF", "REC", "ON"], def: 0, tab: 2 }, { id: 13, name: "CLICK LEVEL", names: ["LOW", "MID", "HIGH"], def: 1, tab: 2 },
   { id: 14, name: "COUNT-IN", names: ["OFF", "1 BAR", "2 BARS"], def: 0, tab: 2 }, { id: 15, name: "RESTORE LAST", names: ["ON", "OFF"], def: 0, tab: 3 },
   { id: 16, name: "SCALE LEDS", names: ["OFF", "ON"], def: 0, tab: 1 },
   { id: 17, name: "SCREEN OFF", names: ["NEVER", "5 MIN", "15 MIN", "30 MIN", "60 MIN"], def: 3, tab: 0 },
-  { id: 19, name: "PLAYHEAD", names: ["THEME", "LINE"], def: 0, tab: 0 },   /* ((Undertow #27) HOME's figure at the playhead, or the line) */
+  { id: 19, name: "PLAYHEAD", names: ["LINE"], def: 0, tab: 0 },
   { id: 20, name: "RETURN", names: ["SNAP", "1 BEAT", "1 BAR"], def: 2, tab: 1 },   /* ((2.0) how MOMENTARY, FX's macros, throws come back) */
   { id: 21, name: "KEEP SENDS", names: ["OFF", "ON"], def: 0, tab: 1 }];   /* ((2.5) ON: a sound load keeps CHORUS DELAY REVERB) */
 /* (Undertow W1) a step's trig condition (core.h TC_NAME; INFO 43 01 says how many) */
@@ -7006,7 +7006,7 @@ function renderMenu() {
   const tabs = [...new Set(items.map((x) => x.tabName || ""))];
   box.replaceChildren(...tabs.flatMap((tn) => [
     ...(tn ? [el("h3", { text: tn })] : []),
-    ...items.filter((x) => (x.tabName || "") === tn && x.id !== 0).map((x) => {
+    ...items.filter((x) => (x.tabName || "") === tn && x.id !== 0 && !(x.id === 19 && x.min === x.max)).map((x) => {
       const ctl = x.kind === 0
         ? el("select", { "aria-label": x.name }, ...x.names.map((n, k) => el("option", { value: x.min + k, text: n })))
         : el("input", { type: "number", min: x.min, max: x.max, "aria-label": x.name });

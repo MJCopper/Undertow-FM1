@@ -102,21 +102,21 @@ static void fmini_block(track_t *t)
     }
     g = fmini_g(t);
     fmini_mn[tr] = (int32_t)(noise32(&fmini_nst[tr]) >> 17) - 16384;
-    if (g[FG_SW1] & FS_NZ) {
+    if ((g[FG_SW1] & (FS_NZ | FS_PINK)) == (FS_NZ | FS_PINK)) {
         int32_t b0 = fmini_pk[tr][0], b1 = fmini_pk[tr][1], b2 = fmini_pk[tr][2];
         for (i = 0; i < CTL; i++) {
             int32_t w = (int32_t)(noise32(&fmini_nst[tr]) >> 16) - 32768;
-            if (g[FG_SW1] & FS_PINK) {
-                b0 += ((w * 3245) >> 15) - ((b0 * 77) >> 15);
-                b1 += ((w * 9716) >> 15) - ((b1 * 1212) >> 15);
-                b2 += ((w * 34495) >> 15) - ((b2 * 14090) >> 15);
-                w = (b0 + b1 + b2 + ((w * 6056) >> 15)) >> 1;
-            }
-            fmini_nbuf[tr][i] = w;
+            b0 += ((w * 3245) >> 15) - ((b0 * 77) >> 15);
+            b1 += ((w * 9716) >> 15) - ((b1 * 1212) >> 15);
+            b2 += ((w * 34495) >> 15) - ((b2 * 14090) >> 15);
+            fmini_nbuf[tr][i] = (b0 + b1 + b2 + ((w * 6056) >> 15)) >> 1;
         }
         fmini_pk[tr][0] = b0;
         fmini_pk[tr][1] = b1;
         fmini_pk[tr][2] = b2;
+    } else if (g[FG_SW1] & FS_NZ) {
+        for (i = 0; i < CTL; i++)
+            fmini_nbuf[tr][i] = (int32_t)(noise32(&fmini_nst[tr]) >> 16) - 32768;
     }
 }
 
@@ -139,21 +139,27 @@ static void fmini_wave(uint32_t w, uint32_t *php, uint32_t inc, int32_t g, int32
             mix[i] += mulq15(fmini_shark(ph), g);
         break;
     case 2:
+        if (osc_edge_free(ph, inc, n)) {
+            for (i = 0; i < n; i++, ph += inc)
+                mix[i] += mulq15(osc_raw_saw(ph), g);
+            break;
+        }
         for (i = 0; i < n; i++, ph += inc)
             mix[i] += mulq15(osc_saw(ph, inc), g);
         break;
     case 3:
-        for (i = 0; i < n; i++, ph += inc)
-            mix[i] += mulq15(osc_pulse(ph, inc, 0x80000000u), g);
-        break;
     case 4:
+    default: {
+        uint32_t pw = w == 3 ? 0x80000000u : w == 4 ? 0x55555555u : 0x1C71C71Cu;
+        if (osc_edge_free(ph, inc, n) && osc_edge_free(ph + pw, inc, n)) {
+            for (i = 0; i < n; i++, ph += inc)
+                mix[i] += mulq15((osc_raw_saw(ph) - osc_raw_saw(ph + pw)) >> 1, g);
+            break;
+        }
         for (i = 0; i < n; i++, ph += inc)
-            mix[i] += mulq15(osc_pulse(ph, inc, 0x55555555u), g);
+            mix[i] += mulq15(osc_pulse(ph, inc, pw), g);
         break;
-    default:
-        for (i = 0; i < n; i++, ph += inc)
-            mix[i] += mulq15(osc_pulse(ph, inc, 0x1C71C71Cu), g);
-        break;
+    }
     }
     *php = ph;
 }
@@ -213,12 +219,45 @@ static inline int32_t fmini_mulr(int32_t a, uint32_t k)
     return (int32_t)(((a >> 16) * (int32_t)k) + (int32_t)(((uint32_t)(a & 0xFFFF) * k + 32768u) >> 16));
 }
 
+typedef struct {
+    uint32_t key;
+    uint16_t g, gx, c[4], inv, kinv;
+} fmini_poles_t;
+
+/* Only coefficients are shared. Each voice retains its own ladder and feedback state. */
+static fmini_poles_t fmini_poles[NTRK] __attribute__((section(".pool")));
+
+static __attribute__((noinline)) const fmini_poles_t *fmini_filter_poles(uint32_t tr, int32_t cutoff, int32_t resonance)
+{
+    fmini_poles_t *p = &fmini_poles[tr];
+    uint32_t key = ((uint32_t)cutoff << 16) | (uint32_t)resonance;
+    if (p->key == key)
+        return p;
+
+    uint32_t ix = (uint32_t)((cutoff >> 4) - FMINI_GM0), fr = (uint32_t)cutoff & 15u;
+    uint32_t gq = FMINI_G[ix] + (((FMINI_G[ix + 1] - FMINI_G[ix]) * fr) >> 4);
+    uint32_t gxq = FMINI_GX[ix] + (((FMINI_GX[ix + 1] - FMINI_GX[ix]) * fr) >> 4);
+    uint32_t g = (gq + 128u) >> 8, om = 65536u - g;
+    uint32_t g2 = (g * g) >> 16, g3 = (g2 * g) >> 16, g4 = (g3 * g) >> 16;
+    uint32_t den = 65536u + (((uint32_t)resonance * (((gxq >> 8) * g4) >> 16)) >> 12);
+    p->g = g;
+    p->gx = (gxq + 128u) >> 8;
+    p->c[0] = (g3 * om) >> 18;
+    p->c[1] = (g2 * om) >> 18;
+    p->c[2] = (g * om) >> 18;
+    p->c[3] = om >> 2;
+    p->inv = (1u << 30) / den;
+    p->kinv = ((uint32_t)resonance * p->inv) >> 14;
+    p->key = key;
+    return p;
+}
+
 static void fmini_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     const uint8_t *g = fmini_g(t);
     int32_t mix[CTL];
-    int32_t env15, mod, lfo, vib, lc, p16, fine, k12, G16, gx16, c0, c1, c2, c3, inv14, kinv12, trim12;
+    int32_t env15, mod, lfo, vib, lc, p16, fine, G16, gx16, c0, c1, c2, c3, inv14, kinv12, trim12;
     int32_t l1 = 0, l2 = 0, l3 = 0, ln = 0, dr1, dr2, dr3;
     uint32_t tr = (uint32_t)(t - trk) % NTRK, i, sw = g[FG_SW1];
     uint32_t inc1, inc2, inc3;
@@ -267,29 +306,16 @@ static void fmini_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     if (sw & FS_MFLT)
         lc += (mod * 547) >> 15;
     lc = clamp(lc, FMINI_GM0 * 16, FMINI_FOSC_MAX16);
-    {
-        uint32_t ix = (uint32_t)((lc >> 4) - FMINI_GM0), fr = (uint32_t)lc & 15u, gq, gxq, g2, g3, g4, om;
-        gq = FMINI_G[ix] + (uint32_t)(((int32_t)(FMINI_G[ix + 1] - FMINI_G[ix]) * (int32_t)fr) >> 4);
-        gxq = FMINI_GX[ix] + (uint32_t)(((int32_t)(FMINI_GX[ix + 1] - FMINI_GX[ix]) * (int32_t)fr) >> 4);
-        G16 = (int32_t)((gq + 128u) >> 8);
-        gx16 = (int32_t)((gxq + 128u) >> 8);
-        om = 65536u - (uint32_t)G16;
-        g2 = ((uint32_t)G16 * (uint32_t)G16) >> 16;
-        g3 = (g2 * (uint32_t)G16) >> 16;
-        g4 = (g3 * (uint32_t)G16) >> 16;
-        c3 = (int32_t)(om >> 2);
-        c2 = (int32_t)(((uint32_t)G16 * om) >> 18);
-        c1 = (int32_t)((g2 * om) >> 18);
-        c0 = (int32_t)((g3 * om) >> 18);
-        {
-            int32_t den;
-            k12 = fmini_coeff[tr].resonance;
-            trim12 = fmini_coeff[tr].trim;
-            den = 65536 + ((k12 * (int32_t)((((uint32_t)gxq >> 8) * g4) >> 16)) >> 12);
-            inv14 = (int32_t)((1u << 30) / (uint32_t)den);
-            kinv12 = (k12 * inv14) >> 14;
-        }
-    }
+    const fmini_poles_t *poles = fmini_filter_poles(tr, lc, fmini_coeff[tr].resonance);
+    G16 = poles->g;
+    gx16 = poles->gx;
+    c0 = poles->c[0];
+    c1 = poles->c[1];
+    c2 = poles->c[2];
+    c3 = poles->c[3];
+    inv14 = poles->inv;
+    kinv12 = poles->kinv;
+    trim12 = fmini_coeff[tr].trim;
     for (i = 0; i < n; i++) {
         int32_t x = softclip(mix[i]), S, fbc, u, v1, v2, v3, v4, y1, y2, y3, y4, w;
         S = (c0 * ((s0 + 128) >> 8) + c1 * ((s1 + 128) >> 8) + c2 * ((s2 + 128) >> 8) + c3 * ((s3 + 128) >> 8)) >> 14;

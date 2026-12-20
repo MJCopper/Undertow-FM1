@@ -67,7 +67,8 @@ static __attribute__((noinline,minsize)) uint32_t gen_random(uint32_t k,uint32_t
 }
 /* C5 clears the four effect banks, never performance/session state. */
 static __attribute__((noinline)) void gen_clear_effects(void) {
- memset(gn.value,0,sizeof gn.value);memset(gn.event_valid,0,sizeof gn.event_valid);gn.dirty=1;
+ memset(gn.value,0,sizeof gn.value);memset(gn.event_valid,0,sizeof gn.event_valid);
+ memset(gn.velocity_gain,0,sizeof gn.velocity_gain);gn.long_gate=0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) uint32_t gen_elapsed_ms(const gen_t*g){
  return g->running||g->armed?fm1_ms-g->time_ms:g->time_ms;
@@ -98,7 +99,10 @@ static __attribute__((noinline,minsize)) void gen_started(void) {
 static __attribute__((noinline,minsize)) void gen_request(uint32_t cue) {
  if(!gn.on||cue<GN_INTRO||cue>=GN_TAIL)return;
  if(!gn.running){if(cue==GN_INTRO){gn.time_ms=fm1_ms;gn.armed=1;}return;}
- if(gn.cue==GN_TAIL){gn.cue=GN_MAIN;gn.tail_clear=gn.finish=0;gn.tail_samples=gn.tail_quiet=0;}
+ if(gn.cue==GN_TAIL){
+  gn.cue=GN_MAIN;gn.tail_clear=gn.finish=0;gn.tail_samples=gn.tail_quiet=0;
+  if(cue==GN_INTRO){gn.cue=GN_INTRO;gn.pending=gn.cue_fade=0;gn.start=gn.bar;gn.active_span=gn.span;gn.dirty=1;return;}
+ }
  if(cue==GN_FILL||cue==GN_BREAK){
   unsigned i=cue==GN_BREAK;
   if(gn.overlay[i].active){
@@ -272,16 +276,22 @@ static __attribute__((noinline,minsize)) void gen_off(void) {
  song.g[G_DFDBK]=gn.feedback;gn.applied=0;
 }
 static __attribute__((noinline,minsize)) int gen_selected(const track_t *t) {return gn.on&&gn.running&&((gn.targets>>(t-trk))&1u);}
+static inline int gen_authored_accent(const step_t *s, int kit)
+{
+ return (s->flags&SF_ACCENT)||(s->hit&&(kit||!s->n)&&!(s->hit&~s->acc));
+}
 /* Share the Velocity roll with the note MIDI velocity, with a post-voice gain
  * swing so the effect also reaches patches whose envelopes obscure velocity. */
 static __attribute__((noinline,minsize)) void gen_velocity_hit(track_t*t,const step_t*s){
  unsigned k=(unsigned)(t-trk);
  int amount=gn.value[GN_DYNAMICS][2];
  gn.velocity_gain[k]=0;
- if(amount&&gen_selected(t)&&!(k==gn.drums&&gn.protect&&drum_engine(t->engine)&&(s->hit&3u))){
+ int kit=drum_engine(t->engine);
+ if(amount&&gen_selected(t)&&!gen_authored_accent(s,kit)&&!(k==gn.drums&&gn.protect&&kit&&(s->hit&3u))){
   int roll=(int)((gen_random(k,t->fire_idx)>>16)%81u)-40;
   int gain=roll*(amount+gen_amount(amount,100))*8;
   gn.velocity_gain[k]=(int16_t)clamp(gain,-32768,32767);
+  if(gain)gn.event_fx[k]|=GF_VELOCITY;
  }
 }
 static __attribute__((noinline,minsize)) int gen_gate(const track_t*t,int gate){
@@ -415,7 +425,7 @@ static __attribute__((noinline,minsize)) unsigned gen_note_effects(step_t*s,unsi
   unsigned before=step_ratchet(s);step_set_ratchet(s,2u+(h>>24)%3u);
   if(!fill&&selected&&gn.value[GN_RHYTHM][2]&&before!=step_ratchet(s))fx|=GF_REPEAT;
  }
- if((s->flags&SF_ACCENT)||(s->hit&&(kit||!s->n)&&!(s->hit&~s->acc)))fx&=~(GF_ACCENT|GF_VELOCITY);
+ if(gen_authored_accent(s,kit))fx&=~(GF_ACCENT|GF_VELOCITY);
  return fx;
 }
 static __attribute__((noinline,minsize)) unsigned gen_thin(step_t*s,const step_t*source,unsigned idx,uint32_t h,int drum,int thin,int density,int manual_density){

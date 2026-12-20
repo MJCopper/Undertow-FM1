@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 """Check a recording of the USB audio input of a UNDERTOW_UAC_TONE=1 build (src/usb.c): 16-bit stereo WAV,
-recorded at the rate the FM-1 was set to (44.1 or 48 kHz; the triangles are made at that rate, so they
+recorded at 44.1 kHz (the triangles are made at that rate, so they
 must arrive exactly). Frame n of the stream is phase ph = n % 100 of
     L = q * 1000 - 25000,  R = q2 * 1000 - 25000,  q = ph < 50 ? ph : 100 - ph,  q2 = |50 - ph|
 so every frame must be the one after the frame before: a lost frame or a repeated one shows as a break.

@@ -106,6 +106,10 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  }
  if(gn_ui.nav)return 0;
  if(!gn.visible)return 0;
+ if(pb.open){
+  gn_ui.held_keys=fm1_in.notes;
+  return 1;
+ }
  int page=(pressed&(1u<<panel.btn[B_OCTUP]))?1:(pressed&(1u<<panel.btn[B_OCTDN]))?-1:0;
  if(page){gn_ui.guide=(uint8_t)((gn_ui.guide+3+page)%3);gn.dirty=1;}
  gn_ui.held_keys&=fm1_in.notes;keys&=~gn_ui.held_keys;
@@ -117,8 +121,10 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  for(uint32_t k=0;k<4;k++){int32_t d=panel_enc(EN_K1+k);if(d)gen_knob(k,d);}
  fm1_irq_on();
  int32_t inspect=panel_enc(EN_ALGO);if(inspect)gen_focus(inspect);
- int32_t tempo=panel_enc(EN_SELECT);if(tempo){song.g[G_BPM]=(int16_t)clamp(song.g[G_BPM]+accel(EN_SELECT,tempo,200),GP[G_BPM].min,GP[G_BPM].max);gn.dirty=1;}
- int32_t preset=panel_enc(EN_PRESET);if(preset)preset_step(preset);
+ int32_t preset=panel_enc(EN_PRESET);if(preset)pb_turn(preset);
+ int32_t tempo=panel_enc(EN_SELECT);
+ if(tempo&&pb.open)pb_select(tempo);
+ else if(tempo){song.g[G_BPM]=(int16_t)clamp(song.g[G_BPM]+accel(EN_SELECT,tempo,200),GP[G_BPM].min,GP[G_BPM].max);gn.dirty=1;}
  enc_drop();return 1;
 }
 /* Commit only after normal input has selected the final page/layer. No intermediate frame. */

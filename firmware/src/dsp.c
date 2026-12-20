@@ -45,6 +45,16 @@ static inline int32_t osc_saw(uint32_t ph, uint32_t inc)
     return ((int32_t)(ph >> 16) - 32768) - blep(ph, inc);
 }
 
+static inline int osc_edge_free(uint32_t phase, uint32_t rate, uint32_t n)
+{
+    return phase >= rate && (uint64_t)rate * n <= UINT32_MAX - phase;
+}
+
+static inline int32_t osc_raw_saw(uint32_t phase)
+{
+    return (int32_t)(phase >> 16) - 32768;
+}
+
 static inline int32_t osc_pulse(uint32_t ph, uint32_t inc, uint32_t pw)
 {
     return (osc_saw(ph, inc) - osc_saw(ph + pw, inc)) >> 1;

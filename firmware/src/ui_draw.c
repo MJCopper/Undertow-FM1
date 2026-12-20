@@ -1412,6 +1412,79 @@ static void draw_confirm(void) { draw_confirm_blocks(); }   /* (U2: BLOCKS' dial
 
 
 
+static void draw_preset_browser(void)
+{
+    enum { ROWS = 9, HEIGHT = 20, LEFT = 101 };
+    static unsigned last_progress;
+    unsigned elapsed = fm1_ms - pb.at;
+    unsigned progress = elapsed >= PB_IDLE_MS ? 0 : (PB_IDLE_MS - elapsed + 124u) / 125u;
+    if (!pb.dirty && last_progress == progress)
+        return;
+    if (pb.dirty) {
+        unsigned categories[PC_N], count = 0, selected = 0;
+        for (unsigned i = 0; i < NELEM(PB_ORDER); i++) {
+            unsigned cat = PB_ORDER[i];
+            if (pb.count[cat]) {
+                if (cat == pb.category)
+                    selected = count;
+                categories[count++] = cat;
+            }
+        }
+        unsigned first = selected >= ROWS ? selected - ROWS + 1u : 0;
+        unsigned cursor = pb.row[pb.category], n = pb.count[pb.category];
+        unsigned start = cursor > ROWS / 2u ? cursor - ROWS / 2u : 0;
+        unsigned max_start = n > ROWS ? n - ROWS : 0;
+        if (start > max_start) start = max_start;
+        pb_ref_t rows[ROWS];
+        unsigned shown = n - start < ROWS ? n - start : ROWS;
+        pb_rows(start, rows, shown);
+
+        cv_begin(240, 28, T_BG);
+        cv_text(7, 4, &AF_M, "PRESETS", T_ACCENT);
+        char track[] = "TRACK 1";
+        track[6] = '1' + pb.track;
+        pb_ref_t picked = rows[cursor - start];
+        unsigned engine = picked.engine == NENGINES ? up_engine(picked.slot) : picked.engine;
+        cv_free_text(91, 6, &AF_S, ENGINES[engine]->name, T_MID, T_BG, 67);
+        cv_text_r(233, 6, &AF_S, track, T_TEXT, T_BG);
+        cv_blit(0, 0);
+        for (unsigned half = 0; half < 2; half++) {
+            cv_begin(240, 100, T_BG);
+            for (unsigned j = 0; j < 5; j++) {
+                unsigned row = half * 5 + j;
+                unsigned y = j * HEIGHT;
+                if (row >= ROWS) break;
+                if (first + row < count) {
+                    int picked = first + row == selected;
+                    uint16_t bg = picked ? T_SURF : T_BG;
+                    cv_rect(3, y, LEFT - 5, HEIGHT - 1, bg);
+                    if (picked) cv_rect(3, y, 2, HEIGHT - 1, T_ACCENT);
+                    cv_free_text(8, y + 4, &AF_S, PB_NAME[categories[first + row]], T_TEXT, bg, LEFT - 10);
+                }
+                if (row < shown) {
+                    pb_ref_t ref = rows[row];
+                    int picked = start + row == cursor;
+                    uint16_t bg = picked ? T_ACCENT : T_BG;
+                    char user[16];
+                    const char *name;
+                    if (ref.engine == NENGINES) { up_name(ref.slot, user); name = user; }
+                    else name = ENGINES[ref.engine]->presets[ref.slot].name;
+                    cv_rect(LEFT, y, 135, HEIGHT - 1, bg);
+                    cv_free_text(LEFT + 6, y + 4, &AF_S, name, picked ? T_BG : T_TEXT, bg, 126);
+                }
+            }
+            cv_blit(0, 28 + half * 100);
+        }
+        pb.dirty = 0;
+    }
+    cv_begin(240, 12, T_BG);
+    cv_free_text(6, 0, &AF_S, "OCT+ LOAD    OCT- BACK", T_TEXT, T_BG, 147);
+    cv_rect(158, 6, 76, 3, T_SURF);
+    if (progress) cv_rect(158, 6, 76 * progress / 24u, 3, T_ACCENT);
+    cv_blit(0, 228);
+    last_progress = progress;
+}
+
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
@@ -1439,6 +1512,7 @@ static void ui_draw_page(uint32_t counting)
         draw_head();
         return;
     }
+    if (pb.open) { draw_preset_browser(); return; }
     if (gn.visible) { gen_draw(); return; }
 
     if (ui.menu) {

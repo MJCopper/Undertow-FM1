@@ -4,7 +4,7 @@ Reviewed 15 December 2026. This is a system-wide architecture and bottleneck rev
 
 ## Assessment
 
-The firmware already uses a substantial dual-core audio implementation. FM-1 builds enable the second core by default for fresh settings (`firmware/src/ui.c`, `CPU2_DEFAULT`). Existing settings and boot-fault recovery can select one core. Confirm the actual device's SYSTEM > CPU setting and diagnostics rather than relying on build flags or stale comments describing a one-core default.
+The firmware already uses a substantial dual-core audio implementation. FM-1 builds default to the second core; boot-fault recovery can retain a one-core fallback. Use device diagnostics rather than relying on build flags when assessing load.
 
 Tracks render concurrently; primary-core code performs events, pre-processing, the join, shared effects and master processing (`firmware/src/fx.c`, `mix_block`). A cached exhaustive six-track partition uses previous-block cost estimates. The mailbox has separate writer cache lines, barriers, job validation, timeout and recovery. Audio hot code already uses RAM sections. These are useful optimizations worth retaining.
 

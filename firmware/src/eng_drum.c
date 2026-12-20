@@ -557,12 +557,26 @@ static __attribute__((noinline)) int drum_dv_block(drum_lane_t *L, const int16_t
     return again;
 }
 
+/* Steady, clean lanes share one gain for the block. */
+static __attribute__((noinline)) void drum_out_steady(const int32_t *y, int32_t *out, uint32_t n, int32_t amp)
+{
+    const int32_t gain = (amp * VOICE_FS) >> 15;
+    for (uint32_t i = 0; i < n; i++) {
+        int32_t sample = soft_knee(y[i] + (y[i] >> 2), 24000);
+        out[i] += (sample * gain + (1 << 13)) >> 14;
+    }
+}
+
 /* a lane's block y into out (added): DRV x1..x4 into the soft clip, the level kept (Q12), x1.25 and the knee below, in
  * 32 bits, at the voice's amplitude m. (custom) Out of line: drum_render's and the lane view's (drum_pv_block) */
 static __attribute__((noinline)) void drum_out(const int32_t *y, int32_t *out, uint32_t n, const vmod_t *m, int32_t drv)
 {
     int32_t g = 0, mk = 0;
     uint32_t i;
+    if (!drv && m->amp0 == m->amp1) {
+        drum_out_steady(y, out, n, m->amp0);
+        return;
+    }
     if (drv > 0) {
         g = 4096 + drv * 3 * 4096 / 127;
         mk = (int32_t)((19661u << 15) / (uint32_t)softclip((19661 * g) >> 12));

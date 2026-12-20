@@ -362,6 +362,8 @@ static void web_power_on(void)
     persist_boot();
     bank_boot();                          /* main.c: the patterns (bank.c; phase 5: every project's steps) */
     if (settings_init()) { CPU2_BYTE = CPU2_DEFAULT ? 5u : 0u; ui_prefs |= PREF_BPM_LOCK; }
+    if (usb_level_migrate()) settings_save();
+    usb_level_apply();
     usb_serial_apply();
     lcd_init();
     draw_splash();                        /* main.c: the splash (ui_draw.c) */

@@ -11,11 +11,14 @@ CC="${CC:-cc} -O1 -w -Ibuild/gen -Ifirmware/src -I$OUT"
 python3 tests/runtime_report_test.py
 python3 tools/bundle_editor.py --check
 "${PYTHON:-python3}" tests/branding_assets_test.py
-for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol ui audio dsp_precision fmini_cache stereo sample mb synth fmini midi_control midi_out ties; do
+for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol ui preset_browser audio dsp_precision fmini_cache engine_optimization stereo sample mb synth fmini midi_control midi_out ties; do
     echo "== $test"
     $CC -o "$OUT/${test}_test" "tests/${test}_test.c" -lm
     "$OUT/${test}_test"
 done
+echo "== engine workloads and Neon Tides loop regression"
+$CC -o "$OUT/engine_workload_profile" tests/engine_workload_profile.c -lm
+node tests/engine_workload_profile.mjs "$OUT/engine_workload_profile"
 echo "== SMK-37 sample path"
 $CC -DBOARD_SMK37=1 -DTEST_SMK_SAMPLES_ONLY=1 '-DSMK_DATA_FAMILY="TEST"' -o "$OUT/smk_samples_test" tests/editor_test.c -lm
 "$OUT/smk_samples_test"
@@ -50,14 +53,14 @@ echo "== portable project files"
 $CC -o "$OUT/project_file_test" tests/project_file_test.c -lm
 "$OUT/project_file_test" "$OUT/project-file-fixture.json"
 node web/test_project.mjs "$OUT/project-file-fixture.json"
-# Optional stereo resampler plus long 44.1-kHz ring/load/drift simulations.
+# 44.1-kHz ring/load/drift simulations.
 echo "== USB product names"
-$CC -DT_CDC=0 -DT_UAC=1 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_string_test" tests/usb_string_test.c
+$CC -DT_CDC=0 -DT_UAC=1 -DT_LAYOUT=0 -DT_ON=0 -o "$OUT/usb_string_test" tests/usb_string_test.c
 "$OUT/usb_string_test"
-$CC -DUNDERTOW_LOADER=1 -DT_CDC=0 -DT_UAC=0 -DT_LAYOUT=0 -DT_ON=0 -DT_48K=0 -o "$OUT/usb_loader_string_test" tests/usb_string_test.c
+$CC -DUNDERTOW_LOADER=1 -DT_CDC=0 -DT_UAC=0 -DT_LAYOUT=0 -DT_ON=0 -o "$OUT/usb_loader_string_test" tests/usb_string_test.c
 "$OUT/usb_loader_string_test"
 echo "== uac"
-$CC -DHALF_FRAMES=1024 -DT_CDC=1 -DUNDERTOW_UAC_48K=1 -o "$OUT/uac_test" tests/uac_test.c -lm
+$CC -DHALF_FRAMES=1024 -DT_CDC=1 -o "$OUT/uac_test" tests/uac_test.c -lm
 "$OUT/uac_test"
 node web/test_project_import.mjs
 node web/test_web.mjs

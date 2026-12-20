@@ -60,8 +60,6 @@ static inline int32_t fl_sat(int32_t v) { return v < -FLT_SMAX ? -FLT_SMAX : v >
 static inline int32_t fl_q12(int32_t a, int32_t k) { return (a * k) >> 12; }
 /* the cutoff index 0..1024 -> g (Q12), linear between the table's points (the index is already integral) */
 static inline int32_t fl_g(int32_t ci) { return FLT_G[clamp(ci, 0, 1024)]; }
-/* a TPT one-pole's G = g / (1 + g), Q16 */
-static inline uint32_t fl_G(int32_t g) { return (uint32_t)(((uint32_t)g << 16) / (uint32_t)(4096 + g)); }
 /* one TPT one-pole step: returns the low-pass, updates the state */
 static inline int32_t fl_op(int32_t *s, int32_t x, uint32_t G)
 {
@@ -82,10 +80,10 @@ static inline int32_t fl_tanh(int32_t x) { return softclip(x << 1) >> 1; }
 
 /* the ladders (LP MG, LD, OB 24, ACID): four one-poles, the output fed back a sample late.
  * k: the feedback (Q12, 4.0 = 16384 the edge of self-oscillation), sat: 0 the input clip only, 1 every stage */
-static void fl_ladder(flt_t *f, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t drv, uint32_t taps,
+static void fl_ladder(flt_t *f, int32_t *b, uint32_t n, uint32_t G, int32_t k, int32_t drv, uint32_t taps,
                       int32_t sat, int32_t comp)
 {
-    uint32_t G = fl_G(g), i;
+    uint32_t i;
     fl_bw_t bw = fl_bw(f->bl);
     if (taps == 4u && !sat && !f->bl) {                    /* LP MG, LD at 24 dB: the plain four poles, the common case */
         int32_t s0 = f->s[0], s1 = f->s[1], s2 = f->s[2], s3 = f->s[3], yl = f->y;
@@ -156,10 +154,32 @@ static void fl_svf(flt_t *f, int32_t *b, uint32_t n, int32_t g, int32_t R, int32
     }
 }
 
-/* SK: the 2-pole with its resonance through a diode pair (hard-ish clip): screams, stays bounded */
-static void fl_sk(flt_t *f, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t drv, uint32_t mode)
+/* OB 12's main morph needs only LP and HP. Keep the OTA resonance and
+ * the original state clamps, with no band-pass or output selector in the loop. */
+static __attribute__((noinline)) void fl_ob12_morph(flt_t *f, int32_t *b, uint32_t n,
+                                                    int32_t g, int32_t R, int32_t drv, int32_t morph)
 {
-    uint32_t G = fl_G(g), i;
+    int32_t c1 = 2 * R + g, den = 4096 + fl_q12(2 * R, g) + fl_q12(g, g);
+    uint32_t a = (1u << 28) / (uint32_t)den;
+    int32_t s1 = f->s[0], s2 = f->s[1];
+    for (uint32_t i = 0; i < n; i++) {
+        int32_t x = fl_tanh(fl_q12(clamp(b[i] >> 2, -32000, 32000), drv));
+        int32_t hp = fl_sat(mulq16(x - fl_q12(c1, fl_tanh(s1)) - s2, a));
+        int32_t delta = fl_q12(g, hp), bp = delta + s1;
+        s1 = fl_sat(delta + bp);
+        delta = fl_q12(g, bp);
+        int32_t lp = delta + s2;
+        s2 = fl_sat(delta + lp);
+        b[i] = fl_sat(lp + fl_q12(hp - lp, morph)) << 2;
+    }
+    f->s[0] = s1;
+    f->s[1] = s2;
+}
+
+/* SK: the 2-pole with its resonance through a diode pair (hard-ish clip): screams, stays bounded */
+static void fl_sk(flt_t *f, int32_t *b, uint32_t n, uint32_t G, int32_t k, int32_t drv, uint32_t mode)
+{
+    uint32_t i;
     fl_bw_t bw = fl_bw(f->bl);
     for (i = 0; i < n; i++) {
         int32_t x = fl_tanh(fl_q12(clamp(b[i] >> 2, -32000, 32000), drv)), fb, u, y1, y2, o;
@@ -342,15 +362,15 @@ static void flt_run(flt_t *f, int16_t *line, int32_t *b, uint32_t n, uint32_t ty
     switch (ty) {
     case FT_LPMG:                                /* k 0 .. 4.1: self-oscillates at the top; the bass kept */
         k = res * 132;
-        fl_ladder(f, b, n, g, k, dq + chr * 160, 4, 0, 4096 + k / 3);
+        fl_ladder(f, b, n, FLT_POLE[f->ci], k, dq + chr * 160, 4, 0, 4096 + k / 3);
         break;
     case FT_LD:
         k = res * 128;
-        fl_ladder(f, b, n, g, k, dq, (uint32_t)(chr >> 5) + 1u, 0, 4096 + k / 4);
+        fl_ladder(f, b, n, FLT_POLE[f->ci], k, dq, (uint32_t)(chr >> 5) + 1u, 0, 4096 + k / 4);
         break;
     case FT_OB24:                                /* softer, every stage saturating: CHAR how much */
         k = res * 126;
-        fl_ladder(f, b, n, g, k, dq + chr * 120, 4, chr > 0, 4096 + k / 4);
+        fl_ladder(f, b, n, FLT_POLE[f->ci], k, dq + chr * 120, 4, chr > 0, 4096 + k / 4);
         break;
     case FT_ACID:                                /* (custom) the 303's (fl_acid) */
         fl_acid(f, b, n, f->ci, res, chr, dq);
@@ -366,12 +386,14 @@ static void flt_run(flt_t *f, int16_t *line, int32_t *b, uint32_t n, uint32_t ty
         R = 4096 - res * 30;
         if (chr >= 112)
             fl_svf(f, b, n, g, R, dq, 1, 0, 1, 4096);
+        else if (!f->bl)
+            fl_ob12_morph(f, b, n, g, R, dq, chr * 4095 / 111);
         else                                     /* LP .. (LP + HP: the notch at the middle) .. HP */
             fl_svf(f, b, n, g, R, dq, 5, chr * 4095 / 111, 1, 4096);
         break;
     case FT_SK:
         k = res * 150;                           /* past ~2.0 the diodes hold it */
-        fl_sk(f, b, n, g, k, dq, (uint32_t)(chr * 3 / 128));
+        fl_sk(f, b, n, FLT_POLE[f->ci], k, dq, (uint32_t)(chr * 3 / 128));
         break;
     case FT_COMB:
         if (!line)

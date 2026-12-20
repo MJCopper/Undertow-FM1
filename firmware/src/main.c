@@ -200,9 +200,22 @@ static void fm1_main(void)
     undertow_dbg.prev_home = undertow_dbg.home;
     undertow_dbg.prev_frames = undertow_dbg.ui_frames;
     undertow_dbg.prev_rst = fm1_boot.p3_rst;
+    {
+        uint8_t revision = SETTINGS_REV_BYTE;
 #if UNDERTOW_CPU2
-    CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, boot_crashed(), &c1_fell);
+        CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, &SETTINGS_REV_BYTE, boot_crashed(), &c1_fell);
+        if (c1_fell)
+            CPU2_BYTE &= (uint8_t)~1u;
 #endif
+        (void)usb_level_migrate();
+        usb_level_apply();
+        if (SETTINGS_REV_BYTE != revision
+#if UNDERTOW_CPU2
+            || c1_fell
+#endif
+           )
+            settings_save();
+    }
     fm1_input_init();
     fm1_adc_init();
 #if BOARD_SMK37 && UNDERTOW_FLASH
@@ -223,7 +236,7 @@ static void fm1_main(void)
          * (its entry word is at the top of RAM). It starts in the chip's ROM: the PC limits open meanwhile. MENU > CPU
          * 1 CORE ((2.5) the SMK-37's default), a crash in the last boot's first 30 s, or no answer: never started, one
          * core. ((2.7, #126) The last boot crashed or hung, whenever: never started, and 1 CORE from now on, said in
-         * the loop as a core that stopped answering is; MENU > SYSTEM > CPU 2 CORES turns it on again. Before, a crash
+         * the loop as a core that stopped answering is; RESET SETTINGS permits another attempt. Before, a crash
          * after the first 30 s restarted on 2 CORES: a unit that crashes on 2 CORES did so again and again) */
         fm1_guard_pc_open();
         fm1_cpu1_start();
@@ -278,8 +291,7 @@ static void fm1_main(void)
         if ((*(volatile uint8_t *)&fm1_c1_gave_up || c1_fell == 1u) && !c1_told) {   /* ((Undertow 1.3) the ISR's: core 1
                                                          * misread or stopped answering on this FM-1, ((2.7, #126) or
                                                          * the last boot crashed or hung on 2 CORES: above): one core
-                                                         * from now on, the setting back to 1 CORE (MENU > CPU 2 CORES
-                                                         * tries again at the next power-on); said once */
+                                                         * from now on, the setting back to 1 CORE; said once */
             c1_told = 1;
             if (CPU2_SET) {
                 CPU2_BYTE &= (uint8_t)~1u;

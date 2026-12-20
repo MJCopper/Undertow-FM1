@@ -1008,6 +1008,11 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     esync_coef(t);                                      /* ((1.3) this block's envelope steps for env_tick: ENV SYNC) */
     if (e->block)                                       /* the engine's per-part work (WHEEL: bars, rotor) */
         e->block(t);
+    int32_t pitch_base = tune + bend16 + lpit, fine_base = tune_fine + bend_fine;
+    int32_t lfo_cutoff = (lfo * p[P_LD_FLT]) >> 7;
+    int32_t lfo_shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7);
+    int32_t lfo_amp = p[P_LD_AMP] ?
+        32767 - mulq15(p[P_LPOL] ? lfo : (lfo + 32768) >> 1, p[P_LD_AMP] * 258) : 32767;
     for (i = 0; i < NVOICE; i++) {
         voice_t *v = &t->v[i];
         vmod_t m;
@@ -1031,7 +1036,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
             m.envq15 = e->ownenv ? 0 : env;
             m.amp1 = e->ownenv ? env : mulq15(env, v->vel * 258);
             if (p[P_LD_AMP])
-                m.amp1 = mulq15(m.amp1, 32767 - mulq15(p[P_LPOL] ? lfo : (lfo + 32768) >> 1, p[P_LD_AMP] * 258));
+                m.amp1 = mulq15(m.amp1, lfo_amp);
             if (fade)                                   /* linear to 0 over the fade */
                 m.amp1 = m.amp1 * (int32_t)(t->xf - 1u) / (int32_t)XF_BLOCKS;
             m.amp0 = v->env_out;
@@ -1046,20 +1051,20 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         }
         if (!env && !m.amp0 && v->stage == 2 && !e->sampled)
             continue;                                   /* held at a silent sustain (SUS 0): nothing to render */
-        pitch = v->pitch_cur + v->ust * 16 + tune + bend16 + lpit + ((m.envq15 * p[P_ED_PIT] * 3) >> 15);
+        pitch = v->pitch_cur + v->ust * 16 + pitch_base + ((m.envq15 * p[P_ED_PIT] * 3) >> 15);
         m.pitch16 = clamp(pitch, 0, 2047);
         m.inc = pitch_inc(m.pitch16);
-        m.fine = v->fine + tune_fine + bend_fine + lfine;
+        m.fine = v->fine + fine_base + lfine;
         if (m.fine)                                     /* residual below 1/16 semitone */
             m.inc += (uint32_t)((int32_t)(m.inc >> 12) * m.fine);
-        m.cutoff = ((lfo * p[P_LD_FLT]) >> 7) + ((m.envq15 * p[P_ED_FLT]) >> 7);
+        m.cutoff = lfo_cutoff + ((m.envq15 * p[P_ED_FLT]) >> 7);
         m.cutoff += voice_velocity_cutoff(v->vel, m.envq15);
-        m.shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7) + ((m.envq15 * p[P_ED_SHP]) >> 7);
+        m.shape = lfo_shape + ((m.envq15 * p[P_ED_SHP]) >> 7);
         if ((MOD(t).on && MOD(t).env2) ||                  /* ((Undertow phase 9) a slot's ENV2; (custom) SYNTH's POLY */
             (t->engine == ENGI_SYNTH && p[P_SYPME]))       /* MOD's ENV AMT) */
             env2_tick(t, v);
         if (MOD(t).on)                                     /* the modulation matrix (mod.c) */
-            mod_voice(t, v, &m, v->fine + tune_fine + bend_fine);
+            mod_voice(t, v, &m, v->fine + fine_base);
         if (t->lpan_on && t->p[P_LPAN0 + ((uint32_t)v->s[0] & 7u)])   /* ((2.0, #36) a lane off C: its share of the
                                                                       * sides (lpan_render) */
             lpan_render(t, v, out, n, &m);

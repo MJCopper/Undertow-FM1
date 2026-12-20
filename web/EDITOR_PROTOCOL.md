@@ -1047,12 +1047,12 @@ The indexes below are for FM-1 with USB SERIAL built; omitted items shift later 
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | 2 | LARGE | 0 | 0 OFF, 1 ON | OFF | 0 DISPLAY |
 | 1 | 3 | ANIM | 0 | 0 ON, 1 OFF | ON | 0 DISPLAY |
-| 2 | 4 | LEDS | 0 | 0 OFF, 1 DIM LO, 2 DIM HI, 3 INV (darkest first, as the menu steps them) | DIM HI | 0 DISPLAY |
+| 2 | 4 | LEDS | 0 | 0 DIM HI (fixed; retained for editor compatibility) | DIM HI | 0 DISPLAY |
 | 3 | 5 | HOLD | 0 | 0 "0.3 s", 1 "0.4 s", 2 "0.5 s", 3 "0.6 s" | 0.4 s | 1 CONTROL |
 | 4 | 6 | KNOB ACCEL | 0 | 0 OFF, 1 ON | OFF | 1 CONTROL |
 | 5 | 8 | BPM LOCK | 0 | 0 OFF, 1 ON | ON (Undertow: turned on once on every unit) | 1 CONTROL |
 | 6 | 9 | SPEAKER EQ | 0 | 0 FLAT, 1 LOWCUT, 2 BASS+ | FLAT | 2 AUDIO |
-| 7 | 10 | USB LEVEL | 0 | 0 MASTER, 1 FIXED | MASTER | 2 AUDIO |
+| 7 | 10 | USB LEVEL | 0 | 0 MASTER, 1 FIXED, 2 AUTO (FM-1); SMK-37: MASTER, FIXED | AUTO (FM-1); MASTER (SMK-37) | 2 AUDIO |
 | 8 | 11 | USB SERIAL | 0 | 0 ON, 1 OFF | ON | 3 SYSTEM |
 | 9 | 12 | CLICK | 0 | 0 OFF, 1 REC, 2 ON (1.1) | OFF | 2 AUDIO |
 | 10 | 13 | CLICK LEVEL | 0 | 0 LOW, 1 MID, 2 HIGH (1.1) | MID | 2 AUDIO |
@@ -1060,18 +1060,25 @@ The indexes below are for FM-1 with USB SERIAL built; omitted items shift later 
 | 12 | 15 | RESTORE LAST | 0 | 0 ON, 1 OFF (1.2) | ON | 3 SYSTEM |
 | 13 | 16 | SCALE LEDS | 0 | 0 OFF, 1 ON (1.2) | OFF | 1 CONTROL |
 | 14 | 17 | SCREEN OFF | 0 | 0 NEVER, 1 "5 MIN", 2 "15 MIN", 3 "30 MIN", 4 "60 MIN" (1.1.5) | 30 MIN | 0 DISPLAY |
-| 15 | 19 | PLAYHEAD | 0 | 0 THEME, 1 LINE (Undertow #27) | THEME | 0 DISPLAY |
+| 15 | 19 | PLAYHEAD | 0 | 0 LINE (fixed; retained for editor compatibility) | LINE | 0 DISPLAY |
 | 16 | 20 | RETURN | 0 | 0 SNAP, 1 "1 BEAT", 2 "1 BAR" (Undertow 2.0) | 1 BAR | 1 CONTROL |
 | 17 | 21 | KEEP SENDS | 0 | 0 OFF, 1 ON (Undertow 2.5): ON, a sound load keeps the track's CHORUS DELAY REVERB sends | OFF | 1 CONTROL |
 
-PLAYHEAD (id 19, Undertow #27): THEME draws the THEME's figure at the playhead on HOME's selected lane (CRYPT's torch,
-NEON's car, QUARK's collision), LINE the playhead's line only; UNDERTOW, HI-CON and PAPER draw no figure either way.
+PLAYHEAD (id 19) is hidden on FM-1; the fixed LINE descriptor preserves older editor indexes and IDs.
+The SMK-37 retains its THEME and LINE choices.
 
 The device's AUDIO tab shows SPEAKER EQ, USB LEVEL, CLICK, CLICK LEVEL, COUNT-IN (index 7, 8, 10, 11, 12).
 CLICK: the metronome while the transport runs: OFF, REC (while a track is armed), ON (always); CLICK LEVEL its
 level; COUNT-IN: PLAY from stop with a track armed counts in that many bars first (internal clock only). The click
-goes to the headphones / speaker, never into USB audio or a recording (README: Metronome and count-in). Applied at
-once, as on the device.
+goes to the headphones / speaker, never into USB audio or a recording; AUTO mutes it during an active USB stream.
+Applied at once, as on the device.
+
+USB LEVEL AUTO routes music to USB only while the host actively reads the audio stream. It mutes the entire local DAC,
+including metronome and analog sync, until the stream stops; otherwise local output is restored. The MASTER knob controls
+whichever music output is active. USB enumeration or a MIDI-only connection does not indicate an active audio reader.
+The host must monitor its audio input to hear the stream, and may leave the stream active when not monitoring. Firmware
+and host buffers make transitions non-instantaneous. MASTER and FIXED retain their previous simultaneous-output behavior.
+Existing FM-1 settings migrate to AUTO once; subsequent manual selections persist.
 
 RESTORE LAST (id 15, 1.2; the SYSTEM tab shows USB SERIAL and RESTORE LAST, index 9 and 13): ON (the default)
 keeps the music as it is in an autosave while the device is stopped and idle, and brings it back at power-on; OFF
@@ -1081,15 +1088,14 @@ SCALE LEDS (id 16, 1.2, Discussion #127; the CONTROL tab shows HOLD, KNOB ACCEL,
 index 4..6 and 14): ON shows the selected track's scale on the key LEDs outside the layers (README: Key LEDs).
 Applied at once.
 
-SCREEN OFF (id 17, 1.1.5; the DISPLAY tab shows COLOR, LARGE, ANIM, LEDS and SCREEN OFF, index 0..3 and 15):
+SCREEN OFF (id 17, 1.1.5; the DISPLAY tab includes LARGE, ANIM and SCREEN OFF):
 after that long without input on the panel (a button, a key, a knob; not MIDI, not the editor) the screen goes
 dark while the sound, the sequencer, MIDI and USB go on; the next touch wakes it and does nothing else.
 NEVER keeps it on. A change counts from then (a MENU_SET to 5 MIN does not turn it off at once). Applied at once.
 
-Example (bytes in hex): `F0 7D 46 4C 48 03 F7` asks for index 3; the reply
-`F0 7D 46 4C 48 03 04 00 02 40 00 40 03 40 4C 45 44 53 00 4F 46 46 00 44 49 4D 20 4C 4F 00 44 49 4D 20 48 49 00 49 4E 56 00 00 44 49 53 50 4C 41 59 00 F7`
-is index 3, id 4, kind 0, value 2 (`02 40`), min 0 (`00 40`), max 3 (`03 40`), "LEDS", then "OFF" "DIM LO"
-"DIM HI" "INV", then tab 0 "DISPLAY" (1.0.4 firmware: the same reply without `00 44 49 53 50 4C 41 59 00`). `F0 7D 46 4C 49 04 03 40 F7` sets LEDS to INV and answers `F0 7D 46 4C 49 00 04 03 40 F7` (rc 0).
+Example (bytes in hex): `F0 7D 46 4C 48 02 F7` asks for index 2; the reply
+`F0 7D 46 4C 48 02 04 00 00 40 00 40 00 40 4C 45 44 53 00 44 49 4D 20 48 49 00 00 44 49 53 50 4C 41 59 00 F7`
+describes id 4, LEDS, with the single value DIM HI and tab 0 DISPLAY. A request to set another value is clamped to 0.
 `F0 7D 46 4C 49 00 32 40 F7` (COLOR 50) answers `F0 7D 46 4C 49 00 00 0A 40 F7` (clamped to 10, UNDERTOW).
 `F0 7D 46 4C 49 0E 01 40 F7` sets COUNT-IN to 1 BAR and answers `F0 7D 46 4C 49 00 0E 01 40 F7` (1.1).
 `F0 7D 46 4C 48 10 F7` answers `F0 7D 46 4C 48 10 7F F7` (no index 16; before Undertow U2: none past 17, `12`; before SCREEN OFF: none past 16, `11`; 1.2 before SCALE LEDS: none past 15, `10`; 1.1 firmware: none past 14, `0F`; 1.0.5: none past 11, `0C`).

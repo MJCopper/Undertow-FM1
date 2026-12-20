@@ -37,6 +37,11 @@ static const uint8_t WRAM[16][16] = {
     {0xF3, 0x00, 0x12, 0x22, 0x11, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22},   /* BUZZ: spike + ring */
     {0xFF, 0xFF, 0xFF, 0xFF, 0xAA, 0xAA, 0xAA, 0xAA, 0x55, 0x55, 0x55, 0x55, 0x00, 0x00, 0x00, 0x00},   /* STAIR: 4 levels */
 };
+/* Sums of the four-bit and one-bit samples in each WRAM table. */
+static const int16_t WRAM_SUM[2][16] = {
+    {0, -120, -180, 1, 0, 0, 0, 0, 21, 1, 1, 1, 1, -1, -169, 0},
+    {0, -16, -24, 2, 0, 0, 0, 0, 6, 2, 2, 2, 2, -2, -30, 0},
+};
 #define Q4 2184                  /* one 4-bit step (2 * 2184 * 7.5 = 32760) */
 
 /* CHIP = STEP: CRSH as the envelope, CRSH / 4 = b: 0 constant volume, 1..16 a one-shot decay
@@ -130,12 +135,11 @@ static void lofi_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     int32_t ar = p[P_E6];
     int32_t pitch, held = v->s[0], cnt = v->s[1], lp = v->s[4];   /* state in locals: out[] may alias v->s[] */
     uint32_t inc, ph0 = v->ph[0], lfsr = (uint32_t)v->s[2];
-    const uint8_t *wr = WRAM[((uint32_t)p[P_E2] >> 3) & 15u];
+    uint32_t wr_index = ((uint32_t)p[P_E2] >> 3) & 15u;
+    const uint8_t *wr = WRAM[wr_index];
     int32_t wdc = 0;
     if (wave == RW_WRAM) {                              /* the table's mean: no DC from lopsided shapes */
-        int32_t sum = 0;
-        for (i = 0; i < 16u; i++)
-            sum += bits == 1 ? ((wr[i] >> 7) + ((wr[i] >> 3) & 1)) * 2 - 2 : (wr[i] >> 4) + (wr[i] & 15) - 15;
+        int32_t sum = WRAM_SUM[bits == 1][wr_index];
         wdc = bits == 1 ? sum * 32767 / 32 : sum * 2 * Q4 / 32;   /* (2 v - 15) Q4, or +-32767 at 1 bit */
     }
     /* sweep down, vibrato (uses the track LFO through m->pitch16 already) */
@@ -215,7 +219,7 @@ static const preset_t LOFI_PRESETS[] = {
     {"PHOTON", {2, 1, 64, 0, 16, 0, 0, 120}, {0, 70, 0, 40}, 0, 0, FX(0, 0, 50, 35), TAG(PT_PLUCK)},
     /* (Undertow phase 9) more for every engine: basses, kits */
     {"TRI BASS", {0, 1, 64, 0, 0, 0, 0, 100}, {0, 60, 90, 20}, 0, 0, FX(0, 0, 5, 5), TAG(PT_BASS)},
-    {"CHIP BELL", {2, 0, 20, 0, 30, 0, 0, 110}, {0, 70, 0, 50}, 0, 0, FX(0, 0, 40, 40), TAG(PT_PLUCK)},
+    {"CHIP BELL", {2, 0, 20, 0, 30, 0, 0, 110}, {0, 70, 0, 50}, 0, 0, FX(0, 0, 40, 40), CATEGORY(PT_PLUCK, PC_MALLET)},
 };
 
 static const engine_t ENG_LOFI = {

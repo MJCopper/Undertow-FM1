@@ -44,18 +44,40 @@ static uint32_t reference_split(void)
     }
     return best;
 }
+static uint32_t split_score(uint32_t mask)
+{
+    uint32_t worker = 0, primary = C1_PRIMARY_BIAS;
+    for (uint32_t k = 0; k < NPART; k++) {
+        if (mask >> k & 1u)
+            worker += part_cost[k];
+        else
+            primary += part_cost[k];
+    }
+    return mask ? (worker > primary ? worker : primary) + C1_HAND : primary - C1_PRIMARY_BIAS;
+}
+
 int main(void)
 {
-    uint32_t rng=7;
+    uint32_t rng=7, previous=0, retained=0;
     for(uint32_t i=0;i<10000;i++) {
         for(uint32_t k=0;k<NPART;k++) {
             rng=rng*1664525u+1013904223u;
             part_cost[k]=(uint16_t)(i<64 ? (i>>k&1)*100 : rng%6001);
         }
         uint32_t expected=reference_split();
-        assert(mix_split()==expected);assert(mix_split()==expected);
+        uint32_t worker=0;
+        for (uint32_t k=0;k<NPART;k++)
+            if (previous >> k & 1u) worker+=part_cost[k];
+        if (worker && expected && previous != expected && split_score(previous) <= split_score(expected)+16u) {
+            expected=previous;
+            retained++;
+        }
+        assert(mix_split()==expected);
+        assert(mix_split()==expected);
+        previous=expected;
     }
-    puts("dualcore: cached scheduler matches exhaustive choices, including ties");
+    assert(retained);
+    puts("dualcore: exhaustive split choices with bounded handoff hysteresis");
     for(fault_mode=0;fault_mode<3;fault_mode++) {
         pid_t child=fork();assert(child>=0);
         if(child){int status;waitpid(child,&status,0);assert(WIFEXITED(status)&&WEXITSTATUS(status)==0);continue;}

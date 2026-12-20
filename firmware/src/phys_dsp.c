@@ -344,9 +344,27 @@ static __attribute__((noinline)) void px_modal_block(px_modal_blk_t *B, px_modal
  * circular modes (m = 0), to the rim, where the m > 0 modes are full and the fundamental is weak. After a
  * strike the pitch falls by BEND semitones (~60 ms: a tom's drop, a tabla's glide). 10 modes. */
 #define PX_NMEMB 10
-static const uint32_t PX_MEMB_IDEAL[PX_NMEMB] = {65536, 104421, 139955, 150432, 173871, 191188, 206797, 229386, 235830, 239039};
-static const uint32_t PX_MEMB_LOADED[PX_NMEMB] = {65536, 131072, 196608, 197263, 262144, 261489, 327680, 328991, 326369, 393216};
 static const uint8_t PX_MEMB_M[PX_NMEMB] = {0, 1, 2, 0, 3, 1, 4, 2, 0, 5};   /* (m, n): m nodal diameters */
+
+static __attribute__((noinline)) void px_memb_levels(int32_t harm, uint64_t f, int32_t *levels)
+{
+    uint32_t index = (uint32_t)harm / 516u;
+    levels[0] = 65536;
+    if (index < 128u && harm == (int32_t)(index * 516u)) {
+        const uint16_t *table = &PX_MEMB_INV2[index * (PX_NMEMB - 1u)];
+        for (uint32_t i = 1; i < PX_NMEMB; i++)
+            levels[i] = table[i - 1u];
+    } else {
+        for (uint32_t i = 1; i < PX_NMEMB; i++) {
+            uint32_t r = PX_MEMB_IDEAL[i] +
+                (uint32_t)px_m((int32_t)(PX_MEMB_LOADED[i] - PX_MEMB_IDEAL[i]), harm, 16);
+            if ((f * r) >> 16 >= 2143260078u)
+                break;
+            int32_t inv = (int32_t)(((uint64_t)1 << 32) / r);
+            levels[i] = px_m(inv, inv, 16);
+        }
+    }
+}
 
 /* as px_modal_block (struck only); harm, pos: Q16 0..1, bend: semitones Q16 */
 static __attribute__((noinline)) void px_memb_block(px_modal_blk_t *B, px_modal_t *M, uint32_t f0, int32_t harm, int32_t brightness,
@@ -354,7 +372,7 @@ static __attribute__((noinline)) void px_memb_block(px_modal_blk_t *B, px_modal_
 {
     int32_t b = brightness + px_m(accent >> 2, 65536 - brightness, 16);
     int32_t d = damping + px_m(accent >> 2, 65536 - damping, 16);
-    int32_t ql, w[6], pm = pos + (pos >> 1), inv;
+    int32_t ql, w[6], levels[PX_NMEMB], pm = pos + (pos >> 1);
     uint32_t i;
     uint64_t q8, f = f0;
     if (M->trig)
@@ -367,6 +385,7 @@ static __attribute__((noinline)) void px_memb_block(px_modal_blk_t *B, px_modal_
     }
     if (f > 0x40000000u)
         f = 0x40000000u;
+    px_memb_levels(harm, f, levels);
     px_modal_exciter(B, M, (uint32_t)f, brightness, b, d, accent, 0);
     q8 = px_modal_q(0, b, d, &ql);
     w[0] = 65536 - px_m(pos, 39322, 16);                 /* m = 0: 1 at the centre, 0.4 at the rim */
@@ -383,9 +402,8 @@ static __attribute__((noinline)) void px_memb_block(px_modal_blk_t *B, px_modal_
         B->m[i].g = c.g;
         B->m[i].rpg = c.rpg;
         B->m[i].gh = c.gh;
-        inv = (int32_t)(((uint64_t)1 << 32) / r);
         B->m[i].a = px_m(px_m(w[PX_MEMB_M[i]] << 14, 65536 - (int32_t)(mf >> 15), 18),   /* w (1 - 2 f) / ratio^2, */
-                         px_m(inv, inv, 16), 16);        /* Q28: a mode's level from the strike rises as ratio^2 */
+                         levels[i], 16);                 /* Q28: a mode's level from the strike rises as ratio^2 */
         q8 = (q8 * (uint32_t)ql) >> 16;
     }
     B->n = i;

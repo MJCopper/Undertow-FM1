@@ -38,9 +38,9 @@ static void gen_snapshot(gen_screen_t*s){
    }
  }
 }
-/* Seven-pixel note bodies leave a black gap between the sixteen columns. */
+/* Seven-pixel note bodies leave a gap between the sixteen columns. */
 static void gen_trace_at(const gen_screen_t*s,unsigned k,int y,int left){
- uint16_t c=ux.trk[k],dim=ux_mix(T_BG,c,30);
+ uint16_t c=ux.trk[k],dim=ux_mix(T_SURF,c,30);
  for(unsigned j=0;j<16;j++){
   int x=gen_step_center(j)-left,px=x-3;unsigned f=s->v.cell[k][j].flags;
   if(!(f&GV_VALID)&&((s->source[k]>>j)&1u))cv_frame(px,y+3,7,9,dim);
@@ -79,14 +79,18 @@ static void gen_trace(const gen_screen_t*s,unsigned k,int y){gen_trace_at(s,k,y,
 static void gen_feathered_strip(int centre,int top,int height,uint16_t peak){
  for(int dx=-4;dx<=4;dx++){
   int strength=4-(dx<0?-dx:dx);
-  cv_rect(centre+dx,top,1,height,ux_mix(T_BG,peak,strength*25));
+  cv_rect(centre+dx,top,1,height,ux_mix(T_SURF,peak,strength*25));
  }
 }
 /* A display-only feathered column, following the global performance step. */
 static void gen_beat_column(const gen_screen_t*s,int offset){
  if(!s->g.running||s->g.cue==GN_TAIL)return;
  unsigned step=s->g.step%16u;
- gen_feathered_strip(gen_step_center(step),32-offset,120,T_SURF);
+ gen_feathered_strip(gen_step_center(step),32-offset,120,T_RAISE);
+}
+static void gen_lane_dividers(int x,int width,int offset){
+ for(unsigned k=0;k<NTRK-1;k++)cv_rect(x,50+(int)k*20-offset,width,1,T_BG);
+ cv_rect(x,150-offset,width,2,T_BG);
 }
 
 static void gen_lanes(const gen_screen_t*s,int offset){
@@ -99,14 +103,14 @@ static void gen_lanes(const gen_screen_t*s,int offset){
   uint16_t c=ux.trk[k];
   b[2]=(s->g.targets>>k)&1u?'+':' ';
   if(k==s->focus)cv_frame(2,y,36,17,c);
-  cv_text(4,y-2,&AF_M,b,c);cv_rect(40,y+2,40,12,T_SURF);
+  cv_text(4,y-2,&AF_M,b,c);cv_rect(40,y+2,40,12,T_RAISE);
   int level=s->g.running&&!s->mute[k]?(int)((s->g.gain[k]*40)>>15):0;
-  cv_rect(40,y+2,level,12,c);gen_trace(s,k,y+3);
+  cv_rect(40,y+2,level,12,c);gen_trace(s,k,y+1);
   unsigned indicators=page==GN_SPACE?armed&2u:0;
   if(b[2]=='+'&&(page!=GN_MELODY||s->melodic[k]))indicators=armed;
   for(unsigned knob=0;knob<4;knob++)if((indicators>>knob)&1u)
    cv_rect(40+knob*10,y+15,8,2,UI_EFFECT_KNOBS[knob]);
-  if(s->mute[k]||((s->g.muted>>k)&1u)){cv_rect(53,y+2,14,12,T_BG);cv_text_in(40,y-2,40,&AF_M,"M",T_TEXT,T_BG);}
+  if(s->mute[k]||((s->g.muted>>k)&1u)){cv_rect(53,y+2,14,12,T_RAISE);cv_text_in(40,y-2,40,&AF_M,"M",T_TEXT,T_RAISE);}
  }
 }
 static inline __attribute__((always_inline)) int gen_left(const gen_t*g){
@@ -132,9 +136,10 @@ static void gen_draw(void){
  int fast=!ui.force&&!gn.dirty&&gv.dirty&&!gn_ui.guide&&now-gn_ui.full_at<67u;
  gen_screen_t s;gen_snapshot(&s);gn_ui.draw_at=now;
  if(fast){
-  cv_begin(GEN_STEP_WIDTH,120,T_BG);
-  if(s.g.running&&s.g.cue!=GN_TAIL)gen_feathered_strip(gen_step_center(s.g.step%16u)-GEN_STEP_X,0,120,T_SURF);
-  for(unsigned k=0;k<NTRK;k++)gen_trace_at(&s,k,3+(int)k*20,GEN_STEP_X);
+  cv_begin(GEN_STEP_WIDTH,120,T_SURF);
+  if(s.g.running&&s.g.cue!=GN_TAIL)gen_feathered_strip(gen_step_center(s.g.step%16u)-GEN_STEP_X,0,120,T_RAISE);
+  for(unsigned k=0;k<NTRK;k++)gen_trace_at(&s,k,1+(int)k*20,GEN_STEP_X);
+  gen_lane_dividers(0,GEN_STEP_WIDTH,32);
   cv_blit(GEN_STEP_X,32);return;
  }
  gn_ui.full_at=now;
@@ -161,11 +166,12 @@ static void gen_draw(void){
  int left=gen_left(g);if(left){memcpy(b,"LEFT ",5);fmt_int(b+5,left);cv_text(158,3,&AF_S,b,ux.trk[2]);}
  gen_time_text(b,g->time_ms);cv_text_r(235,3,&AF_S,b,T_TEXT,T_BG);
  unsigned meter=GN_METER[g->meter],pos=g->step-g->start*meter,total=(g->cue>=GN_INTRO&&g->cue<=GN_FILL?g->active_span:1)*meter;
- cv_rect(5,19,230,6,T_SURF);if(g->running&&g->cue!=GN_TAIL)cv_rect(5,19,(int)((pos%total)*230/total),6,ux.trk[1]);
- gen_beat_column(&s,0);gen_lanes(&s,0);cv_blit(0,0);
- cv_begin(240,s.full?112:40,T_BG);gen_beat_column(&s,112);gen_lanes(&s,112);
+ cv_rect(5,19,230,6,T_RAISE);if(g->running&&g->cue!=GN_TAIL)cv_rect(5,19,(int)((pos%total)*230/total),6,ux.trk[1]);
+ cv_rect(2,30,236,122,T_SURF);cv_bg=T_SURF;gen_beat_column(&s,0);gen_lanes(&s,0);gen_lane_dividers(2,236,0);cv_blit(0,0);
+ cv_begin(240,s.full?112:40,T_BG);cv_rect(2,30-112,236,122,T_SURF);cv_bg=T_SURF;gen_beat_column(&s,112);gen_lanes(&s,112);gen_lane_dividers(2,236,112);
  if(!s.full){cv_blit(0,112);return;}
- cv_text_in(0,38,240,&AF_M,GN_PAGE[g->page],ux.trk[2],T_BG);
+ cv_rect(2,41,236,70,T_SURF);
+ cv_text_in(0,39,240,&AF_M,GN_PAGE[g->page],ux.trk[2],T_SURF);
  /* Both independent overlay counters remain visible with a queued form cue. */
  for(unsigned i=0;i<2;i++)if(g->overlay[i].active||g->overlay[i].pending){
   b[0]=i?'B':'F';b[1]=g->overlay[i].pending?'>':':';fmt_int(b+2,g->overlay[i].pending?g->overlay[i].pending:g->overlay[i].end-g->bar);
@@ -174,7 +180,7 @@ static void gen_draw(void){
  for(unsigned c=0;c<4;c++){
   int x=(c&1u)*120,y=56+(int)(c>>1)*28;cv_text(x+5,y,&AF_S,GN_LABEL[g->page][c],UI_EFFECT_KNOBS[c]);int value=gen_value(b,c,g);cv_text(x+5,y+10,&AF_M,b,T_TEXT);
   if(g->page<GN_FORM){int v=value,bipolar=gen_bipolar(g->page,c),max=GN_MAX[g->page][c];
-   cv_rect(x+40,y+14,70,12,T_SURF);int zero=x+40+(bipolar?34:0),point=zero+v*(bipolar?34:68)/max;cv_rect(point<zero?point:zero,y+14,(point<zero?zero-point:point-zero)+2,12,UI_EFFECT_KNOBS[c]);cv_rect(zero,y+14,1,12,T_DIM);
+   cv_rect(x+40,y+14,70,12,T_RAISE);int zero=x+40+(bipolar?34:0),point=zero+v*(bipolar?34:68)/max;cv_rect(point<zero?point:zero,y+14,(point<zero?zero-point:point-zero)+2,12,UI_EFFECT_KNOBS[c]);cv_rect(zero,y+14,1,12,T_DIM);
   }
  }
  cv_blit(0,112);

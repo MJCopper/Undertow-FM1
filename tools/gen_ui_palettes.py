@@ -34,7 +34,7 @@ from pathlib import Path
 PALETTES = [
     # Undertow's BLOCKS look (DESIGN.md): neutral tiles, white values, the one active thing inverted white; the colour
     # is the tracks' (TRACKS)
-    ("UNDERTOW",  (12, 12, 12),    (30, 30, 30),    (255, 255, 255), (255, 255, 255), (255, 255, 255)),
+    ("UNDERTOW",  (0, 0, 0),       (8, 8, 8),       (255, 255, 255), (255, 255, 255), (255, 255, 255)),
 
 ]
 UNDERTOW, CRYPT, NEON, QUARK = "UNDERTOW", "CRYPT", "NEON", "QUARK"

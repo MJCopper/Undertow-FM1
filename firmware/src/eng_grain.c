@@ -95,6 +95,9 @@ typedef struct {
     uint16_t zbase[GR_MAXZ], zcnt[GR_MAXZ], zdone[GR_MAXZ];   /* entries of a zone: first, all, built */
     uint32_t stamp;              /* what the index was built for (user slots: smp_user_gen) */
     int32_t rng;
+    uint32_t interval;
+    int16_t density;
+    uint8_t density_valid;
     uint8_t src;                 /* SRC + 1 the index holds, 0 = none */
     uint8_t nz;
 } gr_part_t;
@@ -111,20 +114,33 @@ static uint32_t gr_stamp(uint32_t src)
 static inline uint32_t gr_rnd(gr_part_t *P) { return noise32(&P->rng); }
 static inline uint32_t gr_scale(uint32_t n, uint32_t f16) { return (n >> 16) * f16 + (((n & 0xFFFFu) * f16) >> 16); }
 
-/* one IMA ADPCM sample of zone z at index pos */
-static inline int32_t gr_dec(const smp_zone_t *z, uint32_t pos, int32_t *pred, int32_t *idx)
+static inline int32_t gr_code(uint32_t code, int32_t *pred, int32_t *idx)
 {
-    uint32_t b = ((const uint8_t *)((uintptr_t)SMP_DATA + (intptr_t)(int32_t)z->off))[pos >> 1], code = (pos & 1u) ? (b >> 4) : (b & 15u);
-    int32_t step = IMA_STEP[*idx], vd = step >> 3;
-    if (code & 4u)
-        vd += step;
-    if (code & 2u)
-        vd += step >> 1;
-    if (code & 1u)
-        vd += step >> 2;
+    int32_t vd = IMA_DIFF[(uint32_t)*idx * 8u + (code & 7u)];
     *pred = clamp(*pred + ((code & 8u) ? -vd : vd), -32768, 32767);
     *idx = clamp(*idx + IMA_IDX[code & 7u], 0, 88);
     return *pred;
+}
+
+/* one IMA ADPCM sample of zone z at index pos */
+static inline int32_t gr_dec(const smp_zone_t *z, uint32_t pos, int32_t *pred, int32_t *idx)
+{
+    uint32_t b = ((const uint8_t *)((uintptr_t)SMP_DATA + (intptr_t)(int32_t)z->off))[pos >> 1];
+    return gr_code((pos & 1u) ? (b >> 4) : (b & 15u), pred, idx);
+}
+
+/* Index segments start on an even sample; reuse each fetched byte for both codes. */
+static void gr_skip(const smp_zone_t *z, uint32_t pos, uint32_t count, int32_t *pred, int32_t *idx)
+{
+    const uint8_t *data = (const uint8_t *)((uintptr_t)SMP_DATA + (intptr_t)(int32_t)z->off) + (pos >> 1);
+    while (count >= 2u) {
+        uint32_t b = *data++;
+        gr_code(b & 15u, pred, idx);
+        gr_code(b >> 4, pred, idx);
+        count -= 2u;
+    }
+    if (count)
+        gr_code(*data & 15u, pred, idx);
 }
 
 /* the zone of a note (as SAMPLE: the last zone that holds it; a built-in set falls back to its
@@ -189,8 +205,7 @@ static void gr_build(gr_part_t *P, const track_t *t)
     pred = P->ipred[e];
     idx = P->iidx[e];
     pos = (k - 1u) << GR_SEG_LOG2;
-    for (i = 0; i < GR_SEG; i++)
-        gr_dec(z, pos + i, &pred, &idx);
+    gr_skip(z, pos, GR_SEG, &pred, &idx);
     P->ipred[e + 1u] = (int16_t)pred;
     P->iidx[e + 1u] = (uint8_t)idx;
     P->zdone[zl] = (uint16_t)(k + 1u);
@@ -199,11 +214,10 @@ static void gr_build(gr_part_t *P, const track_t *t)
 /* the decoder at sample p of zone zl (p's entry must be built) */
 static void gr_seek(const gr_part_t *P, const smp_zone_t *z, uint32_t zl, uint32_t p, int32_t *pred, int32_t *idx)
 {
-    uint32_t e = P->zbase[zl] + (p >> GR_SEG_LOG2), q;
+    uint32_t e = P->zbase[zl] + (p >> GR_SEG_LOG2);
     *pred = P->ipred[e];
     *idx = P->iidx[e];
-    for (q = p & ~(GR_SEG - 1u); q < p; q++)
-        gr_dec(z, q, pred, idx);
+    gr_skip(z, p & ~(GR_SEG - 1u), p & (GR_SEG - 1u), pred, idx);
 }
 
 /* reverse: decode [hi - GR_RB + 1, hi] into the grain's window */
@@ -418,11 +432,16 @@ static void grain_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         if (P->g[i].owner == vi + 1u)
             mine += gr_run(P, &P->g[i], acc, n);
     /* the next grain: DENS a second, 1..98 /s (SPRD jitters the interval) */
-    iv = (44100u * pow2_q16(-p[P_E3] * 10)) >> 16;
     v->s[1] -= (int32_t)n;
     if (v->s[1] <= 0) {
         uint32_t r = gr_rnd(P);
         int32_t j = (((int32_t)(r & 0xFFFFu) - 32768) * p[P_E5]) / 254;   /* +-SPRD / 2, Q15 */
+        if (!P->density_valid || P->density != p[P_E3]) {
+            P->density = p[P_E3];
+            P->interval = (44100u * pow2_q16(-p[P_E3] * 10)) >> 16;
+            P->density_valid = 1;
+        }
+        iv = P->interval;
         v->s[1] += (int32_t)iv + mulq15((int32_t)iv, j);
         if (v->s[1] < 0)
             v->s[1] = 0;
@@ -448,8 +467,8 @@ static const preset_t GRAIN_PRESETS[] = {
     /* (Undertow) for the themes: CRYPT (dungeon synth), NEON (synthwave), QUARK (particles) */
     {"QUARK CLOUD", {2, 70, 6, 124, 12, 120, 70, 115}, {50, 90, 120, 95}, 0, 0, FX(0, 30, 45, 85), TAG(PT_PAD)},
     /* (Undertow phase 9) more for every engine: basses, kits */
-    {"FLUTE HAZE", {2, 20, 100, 80, -12, 50, 20, 90}, {70, 90, 120, 100}, 0, 0, FX(0, 50, 30, 90), TAG(PT_PAD)},
-    {"SAX DRONE", {3, 60, 120, 90, -12, 20, 10, 80}, {90, 90, 127, 100}, 0, 0, FX(0, 40, 20, 90), TAG(PT_PAD)},
+    {"FLUTE HAZE", {2, 20, 100, 80, -12, 50, 20, 90}, {70, 90, 120, 100}, 0, 0, FX(0, 50, 30, 90), CATEGORY(PT_PAD, PC_WIND)},
+    {"SAX DRONE", {3, 60, 120, 90, -12, 20, 10, 80}, {90, 90, 127, 100}, 0, 0, FX(0, 40, 20, 90), CATEGORY(PT_PAD, PC_WIND)},
     {"SCATTER", {2, 64, 40, 70, 12, 50, 0, 110}, {0, 70, 100, 50}, 0, 0, FX(0, 20, 45, 60), TAG(PT_FX)},
 };
 

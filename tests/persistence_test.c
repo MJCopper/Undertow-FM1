@@ -225,21 +225,23 @@ int main(void)
         settings_init();
         song.playing = 1;
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_off, 3);
+        bad += check("legacy LED setting stays DIM HI", settings_leds == LEDS_DIM && ed_rv(ed_rep + 2) == 0);
+        ed_repn = 0; ed_menu_handle(ED_MENU_SET, large_on, 3);
         bad += check("MENU_SET while playing: applied, rc 4 (queued until STOP), no erase",
-                     ed_repn == 4 && ed_rep[0] == 4 && ed_rep[1] == 4 && settings_leds == LEDS_OFF && persist_pending == 1 && !erases);
+                     ed_repn == 4 && ed_rep[0] == 4 && ed_rep[1] == 2 && (ui_prefs & PREF_LARGE) && persist_pending == 1 && !erases);
         song.playing = 0;
         fm1_ms += SETTINGS_IDLE_MS;settings_poll();
-        bad += check("STOP commits the MENU setting (LEDS OFF in the settings record)",
+        bad += check("STOP commits the MENU setting",
                      !persist_pending && erases == 1 && st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q &&
-                     leds_from_stored(q.zoom) == LEDS_OFF);
+                     (q.s.prefs & PREF_LARGE));
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, large_on, 3);
-        ok = ed_rep[0] == 4 && (ui_prefs & PREF_LARGE);
+        ok = ed_rep[0] == 0 && (ui_prefs & PREF_LARGE);
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, hold_06, 3);
         ok &= ed_rep[0] == 4 && settings_hold == 3u;
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, eq_bass, 3);
         ok &= ed_rep[0] == 4;fm1_ms += SETTINGS_IDLE_MS;settings_poll();
         ok &= st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q && q.lowcut == 2u &&
-              hold_from_stored(q.bold) == 3u && (q.s.prefs & PREF_LARGE) && leds_from_stored(q.zoom) == LEDS_OFF;
+              hold_from_stored(q.bold) == 3u && (q.s.prefs & PREF_LARGE);
         bad += check("MENU_SET stopped: edits queued and batched into latest combined settings", ok);
         before = erases;
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, hold_06, 3);
@@ -248,17 +250,17 @@ int main(void)
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_off, 3);   /* unchanged: still rc 0 (no write) */
         ok = ed_rep[0] == 0;
         {
-            const uint8_t leds_inv[] = {4, 3, 64};
-            ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_inv, 3);
+            const uint8_t large_off[] = {2, 0, 64};
+            ed_repn = 0; ed_menu_handle(ED_MENU_SET, large_off, 3);
         }
-        ok &= ed_rep[0] == 4 && settings_leds == LEDS_INV && persist_pending == 1 && leds_from_stored(persist_saved.zoom) == LEDS_OFF;
+        ok &= ed_rep[0] == 4 && !(ui_prefs & PREF_LARGE) && persist_pending == 1 && (persist_saved.s.prefs & PREF_LARGE);
         bad += check("MENU_SET queued with a failing flash: runtime applied, saved setting kept", ok);
         fm1_ms += SETTINGS_IDLE_MS;settings_poll();
         bad += check("deferred failure preserves old flash and starts retry delay",persist_pending==2);
         erase_error = 0;
         fm1_ms += 1000;
         settings_poll();
-        bad += check("... and retried by the settings path", !persist_pending && leds_from_stored(persist_saved.zoom) == LEDS_INV);
+        bad += check("... and retried by the settings path", !persist_pending && !(persist_saved.s.prefs & PREF_LARGE));
         settings_hold = HOLD_DEF; settings_leds = LEDS_DIM;
     }
 #endif
@@ -461,6 +463,80 @@ int main(void)
     ok=persist_pending==2&&erases==before+1;before=erases;settings_poll();ok&=erases==before;
     fm1_ms+=999;settings_poll();ok&=erases==before;erase_error=0;fm1_ms++;settings_poll();
     bad+=check("restart-critical failure still obeys the retry interval",ok&&erases==before+1&&!persist_pending);
+#if UNDERTOW_CPU2 && CPU2_DEFAULT
+    {
+        sks_t saved;
+        uint8_t fell;
+        reset(); settings_init();
+        CPU2_BYTE = 0x1Au; SETTINGS_REV_BYTE = 0;
+        settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+        CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, &SETTINGS_REV_BYTE, 0, &fell);
+        settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+        ok = !fell && CPU2_BYTE == 0x1Bu && (persist_saved.s.set_rev & SETTINGS_TWO_CORE_DEFAULT);
+        CPU2_BYTE &= (uint8_t)~1u;
+        settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+        saved = persist_saved;
+        CPU2_BYTE = SETTINGS_REV_BYTE = 0;
+        ok &= settings_import(&saved, sizeof saved);
+        CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, &SETTINGS_REV_BYTE, 0, &fell);
+        bad += check("one-time two-core migration persists, and a saved one-core fallback stays disabled",
+                     ok && !fell && CPU2_BYTE == 0x1Au);
+    }
+#endif
+#if !BOARD_SMK37
+    {
+        sks_t saved;
+        uint8_t fell;
+        for (unsigned old_fixed = 0; old_fixed < 2; old_fixed++) {
+            reset(); settings_init();
+            SETTINGS_REV_BYTE = 0xf1u | SETTINGS_TWO_CORE_DEFAULT;
+            ui_prefs = PREF_LARGE | (old_fixed ? PREF_USB_FIXED : 0u);
+            CPU2_BYTE = 0x1au;
+            settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+            ok = usb_level_migrate();
+            usb_level_apply();
+            ok &= fx_usb_auto && !fx_usb_fixed && (ui_prefs == PREF_LARGE);
+            ok &= SETTINGS_REV_BYTE == (0xf1u | SETTINGS_TWO_CORE_DEFAULT |
+                                        SETTINGS_USB_AUTO_DEFAULT | SETTINGS_USB_AUTO);
+            settings_save(); fm1_ms += SETTINGS_IDLE_MS; erase_error = 1; settings_poll();
+            ok &= persist_pending == 2;
+            erase_error = 0; fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+            saved = persist_saved;
+            ok &= !persist_pending && saved.s.set_rev == SETTINGS_REV_BYTE;
+            for (unsigned mode = 0; mode < 3; mode++) {
+                menu_put(MI_USB, mode);
+                settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+                saved = persist_saved;
+                SETTINGS_REV_BYTE = ui_prefs = 0;
+                ok &= settings_import(&saved, sizeof saved);
+                ok &= !usb_level_migrate() && menu_get(MI_USB) == mode;
+                ok &= (SETTINGS_REV_BYTE & 0xf1u) == 0xf1u && (ui_prefs & PREF_LARGE);
+#if UNDERTOW_CPU2
+                CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, &SETTINGS_REV_BYTE, 1, &fell);
+                ok &= !fell && !(CPU2_BYTE & 1u);
+#else
+                (void)fell;
+#endif
+            }
+            bad += check("USB AUTO migration persists once, retries failures, preserves bits and all choices", ok);
+        }
+#if UNDERTOW_CPU2 && CPU2_DEFAULT
+        reset(); settings_init();
+        CPU2_BYTE = 0x18u; SETTINGS_REV_BYTE = 0x80u; ui_prefs = PREF_USB_FIXED;
+        settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+        CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, &SETTINGS_REV_BYTE, 1, &fell);
+        if (fell) CPU2_BYTE &= (uint8_t)~1u;
+        ok = fell && usb_level_migrate();
+        settings_save(); fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+        saved = persist_saved;
+        CPU2_BYTE = SETTINGS_REV_BYTE = ui_prefs = 0;
+        ok &= settings_import(&saved, sizeof saved);
+        CPU2_BYTE = cpu_boot_byte(CPU2_BYTE, &SETTINGS_REV_BYTE, 0, &fell);
+        ok &= !fell && !(CPU2_BYTE & 1u) && !usb_level_migrate() && usb_level_mode() == 2;
+        bad += check("simultaneous CPU crash fallback and USB migration persist independently", ok);
+#endif
+    }
+#endif
     printf("%s\n", bad ? "PERSISTENCE TEST FAILED" : "persistence test passed");
     return bad != 0;
 }

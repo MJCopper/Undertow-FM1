@@ -397,7 +397,7 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
     switch (cmd) {
     case ED_PROJECT_FILE: return epf_args(a, n);
 #if UNDERTOW_PROFILE
-    case 91:return n==1u&&a[0]<2u;
+    case 91:return n==1u&&a[0]<=2u;
 #endif
     case ED_INFO: case ED_DUMP: case ED_SMP_INFO: case ED_PING:
     case ED_UI_STATE: case ED_UI_PALETTES:
@@ -545,6 +545,17 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     const param_desc_t *d;
     if (!ed_args_ok(cmd, a, na))
         return;
+    /* A remote edit takes precedence over the temporary panel audition. */
+    if (pb.open) switch (cmd) {
+    case ED_SET: case ED_PRESET: case ED_PROJECT: case ED_UP_PUT: case ED_UP_STORE:
+    case ED_UP_LOAD: case ED_UP_ERASE: case ED_TRACK_MIX: case ED_KIT_PUT:
+    case ED_SONG: case ED_UI_SET: case ED_PROJECT_FILE: case ED_BACKUP_PUT:
+        pb_close(0);
+        break;
+    case ED_TRACK_PARAM:
+        if (na == 4u) pb_close(0);
+        break;
+    }
     if ((cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) || (cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT))
         autosave_hold();                                /* (a transfer: no autosave meanwhile, project.c) */
     ed_begin(cmd);
@@ -552,6 +563,22 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     if (cmd == ED_PROJECT_FILE) { epf_handle(a, na); ed_send(); return; }
 #if UNDERTOW_PROFILE
     if(cmd==91u){
+        if (a[0] == 2u) {
+            uint32_t tracks[NPART][3];
+            fm1_irq_off();
+            for (unsigned k = 0; k < NPART; k++) {
+                tracks[k][0] = opt_tracks[k].ticks / 24u;
+                tracks[k][1] = opt_tracks[k].rendered;
+                tracks[k][2] = opt_tracks[k].released;
+            }
+            fm1_irq_on();
+            ed_b(2); ed_b(NPART * 3u);
+            for (unsigned k = 0; k < NPART; k++)
+                for (unsigned i = 0; i < 3; i++)
+                    for (unsigned j = 0; j < 5; j++) ed_b(tracks[k][i] >> (7u * j));
+            ed_send();
+            return;
+        }
         uint32_t values[17];if(a[0])runtime_profile_reset();runtime_profile_values(values);
         ed_b(1);ed_b(NELEM(values));
         for(unsigned i=0;i<NELEM(values);i++)for(unsigned j=0;j<5;j++)ed_b(values[i]>>(7u*j));

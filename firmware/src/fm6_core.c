@@ -334,6 +334,15 @@ typedef struct {                 /* msfa FmOpParams */
         out[i] STORE (int32_t)(((int64_t)fm6_sin(PH) * g) >> 15);               \
         phase = (int32_t)((uint32_t)phase + (uint32_t)freq);                    \
     }
+/* A settled operator with no input bus can overwrite its output at fixed gain. */
+static __attribute__((noinline)) void fm6_op_steady(int32_t *out, int32_t phase, int32_t freq, int32_t gain)
+{
+    for (uint32_t i = 0; i < FM6_N; i++) {
+        out[i] = (int32_t)(((int64_t)fm6_sin(phase) * gain) >> 15);
+        phase = (int32_t)((uint32_t)phase + (uint32_t)freq);
+    }
+}
+
 static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
                                                  int32_t g1, int32_t g2, int add)
 {
@@ -345,13 +354,15 @@ static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in
         FM6_OP_LOOP(phase + in[i], =)
     else if (add)
         FM6_OP_LOOP(phase, +=)
+    else if (!dg)
+        fm6_op_steady(out, phase, freq, g1);
     else
         FM6_OP_LOOP(phase, =)
 }
 
 /* the operator with feedback (fb: its last two outputs) */
-static __attribute__((noinline)) void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
-                                                int32_t *fb, int32_t shift, int add)
+static __attribute__((noinline)) void fm6_op_fb_add(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
+                                                    int32_t *fb, int32_t shift)
 {
     int32_t dg = (g2 - g1 + (FM6_N >> 1)) >> FM6_LG_N, g = g1, y0 = fb[0], y = fb[1];
     uint32_t i;
@@ -360,7 +371,32 @@ static __attribute__((noinline)) void fm6_op_fb(int32_t *out, int32_t phase, int
         g += dg;
         y0 = y;
         y = (int32_t)(((int64_t)fm6_sin(phase + s) * g) >> 15);
-        out[i] = add ? out[i] + y : y;
+        out[i] += y;
+        phase = (int32_t)((uint32_t)phase + (uint32_t)freq);
+    }
+    fb[0] = y0;
+    fb[1] = y;
+}
+
+static __attribute__((noinline)) void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
+                                                int32_t *fb, int32_t shift, int add)
+{
+    int32_t dg, g, y0, y;
+    uint32_t i;
+    if (add) {
+        fm6_op_fb_add(out, phase, freq, g1, g2, fb, shift);
+        return;
+    }
+    dg = (g2 - g1 + (FM6_N >> 1)) >> FM6_LG_N;
+    g = g1;
+    y0 = fb[0];
+    y = fb[1];
+    for (i = 0; i < FM6_N; i++) {
+        int32_t s = (y0 + y) >> (shift + 1);
+        g += dg;
+        y0 = y;
+        y = (int32_t)(((int64_t)fm6_sin(phase + s) * g) >> 15);
+        out[i] = y;
         phase = (int32_t)((uint32_t)phase + (uint32_t)freq);
     }
     fb[0] = y0;
@@ -526,12 +562,12 @@ static int32_t fm6_note_logfreq(int32_t pitch16, int32_t fine)
  * modlvl: a level offset of the operators that are not carriers (Q24 log2). Writes out (Q24); 0 = silent
  * (out untouched) */
 static int fm6_note_compute(fm6_note_t *n, const uint8_t *p, int32_t *out, int32_t lfo_val, int32_t lfo_delay,
-                             int32_t logfreq, uint32_t alg, int32_t fb, const int32_t *dt, int32_t modlvl)
+                             int32_t logfreq, uint32_t alg, uint32_t car, int32_t fb, const int32_t *dt, int32_t modlvl)
 {
     uint32_t pmd = (uint32_t)((p[FP_LPMD] % 100u) * 165u >> 6) * (uint32_t)lfo_delay;   /* Q32 */
     int32_t senslfo = FM6_PMS[p[FP_LPMS] & 7u] * (lfo_val - (1 << 23));
     int32_t pmod = (int32_t)(((int64_t)pmd * senslfo) >> 39), pitch_mod;
-    uint32_t amd = (uint32_t)((p[FP_LAMD] % 100u) * 165u >> 6), amod, car = fm6_carriers(alg), k;
+    uint32_t amd = (uint32_t)((p[FP_LAMD] % 100u) * 165u >> 6), amod, k;
     pmod = pmod < 0 ? -pmod : pmod;
     pitch_mod = fm6_penv_get(&n->penv, p) + (senslfo < 0 ? -pmod : pmod);
     amod = (uint32_t)(((int64_t)amd * lfo_delay) >> 8);                 /* Q24 */
@@ -557,9 +593,9 @@ static int fm6_note_compute(fm6_note_t *n, const uint8_t *p, int32_t *out, int32
 
 /* the note can be dropped: every carrier silent for good (released and done, or held at a silent
  * sustain whose release can only fall) */
-static int fm6_note_done(const fm6_note_t *n, const uint8_t *p, uint32_t alg)
+static int fm6_note_done(const fm6_note_t *n, const uint8_t *p, uint32_t car)
 {
-    uint32_t car = fm6_carriers(alg), k;
+    uint32_t k;
     for (k = 0; k < 6u; k++) {
         const fm6_env_t *e = &n->env[k];
         if (!((car >> k) & 1u))

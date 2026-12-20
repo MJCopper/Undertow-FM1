@@ -11,10 +11,13 @@ static void project_load(uint32_t slot);
 static int project_used(uint32_t slot);
 static int up_used(uint32_t k);              /* user presets: upreset.c */
 static int up_load(uint32_t k);
+static void up_apply_sound(track_t *t, uint32_t k);
+static void pb_close(int load);
 static uint32_t up_count(void);
 static uint32_t up_nth(uint32_t n);
 static uint32_t up_rank(uint32_t slot);
 static uint32_t up_engine(uint32_t k);
+static unsigned up_category(uint32_t k);
 static void up_name(uint32_t k, char *b);
 static void up_slot_label(char *b, uint32_t k);
 static void up_ui(uint32_t op, uint32_t k);
@@ -95,9 +98,8 @@ static uint32_t user_of(const track_t *t)    /* user preset slot its sound came 
 }
 static uint32_t up_gen;                      /* bumped on every user bank change (redraws) */
 #include "favorites.c"
-/* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses (as ui_layer.c layer_seen):
- * saved with the settings; 0 in older ones = every setting's default (append-only: a new setting takes a new bit,
- * its default is 0) */
+/* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses (as ui_layer.c layer_seen).
+ * USB LEVEL's AUTO mode and migration marker live in SETTINGS_REV_BYTE. */
 #define ui_prefs (favorites.factory[15][30])
 #define PREF_LATCH 1u                          /* (MENU > FX LATCH ON, #40: (Undertow U2) retired, a locked FX layer latches;
                                                 * the bit is left as saved) */
@@ -138,6 +140,34 @@ static void theme_apply(void)                  /* settings.palette, and over it 
 
 #define CPU2_BYTE (favorites.factory[15][5])
 #define CPU2_SET (CPU2_BYTE & 1u)
+#define SETTINGS_REV_BYTE (favorites.factory[15][23])
+#define SETTINGS_TWO_CORE_DEFAULT 2u
+#define SETTINGS_USB_AUTO 4u
+#define SETTINGS_USB_AUTO_DEFAULT 8u
+/* The mode bit and migration marker are independent of the CPU migration. */
+static uint32_t usb_level_mode(void)
+{
+#if !BOARD_SMK37
+    if (SETTINGS_REV_BYTE & SETTINGS_USB_AUTO)
+        return 2u;
+#endif
+    return (ui_prefs & PREF_USB_FIXED) ? 1u : 0u;
+}
+static void usb_level_apply(void)
+{
+    fx_usb_mode = (uint8_t)usb_level_mode();
+}
+static int usb_level_migrate(void)
+{
+#if !BOARD_SMK37
+    if (!(SETTINGS_REV_BYTE & SETTINGS_USB_AUTO_DEFAULT)) {
+        SETTINGS_REV_BYTE |= SETTINGS_USB_AUTO_DEFAULT | SETTINGS_USB_AUTO;
+        ui_prefs &= (uint8_t)~PREF_USB_FIXED;
+        return 1;
+    }
+#endif
+    return 0;
+}
 #if UNDERTOW_CPU2 && !BOARD_SMK37 && !defined(UNDERTOW_WEB) && !defined(UNDERTOW_ONE_CORE)
 #define CPU2_DEFAULT 1u                                /* ((custom) UNDERTOW_ONE_CORE: the desktop emulator's build, 1 CORE) */
 #else
@@ -682,8 +712,12 @@ static void clock_wait_poll(void)                /* ((2.2) when the audio ISR gi
 #endif
 
 #if UNDERTOW_CPU2
-static uint8_t cpu_boot_byte(uint8_t b, uint32_t crashed, uint8_t *fell)
+static uint8_t cpu_boot_byte(uint8_t b, uint8_t *rev, uint32_t crashed, uint8_t *fell)
 {
+    if (CPU2_DEFAULT && !(*rev & SETTINGS_TWO_CORE_DEFAULT)) {
+        b |= 1u;
+        *rev |= SETTINGS_TWO_CORE_DEFAULT;
+    }
     *fell = (b & 1u) && crashed;
     return (uint8_t)(b & ~4u); /* Ignore the retired clock bit in older settings. */
 }
@@ -1903,6 +1937,7 @@ static void midi_pc_poll(void)                       /* main loop (ui_input) */
         v = ui.mpc[k];
         ui.mpc[k] = 0;
         fm1_irq_on();
+        pb_close(0);
         midi_pc_load(&trk[k], v & 127u);
         ui.force = 1;
     }
@@ -1946,28 +1981,31 @@ static void preset_fill(int16_t *p, const engine_t *e, uint32_t pi)
             }
     }
 }
-/* preset pi of the engine the track asked for: the sound only (not the steps, not param_kept) */
-static void apply_preset_to(track_t *t, uint32_t pi)
+/* Apply the sound itself. The caller owns interrupt protection and undo. */
+static void apply_preset_sound(track_t *t, uint32_t pi, uint32_t kit)
 {
-    const engine_t *e = ENGINES[t->eng_req % NENGINES];
-    uint32_t kit;
-    if (!eng_ok(t->eng_req)) return;
-    kit = t->eng_req % NENGINES == ENGI_DRUM ? drum_pkit(pi) : 0u;   /* ((phase 9) the kit + 1; (custom) DRUM's DX presets */
-    load_begin(t, UNDO_SOUND | (kit ? UNDO_KIT : 0u));
-    panic_req |= (uint8_t)(1u << trk_index(t));       /* MONO/POLY may change: release what sounds */
+    const engine_t *e = ENGINES[t->eng_req];
     t->user = 0;
-    if (t == TSEL)
-        sync_reload = 1;
-    if (!e->npresets) {
-        load_end(t);
+    if (!e->npresets)
         return;
-    }
     pi = preset_orig(e, pi % e->npresets);
     t->preset = (uint8_t)pi;
     preset_fill(t->p, e, pi);
-    if (kit)                                          /* ((Undertow phase 9) DRUM-X: the preset's kit, this track's: */
-        memcpy(dx_kit_of(t), DX_KITS[kit - 1u], sizeof DX_KIT_DEF);   /* one undo copy holds it, as INIT's: sound_init) */
-    fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
+    if (kit)
+        memcpy(dx_kit_of(t), DX_KITS[kit - 1u], sizeof DX_KIT_DEF);
+    fm6_track_loaded(t);
+}
+
+/* preset pi of the engine the track asked for: the sound only */
+static void apply_preset_to(track_t *t, uint32_t pi)
+{
+    if (!eng_ok(t->eng_req)) return;
+    uint32_t kit = t->eng_req == ENGI_DRUM ? drum_pkit(pi) : 0u;
+    load_begin(t, UNDO_SOUND | (kit ? UNDO_KIT : 0u));
+    panic_req |= (uint8_t)(1u << trk_index(t));
+    if (t == TSEL)
+        sync_reload = 1;
+    apply_preset_sound(t, pi, kit);
     load_end(t);
 }
 
@@ -1977,7 +2015,7 @@ static void eng_refused(uint32_t e) { ui_say(ENGINES[e % NENGINES]->name, ": T1-
 /* the engine's defaults and its first preset. With the audio IRQ off: the ISR sees the old engine with
  * its values or the new one with its own (voice.c engine_block), never one with the other's. 0 done; 1 refused (an
  * engine the track may not play: said, nothing changed, no undo copy) */
-static int set_engine_of(track_t *t, uint32_t ei)
+static int set_engine_preset_of(track_t *t, uint32_t ei, uint32_t preset)
 {
     const engine_t *e;
     uint32_t i;
@@ -1987,15 +2025,20 @@ static int set_engine_of(track_t *t, uint32_t ei)
         eng_refused(ei);
         return 1;
     }
-    load_begin(t, UNDO_SOUND);
+    load_begin(t, UNDO_SOUND | (ei == ENGI_DRUM && drum_pkit(preset) ? UNDO_KIT : 0u));
     fm1_irq_off();
     t->eng_req = (uint8_t)(ei % NENGINES);
     for (i = 0; i < 8u; i++)
         t->p[P_E0 + i] = e->edit[i].def;
-    apply_preset_to(t, 0);
+    apply_preset_to(t, preset);
     fm1_irq_on();
     load_end(t);
     return 0;
+}
+
+static int set_engine_of(track_t *t, uint32_t ei)
+{
+    return set_engine_preset_of(t, ei, 0);
 }
 
 static void apply_preset(uint32_t pi) { apply_preset_to(TSEL, pi); }
@@ -2081,7 +2124,7 @@ static const char *const LIST_NAME[PT_N + 1] = {"ALL", "FAV", "BASS", "LEAD", "P
 static int preset_in_list(uint32_t e, uint32_t k)     /* a LIST but ALL: the sound is in it (user presets: FAV only) */
 {
     if (ui_ptag)
-        return e < NENGINES && ENGINES[e]->presets[k].tag == ui_ptag;
+        return e < NENGINES && (ENGINES[e]->presets[k].tag & 15u) == ui_ptag;
     return favorite_has(e, k);
 }
 
@@ -2147,9 +2190,8 @@ static void preset_mark(int on)
     }
 }
 
-static void preset_go(uint32_t n)                    /* load list index n into the selected track (the sound only) */
+static void preset_load_ref(uint32_t e, uint32_t k)
 {
-    uint32_t k, e = preset_at(n, &k);
     if (e == NENGINES) {
         up_load(k);
     } else if (e == TSEL->eng_req || !select_engine(e)) {   /* (refused: not its preset either) */
@@ -2157,6 +2199,14 @@ static void preset_go(uint32_t n)                    /* load list index n into t
     }
     ui.force = 1;
 }
+
+static void preset_go(uint32_t n)
+{
+    uint32_t k, e = preset_at(n, &k);
+    preset_load_ref(e, k);
+}
+
+#include "ui_preset_browser.c"
 
 /* the EDIT layer's KNOB 2 (ui_layer.c): the selected track's engine only: its factory presets, then the used user presets
  * made with it (slot order). List index of the current sound; *total the length */

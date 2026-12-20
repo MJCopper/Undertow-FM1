@@ -24,3 +24,12 @@ for malformed in [payload[:-1], [0]*56]:
     except ValueError:pass
     else:raise AssertionError('Malformed profiling reply accepted')
 print('Profiling MIDI payload and JSON round trip: passed')
+
+track_values = [240, 4, 2] + [0] * 15
+tracks = [0x7d, 0x46, 0x4c, 91, 2, len(track_values)]
+for value in track_values:
+    tracks.extend((value >> (7*j)) & 127 for j in range(5))
+assert m.decode_profile(tracks, tracks=True)['t1_render_peak_us'] == 240
+assert m.decode_profile(tracks, tracks=True)['t1_releasing_voices'] == 2
+assert m.decode_profile(tracks, tracks=True)['t6_rendered_voices'] == 0
+print('Per-track profiling reply: passed')

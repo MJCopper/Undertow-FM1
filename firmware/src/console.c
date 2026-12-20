@@ -181,9 +181,9 @@ static void con_flr(const char *p)                  /* flash read over SPI (no X
 #if UNDERTOW_UAC && UNDERTOW_CON_FULL
 static void con_uac(void)                              /* USB audio input: stream state and glitches */
 {
-    uint32_t p = uac.pkts, base = uac.r48 ? 48u : 44u;
+    uint32_t p = uac.pkts, base = 44u;
     con_kv("uac_alt", uac.alt);
-    con_kv("uac_hz", uac.r48 ? 48000 : 44100);      /* the rate the host set (SET_CUR; 44100 until it does) */
+    con_kv("uac_hz", 44100);
     con_kv("uac_rate_sets", (int32_t)uac.rate_sets);
     con_kv("uac_starts", (int32_t)uac.starts);
     con_kv("uac_pkts", (int32_t)p);
@@ -215,6 +215,12 @@ static void con_status(void)
     con_kv("profile_prejoin_us",(int32_t)(opt_profile.max[0]/24u));
     con_kv("profile_join_us",(int32_t)(opt_profile.max[1]/24u));
     con_kv("profile_shared_us",(int32_t)(opt_profile.max[2]/24u));
+    for (unsigned k = 0; k < NPART; k++) {
+        con_kv("profile_track", (int32_t)k + 1);
+        con_kv("profile_track_render_us", (int32_t)(opt_tracks[k].ticks / 24u));
+        con_kv("profile_track_voices", opt_tracks[k].rendered);
+        con_kv("profile_track_released", opt_tracks[k].released);
+    }
 #endif
     con_kv("voices_shed", (int32_t)shed_count);
     con_kv("unison_tight", (int32_t)uni_tight);         /* ((custom) 1: UNISON's notes take 8 now (voice.c) */

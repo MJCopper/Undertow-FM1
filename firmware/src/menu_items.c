@@ -6,8 +6,8 @@
  * controls (HOLD: the layer threshold, KNOB ACCEL, FX LATCH, BPM LOCK; 1.2: SCALE LEDS, the keys), the sound (SPEAKER EQ: FLAT LOWCUT BASS+,
  * USB LEVEL; 1.1: CLICK, CLICK LEVEL, COUNT-IN), USB SERIAL, RESTORE LAST (1.2), then CALIBRATION (the setup screen: HARDWARE CALIBRATION) and ABOUT, the two rows with no
  * value (MI_VALUES: the rows before them hold one). 1.0.5: in four tabs (MI_TAB). */
-/* (Undertow 2.0) a build without the serial console (UNDERTOW_CDC=0: (2.7) build.py's but --console's) has no USB SERIAL row:
- * MI_SERIAL past MI_COUNT, as the SMK's LEDS, so its setting stays and no tab shows it */
+/* Rows past MI_COUNT are not shown on the device. Their identifiers can still
+ * be used by settings reset or by the editor's compatibility protocol. */
 #if UNDERTOW_CDC
 #define MI_SERIAL_IN MI_SERIAL,
 #define MI_SERIAL_OUT
@@ -28,18 +28,25 @@ enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_B
        MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
 static const char *const KVEL_N[SMK_KV_N] = {"DYNAMIC", "SOFT", "HARD", "FIXED 64", "FIXED 100", "FIXED 127"};
 #else
-enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_LEDS, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED,
+enum { MI_LARGE, MI_ANIM, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED,
        MI_PREVIEW, MI_RETURN, MI_KEEPS, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR MI_SERIAL_OUT };
+       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_PANEL, MI_RESET, MI_ABOUT, MI_DIAG, MI_COUNT, MI_COLOR, MI_CPU, MI_PROJECTS, MI_LEDS, MI_PHEAD MI_SERIAL_OUT };
 #endif   /* ((Undertow U4, A3) HINTS; RESET SETTINGS, a row with no value: its dialog) */   /* ((Undertow U3, R8, R2) CLOCK, MIDI IN, TUNE: the unit's, GLOBAL's and SYSTEM's before; CPU: read) */   /* (1.1: the metronome's rows in
                                                                                              * AUDIO; 1.2: RESTORE LAST in SYSTEM, SCALE LEDS
                                                                                              * in CONTROL) */
 #define MI_VALUES MI_PANEL
-static const char *const MI_NAME[MI_COUNT] = {"PLAYHEAD", "LARGE", "ANIM",
-#if !BOARD_SMK37
-                                              "LEDS",
+static const char *const MI_NAME[
+#if BOARD_SMK37
+    MI_LEDS + 1u
+#else
+    MI_PHEAD + 1u
 #endif
+] = {
+#if BOARD_SMK37
+                                              "PLAYHEAD",
+#endif
+                                              "LARGE", "ANIM",
                                               "SCREEN OFF", "HINTS", "HOLD", "KNOB ACCEL", "BPM LOCK",
                                               "SCALE LEDS", "STEP PREVIEW", "RETURN", "KEEP SENDS",
 #if BOARD_SMK37
@@ -50,8 +57,19 @@ static const char *const MI_NAME[MI_COUNT] = {"PLAYHEAD", "LARGE", "ANIM",
                                               "CLOCK", "CLOCK OUT", "MIDI IN", "AUTO CHANNEL",
                                               "T1 CHANNEL", "T2 CHANNEL", "T3 CHANNEL", "T4 CHANNEL", "T5 CHANNEL", "T6 CHANNEL",
                                               "NOTES OUT", "CC OUT", "THRU", "REMOTE", "MIDI LEARN", "LEARN CLEAR",
-                                              MI_SERIAL_NAME "RESTORE LAST", "CPU", "CALIBRATION", "RESET SETTINGS",
-                                              "ABOUT", "PROJECTS", "DIAGNOSTICS"
+                                              MI_SERIAL_NAME "RESTORE LAST",
+#if BOARD_SMK37
+                                              "CPU",
+#endif
+                                              "CALIBRATION", "RESET SETTINGS", "ABOUT",
+#if BOARD_SMK37
+                                              "PROJECTS",
+#endif
+                                              "DIAGNOSTICS",
+#if !BOARD_SMK37
+                                              [MI_LEDS] = "LEDS",
+                                              [MI_PHEAD] = "PLAYHEAD",
+#endif
 
 };
 /* 1.0.5: the MENU's tabs (ui_menu.c: ALGORITHM steps between them, PRESETS among one tab's rows; the editor gets a
@@ -63,12 +81,11 @@ enum { MTAB_DISPLAY, MTAB_CONTROL, MTAB_AUDIO, MTAB_SYSTEM, MTAB_MIDI, MTAB_COUN
 static const char *const MTAB_NAME[MTAB_COUNT] = {"DISPLAY", "CONTROL", "AUDIO", "SYSTEM", "MIDI"
 
 };
-static const uint8_t MI_TAB[MI_COUNT] = {
-    MTAB_DISPLAY, MTAB_DISPLAY, MTAB_DISPLAY,                 /* reserved COLOR (Undertow #27) PLAYHEAD LARGE ANIM */
-#if !BOARD_SMK37
-    MTAB_DISPLAY,                                                           /* LEDS ((Undertow U2) STYLE gone: BLOCKS is the
-                                                                             * only look) */
+static const uint8_t MI_TAB[NELEM(MI_NAME)] = {
+#if BOARD_SMK37
+    MTAB_DISPLAY,                                                           /* PLAYHEAD */
 #endif
+    MTAB_DISPLAY, MTAB_DISPLAY,                                              /* LARGE ANIM */
     MTAB_DISPLAY,                                                           /* SCREEN OFF (1.1.5) */
     MTAB_DISPLAY,                                                           /* (Undertow U4) HINTS */
     MTAB_CONTROL, MTAB_CONTROL, MTAB_CONTROL,                               /* HOLD KNOB ACCEL BPM LOCK ((Undertow U2) FX
@@ -91,8 +108,19 @@ static const uint8_t MI_TAB[MI_COUNT] = {
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,       /* (1.3) T1..T6 CHANNEL */
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,                             /* (2.2) NOTES OUT, CC OUT, THRU, REMOTE */
     MTAB_MIDI, MTAB_MIDI,                                                   /* (1.3) MIDI LEARN, LEARN CLEAR */
-    MI_SERIAL_TAB MTAB_SYSTEM, MTAB_SYSTEM,                                /* USB SERIAL, RESTORE LAST, CPU */
-    MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,        /* System actions */
+    MI_SERIAL_TAB MTAB_SYSTEM,                                            /* USB SERIAL, RESTORE LAST */
+#if BOARD_SMK37
+    MTAB_SYSTEM,                                                          /* CPU */
+#endif
+    MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM,                                /* CALIBRATION, RESET, ABOUT */
+#if BOARD_SMK37
+    MTAB_SYSTEM,                                                          /* PROJECTS */
+#endif
+    MTAB_SYSTEM,                                                          /* DIAGNOSTICS */
+#if !BOARD_SMK37
+    [MI_LEDS] = MTAB_DISPLAY,
+    [MI_PHEAD] = MTAB_DISPLAY,
+#endif
 
 };
 typedef char mtab_fits_ui[sizeof ui.menu_row >= MTAB_COUNT ? 1 : -1];   /* (ui.c: the row last picked per tab) */
@@ -126,7 +154,9 @@ static const menu_flag_t MENU_FLAGS[] = {
     {MI_LARGE, PREF_LARGE, {"OFF", "ON"}},            /* #15 / Discussion #80: ON, big knob labels and values (ui.c large_kind) */
     {MI_ANIM, PREF_ANIM_OFF, {"ON", "OFF"}},          /* #46: OFF, values snap (ui_draw.c roll_note, ui_graph.c pr_follow) */
     {MI_ACCEL, PREF_ACCEL, {"OFF", "ON"}},            /* #52: ui_input.c accel */
-    {MI_USB, PREF_USB_FIXED, {"MASTER", "FIXED"}},     /* fx.c fx_usb_fixed: FIXED, USB at the full level */
+#if BOARD_SMK37
+    {MI_USB, PREF_USB_FIXED, {"MASTER", "FIXED"}},
+#endif
     {MI_BPMLOCK, PREF_BPM_LOCK, {"OFF", "ON"}},        /* #58: ON, SELECT sets the tempo with GLO held only (ui_input.c) */
     {MI_SERIAL, PREF_SERIAL_OFF, {"ON", "OFF"}},       /* #67: OFF, no serial console (usb_serial_apply) */
     {MI_RESTORE, PREF_RESTORE_OFF, {"ON", "OFF"}},     /* 1.2, #130: OFF, no autosave, power-on as new (project.c) */
@@ -188,8 +218,16 @@ static const menu_flag_t *menu_flag(uint32_t row)
 /* a row's value as 0..menu_n(row) - 1 in the order the menu steps it (LEDS: OFF DIM LO DIM HI INV, LEDS_MENU) */
 static uint32_t menu_n(uint32_t row)
 {
+#if !BOARD_SMK37
+    if (row == MI_LEDS || row == MI_PHEAD)
+        return 1u;
+#endif
     return row == MI_COLOR ? NPALETTES + (uint32_t)cpal_stored() :   /* ((Undertow #27) CUSTOM, while stored) */
-           row == MI_LOWCUT || row == MI_RETURN || (row >= MI_CLICK && row <= MI_COUNTIN) ? 3u :
+           row == MI_LOWCUT || row == MI_RETURN || (row >= MI_CLICK && row <= MI_COUNTIN)
+#if !BOARD_SMK37
+           || row == MI_USB
+#endif
+           ? 3u :
            row == MI_HOLD ? 4u : row == MI_LEDS ? LEDS_COUNT : row == MI_SCROFF ? NELEM(SCROFF_N) :
            row == MI_CLOCK ? NELEM(N_CLOCK) : row == MI_TUNE ? 101u : row == MI_SYNC ? 3u : row == MI_PPQN ? 24u : row == MI_CPU ? 1u + UNDERTOW_CPU2 :
            MI_TCH(row) ? 33u : row == MI_LEARN || row == MI_LCLEAR ? 1u :
@@ -202,12 +240,22 @@ static uint32_t menu_n(uint32_t row)
 static uint32_t menu_get(uint32_t row)
 {
     const menu_flag_t *f = menu_flag(row);
+#if BOARD_SMK37
     uint32_t i = 0;
+#endif
     if (f)
         return ((ui_prefs | (uint32_t)ui_rec_prefs << 8 | (uint32_t)MIDI_BYTE << 16) & f->bit) != 0;
     switch (row) {
+#if !BOARD_SMK37
+    case MI_USB: return usb_level_mode();
+#endif
     case MI_COLOR: return cpal_on() ? NPALETTES : settings.palette % NPALETTES;   /* ((Undertow #27) CUSTOM: last) */
-    case MI_PHEAD: return ui_ph_line != 0;
+    case MI_PHEAD:
+#if BOARD_SMK37
+        return ui_ph_line != 0;
+#else
+        return 0u;
+#endif
     case MI_LOWCUT: return settings.lowcut % 3u;
     case MI_HOLD: return settings_hold % 4u;
     case MI_SCROFF: return scr_get();
@@ -231,9 +279,13 @@ static uint32_t menu_get(uint32_t row)
     case MI_KVEL: return SMK_KV_BYTE % SMK_KV_N;
 #endif
     case MI_LEDS:
+#if !BOARD_SMK37
+        return 0u;
+#else
         while (i + 1u < LEDS_COUNT && LEDS_MENU[i] != settings_leds)
             i++;
         return i;
+#endif
     }
     return 0;
 }
@@ -243,15 +295,31 @@ static const char *menu_vname(uint32_t row, uint32_t v)
     if (f)
         return f->name[v & 1u];
     switch (row) {
+#if !BOARD_SMK37
+    case MI_USB: {
+        static const char *const names[] = {"MASTER", "FIXED", "AUTO"};
+        return names[v % 3u];
+    }
+#endif
     case MI_COLOR: return v < NPALETTES ? UI_PALETTES[v].name : "CUSTOM";
-    case MI_PHEAD: return v & 1u ? "LINE" : "THEME";
+    case MI_PHEAD:
+#if BOARD_SMK37
+        return v & 1u ? "LINE" : "THEME";
+#else
+        return "LINE";
+#endif
     case MI_LOWCUT: return SPK_EQ[v % 3u];
     case MI_HOLD: return HOLD_N[v & 3u];
     case MI_CLICK: return CLICK_N[v % 3u];
     case MI_CLKLVL: return CLKLVL_N[v % 3u];
     case MI_COUNTIN: return COUNTIN_N[v % 3u];
     case MI_SCROFF: return SCROFF_N[v % NELEM(SCROFF_N)];
-    case MI_LEDS: return LEDS_NAME[LEDS_MENU[v % LEDS_COUNT]];
+    case MI_LEDS:
+#if BOARD_SMK37
+        return LEDS_NAME[LEDS_MENU[v % LEDS_COUNT]];
+#else
+        return "DIM HI";
+#endif
     case MI_CLOCK: return N_CLOCK[v % NELEM(N_CLOCK)];
     case MI_ROUTE:                                     /* ((1.3) CH1-6 with a track set elsewhere: TRACK) */
         if (!(v & 1u) && ((ui_mch(0) | ui_mch(1) | ui_mch(2) | ui_mch(3) | ui_mch(4) | ui_mch(5)) & 15u))
@@ -318,21 +386,39 @@ static void menu_put(uint32_t row, uint32_t v)
             ui_rec_prefs = (uint8_t)(v ? ui_rec_prefs | f->bit >> 8 : ui_rec_prefs & ~(f->bit >> 8));
         else
             ui_prefs = (uint8_t)(v ? ui_prefs | f->bit : ui_prefs & ~f->bit);
-        fx_usb_fixed = (ui_prefs & PREF_USB_FIXED) != 0u;   /* (at once; every frame too: ui_input) */
+        usb_level_apply();
         return;
     }
     switch (row) {
+#if !BOARD_SMK37
+    case MI_USB:
+        ui_prefs = (uint8_t)(v == 1u ? ui_prefs | PREF_USB_FIXED : ui_prefs & ~PREF_USB_FIXED);
+        SETTINGS_REV_BYTE = (uint8_t)((SETTINGS_REV_BYTE & ~SETTINGS_USB_AUTO) |
+                                     (v == 2u ? SETTINGS_USB_AUTO : 0u) | SETTINGS_USB_AUTO_DEFAULT);
+        usb_level_apply();
+        break;
+#endif
     case MI_COLOR:                                     /* ((Undertow #27) CUSTOM: the stored colours in their look) */
         CPAL_BYTE = (uint8_t)(v >= NPALETTES ? CPAL_BYTE | 2u : CPAL_BYTE & ~2u);
         settings.palette = v >= NPALETTES ? CPAL_BYTE >> 2 & 7u : v;   /* (a look past QUARK: palette_set wraps it) */
         theme_apply();                                 /* (the menu signature redraws) */
         ui.force = 1;
         break;
-    case MI_PHEAD: ui_ph_line = (uint8_t)(v & 1u); ui.force = 1; break;
+    case MI_PHEAD:
+#if BOARD_SMK37
+        ui_ph_line = (uint8_t)(v & 1u); ui.force = 1;
+#endif
+        break;
     case MI_LOWCUT: settings.lowcut = v; fx_lowcut = (uint8_t)v; break;
     case MI_HOLD: settings_hold = (uint8_t)v; break;
     case MI_SCROFF: scr_put(v); break;                 /* (read every frame: ui.c scr_frame) */
-    case MI_LEDS: settings_leds = LEDS_MENU[v]; break;
+    case MI_LEDS:
+#if BOARD_SMK37
+        settings_leds = LEDS_MENU[v];
+#else
+        settings_leds = LEDS_DIM;
+#endif
+        break;
     case MI_CLICK: case MI_CLKLVL: case MI_COUNTIN: rp_put(row - MI_CLICK, v); break;   /* (at once: click.c, seq.c) */
     case MI_CLOCK: song.g[G_CLOCK] = (int16_t)v; break;   /* ((Undertow U3) the unit's: ui.c unit_g_poll keeps them) */
     case MI_ROUTE: song.g[G_ROUTE] = (int16_t)v; break;
@@ -374,7 +460,11 @@ static void settings_reset(void)
     uint32_t i;
     menu_put(MI_COLOR, UI_UNDERTOW_INDEX);
     ui_prefs = PREF_BPM_LOCK;
-    fx_usb_fixed = 0;
+#if BOARD_SMK37
+    menu_put(MI_USB, 0);
+#else
+    menu_put(MI_USB, 2);
+#endif
     ui_rec_prefs &= (uint8_t)~(PREF_SCALE_LEDS >> 8);
     menu_put(MI_CLICK, 0);
     menu_put(MI_CLKLVL, 1);

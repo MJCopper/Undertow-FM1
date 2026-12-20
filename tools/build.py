@@ -225,7 +225,7 @@ def write_smk_ldr(ota):
 def build_app():
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("UNDERTOW_FLASH", "UNDERTOW_OTA", "UNDERTOW_OTA_DRYRUN", "UNDERTOW_OTA_RAMONLY", "UNDERTOW_CDC",
-                 "UNDERTOW_UART", "UNDERTOW_UAC", "UNDERTOW_UAC_TONE", "UNDERTOW_UAC_48K", "UNDERTOW_ICONS",
+                 "UNDERTOW_UART", "UNDERTOW_UAC", "UNDERTOW_UAC_TONE", "UNDERTOW_ICONS",
                  "UNDERTOW_PROFILE", "UNDERTOW_PEAK_TRACE", "UNDERTOW_CDC_DEFAULT", "UNDERTOW_CPU2", "UNDERTOW_CAST", "UNDERTOW_THEME_ART"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/undertow.c
         if v in ("0", "1"):

@@ -19,7 +19,7 @@ assert.equal(initialTab('#samples',null),'sound');
 assert.equal(initialTab('', 'samples'),'sound');
 assert.equal(initialTab('#projects','samples'),'projects');
 const proto = html.slice(html.indexOf('/*PROTO-BEGIN*/'), html.indexOf('/*PROTO-END*/'));
-const E = vm.runInNewContext(proto + '\n;({makeMockDevice,Link,req,parse,CMD,paramKeys,libraryFile,readLibraryFile,FM6,frame,unframe})',
+const E = vm.runInNewContext(proto + '\n;({makeMockDevice,Link,req,parse,CMD,paramKeys,libraryFile,readLibraryFile,readDeviceMenu,FM6,frame,unframe})',
   {UndertowBinary,setTimeout,clearTimeout,setInterval,clearInterval,console});
 const mock = E.makeMockDevice();
 const inp = [...mock.access.inputs.values()][0], out = [...mock.access.outputs.values()][0];
@@ -31,6 +31,26 @@ const info = await read(E.CMD.INFO,E.req.info());
 assert.equal(info.uiCaps & 17,0);
 assert.equal(info.ntrk,6); assert.equal(info.practiceVersion,undefined); assert.equal(info.practice,undefined);
 assert.equal(info.projectSlots,20);
+const menu = await E.readDeviceMenu(request, info);
+const usbLevel = menu.find(x => x.id === 10);
+assert.deepEqual(Array.from(usbLevel.names), ['MASTER', 'FIXED', 'AUTO']);
+assert.equal(usbLevel.value, 2);
+for (const mode of [0, 1, 2]) {
+  const result = await read(E.CMD.MENU_SET, E.req.menuSet(10, mode));
+  assert.equal(result.value, mode);
+}
+const menuBox = {children: [], contains: () => false, replaceChildren(...items) { this.children = items; }};
+const menuPanel = {};
+const menuUi = vm.createContext({dev: {menu}, document: {activeElement: null},
+  $: id => id === 'device-menu' ? menuPanel : menuBox,
+  el: (tag, attrs, ...children) => ({tag, attrs, children, addEventListener() {}})});
+vm.runInContext(html.slice(html.indexOf('function renderMenu()'), html.indexOf('/* (Undertow #27, @tradiuz) THEME CUSTOM')), menuUi);
+const menuLabels = () => menuBox.children.filter(x => x.tag === 'label').map(x => x.children[0].attrs.text);
+menuUi.renderMenu();
+assert.ok(!menuLabels().includes('PLAYHEAD'));
+menuUi.dev.menu = [{id: 19, tabName: 'DISPLAY', kind: 0, name: 'PLAYHEAD', min: 0, max: 1, value: 0, names: ['THEME', 'LINE']}];
+menuUi.renderMenu();
+assert.ok(menuLabels().includes('PLAYHEAD'));
 await request(E.req.projName(1,19,'TWENTIETH'));
 const projectNames=await read(E.CMD.PROJ_NAME,E.req.projName());
 assert.equal(projectNames.slots.length,20);assert.equal(projectNames.slots[19].name,'TWENTIETH');

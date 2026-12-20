@@ -137,6 +137,9 @@ static int check(const char *what, int ok)
 /* main.c undertow_init */
 static void ui_power_on(void)
 {
+    memset(&pb, 0, sizeof pb);
+    preset_audition = 0;
+    kb_audition = 0;
     uint32_t i;
     memset(trk, 0, sizeof trk);
     memset(&song, 0, sizeof song); sel_set(0);
@@ -411,7 +414,7 @@ static int test_sound_loads(void)
     t->p[P_SDIV] = 1;
     t->p[P_LEVEL] = 90;
     before = *t;
-    turn(EN_PRESET, 1);                           /* HOME: the next preset */
+    preset_step(1); frame();                           /* HOME: the next preset */
     bad += check("PRESETS on HOME loads the sound: steps, LEN, DIV untouched", t->preset == (uint8_t)((before.preset + 1u) % ENGINES[ENGI_SYNTH]->npresets) &&
                  !memcmp(t->step, before.step, sizeof t->step) && t->p[P_SLEN] == 32 && t->p[P_SDIV] == 1);
     bad += check("..ARP, SCL, the SLICER and the mix stay the track's", t->p[P_AMODE] == 2 && t->p[P_AOCT] == 3 && t->p[P_SCALE] == 2 &&
@@ -422,13 +425,13 @@ static int test_sound_loads(void)
             break;
     t->p[P_AMODE] = 0;
     t->preset = (uint8_t)(i - 1u);
-    turn(EN_PRESET, 1);
+    preset_step(1); frame();
     bad += check("SAW LEAD (custom; RAVE once) leaves the arp off", t->preset == i && t->p[P_AMODE] == 0);
     t->p[P_AMODE] = 2;
     before = *t;
     {
         for (i = t->preset; i < ENGINES[ENGI_SYNTH]->npresets; i++) {   /* several loads, into the next engine */
-            turn(EN_PRESET, 1);
+            preset_step(1); frame();
         }
         bad += check("browsing on, into another engine: the steps still untouched", t->eng_req != before.eng_req &&
                      !memcmp(t->step, before.step, sizeof t->step) && t->p[P_AMODE] == 2);
@@ -445,7 +448,7 @@ static int test_sound_loads(void)
                  t->step[0].note[0] == 99 && song.octave == 0);
     hold(B_SAVE);
     t->p[P_LEVEL] = 50;                           /* a mix change after the undo */
-    turn(EN_PRESET, 1);                           /* a load after an undo copies the track as it is now */
+    preset_step(1); frame();                           /* a load after an undo copies the track as it is now */
     hold(B_SAVE);
     bad += check("a load after the undo: its own copy; the mix (LEVEL) is never swapped", same_sound(t, &before) && t->p[P_LEVEL] == 50);
     press(B_SAVE);
@@ -936,7 +939,7 @@ static int test_tracks(void)
     ui_power_on();
     open_family(FAM_TRK);
     before = trk[0];
-    turn(EN_PRESET, 1);
+    preset_step(1); frame();
     bad += check("#94 MIXER: the PRESETS knob loads the next sound; the steps and the mix stay",
                  trk[0].preset != before.preset && !memcmp(trk[0].step, before.step, sizeof before.step) &&
                  trk[0].p[P_LEVEL] == before.p[P_LEVEL] && cur_page()->graph == GR_TRK);
@@ -1335,7 +1338,7 @@ static int test_favorites(void)
     turn(EN_K3, 1);
     bad += check("a DRUM sound can be a favorite on any track", preset_favorite() &&
                  favorite_has(ENGI_DRUM, 0) && !memcmp(TSEL, &before, sizeof before));
-    turn(EN_PRESET, 1);
+    preset_step(1); frame();
     bad += check("filtered browsing crosses DRUM and synth sounds while retaining the track's pattern and ARP",
                  TSEL->eng_req == ENGI_SYNTH && preset_favorite() && !memcmp(TSEL->step, before.step, sizeof before.step) &&
                  TSEL->p[P_AMODE] == 2);
@@ -1343,11 +1346,11 @@ static int test_favorites(void)
     pos = preset_pos(&total);
     bad += check("unmarking the current sound leaves it loaded even when outside the filtered list",
                  !preset_favorite() && total == 1 && pos == total && TSEL->eng_req == ENGI_SYNTH);
-    turn(EN_PRESET, -1);
+    preset_step(-1); frame();
     bad += check("browsing from a nonfavorite selects the last favorite", TSEL->eng_req == ENGI_DRUM);
     turn(EN_K3, -1);
     before = *TSEL;
-    turn(EN_PRESET, 1);
+    preset_step(1); frame();
     bad += check("empty favorites explains LIST ALL and retains the current sound and steps",
                  msg_is("NO FAVORITES") && !memcmp(TSEL, &before, sizeof before));
     turn(EN_K4, -1);
@@ -1382,7 +1385,7 @@ static int test_preset_tags(void)
     for (r = 0; r < NENG_SHOWN; r++)
         for (e = eng_vis(r), k = 0; k < ENGINES[e]->npresets; k++)
             ok &= preset_orig(ENGINES[e], k) != k ||
-                  (ENGINES[e]->presets[k].tag > PT_NONE && ENGINES[e]->presets[k].tag < PT_N);
+                  (preset_category(&ENGINES[e]->presets[k]) > PC_ALL && preset_category(&ENGINES[e]->presets[k]) < PC_FAVORITE);
     bad += check("every factory sound the browser shows has a type", ok);
     {   /* (phase 9) and a name of its own: a type's list mixes the engines (two WINDs read as one sound twice); the
          * retired DIGITAL of a 0 build keeps its names (PAD, MARIMBA: FM6's, PHYS's) */
@@ -1413,10 +1416,10 @@ static int test_preset_tags(void)
     }
     bad += check("LIST BASS: the factory basses only (several engines, no user preset)", ok && (engs & (engs - 1u)));
     for (i = 0, ok = 1; i < total; i++) {
-        turn(EN_PRESET, 1);
+        preset_step(1); frame();
         ok &= !TSEL->user && ENGINES[TSEL->eng_req]->presets[TSEL->preset].tag == PT_BASS;
     }
-    bad += check("the PRESETS knob browses the basses, every one in turn", ok);
+    bad += check("the legacy LIST browses the basses, every one in turn", ok);
     for (i = 0; i < 10u; i++)
         turn(EN_K4, 1);
     bad += check("LIST stops at its last type, FX", list_mode() == PT_N && ui_ptag == PT_FX && !favorites.filter);
@@ -1514,15 +1517,15 @@ static int test_menu_tabs(void)
     bad += check("MENU tabs: DISPLAY CONTROL AUDIO SYSTEM MIDI, rows in a run, 6 shown fit the page; "
                  "tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
-                 mtab_rows(MTAB_DISPLAY) == 6u && mtab_rows(MTAB_CONTROL) == 7u && mtab_rows(MTAB_AUDIO) == 9u &&   /* (#27; (2.0) RETURN; (2.5) KEEP SENDS; AUDIO: SYNC OUT, PPQN, INVERT) */
-                 mtab_rows(MTAB_SYSTEM) == 7u + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u);
+                 mtab_rows(MTAB_DISPLAY) == 4u && mtab_rows(MTAB_CONTROL) == 7u && mtab_rows(MTAB_AUDIO) == 9u &&
+                 mtab_rows(MTAB_SYSTEM) == (BOARD_SMK37 ? 7u : 5u) + UNDERTOW_CDC && mtab_rows(MTAB_MIDI) == 16u);
 
     ui_power_on();
     hold(B_HOME);
-    ok = ui.menu == 1 && ui.menu_sel == MI_PHEAD && menu_tab() == MTAB_DISPLAY;
-    for (i = 0; i < 5u; i++) turn(EN_PRESET, 1);       /* ((Undertow #27) PLAYHEAD after COLOR: DISPLAY's seven scroll) */
+    ok = ui.menu == 1 && ui.menu_sel == MI_LARGE && menu_tab() == MTAB_DISPLAY;
+    for (i = 0; i < 3u; i++) turn(EN_PRESET, 1);
     ok &= ui.menu_sel == MI_HINTS;
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_PHEAD;  /* (wraps within the tab) */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_LARGE;  /* (wraps within the tab) */
     turn(EN_PRESET, -1); ok &= ui.menu_sel == MI_HINTS;
     turn(EN_PRESET, -1); ok &= ui.menu_sel == MI_SCROFF;
     bad += check("MENU: PRESETS moves within the tab and wraps there (COLOR .. HINTS)", ok);
@@ -1550,6 +1553,7 @@ static int test_menu_tabs(void)
     }
     turn(EN_ALGO, 1); turn(EN_PRESET, 1);             /* AUDIO: USB LEVEL */
     ok &= ui.menu_sel == MI_USB;
+    menu_put(MI_USB, 0);
     turn(EN_K4, 1); ok &= (ui_prefs & PREF_USB_FIXED) && fx_usb_fixed;
     turn(EN_K2, -1); ok &= !(ui_prefs & PREF_USB_FIXED) && !fx_usb_fixed;
     bad += check("MENU: any of KNOB 1..4 changes the selected row's value in any tab, the menu stays", ok && ui.menu == 1);
@@ -1612,6 +1616,7 @@ static int test_menu_tabs(void)
     press(B_OCTUP); press(B_OCTUP);
     ok = song.g[G_TUNE] == 2 && str_eq(menu_vname(MI_TUNE, menu_get(MI_TUNE)), "+2 CT") &&
          str_eq(menu_vname(MI_TUNE, 40), "-10 CT") && str_eq(menu_vname(MI_TUNE, 50), "0 CT");
+#if BOARD_SMK37
     ui.menu_sel = MI_CPU;
 #if UNDERTOW_CPU2
     song.cpu_q8 = 36;
@@ -1650,6 +1655,10 @@ static int test_menu_tabs(void)
     song.g[G_TUNE] = 0;
     bad += check("(U3) MENU > AUDIO > TUNE steps in cents (+2 CT); SYSTEM > CPU is read only", ok);
 #endif
+#else
+    song.g[G_TUNE] = 0;
+    bad += check("MENU > AUDIO > TUNE steps in cents", ok);
+#endif
     {   /* (1.2.1) a step of TUNE, CLOCK, MIDI IN draws the row again at once, and the CPU row follows the load (their
          * values were not in the menu's signature: they stayed as drawn until the cursor moved) */
         static const uint8_t RW[] = {MI_TUNE, MI_CLOCK, MI_ROUTE};
@@ -1663,15 +1672,9 @@ static int test_menu_tabs(void)
             ok &= ui.menu_sig != s0;
             press(B_OCTDN);
         }
-        ui.menu_sel = MI_CPU;
-        frame();
-        s0 = ui.menu_sig;
-        song.cpu_q8 = 72;
-        frame();
-        ok &= ui.menu_sig != s0;
         song.cpu_q8 = 0;
         song.g[G_TUNE] = song.g[G_CLOCK] = song.g[G_ROUTE] = 0;
-        bad += check("(1.2.1) MENU: a step of TUNE, CLOCK or MIDI IN redraws its row; CPU follows the load", ok);
+        bad += check("MENU: a step of TUNE, CLOCK or MIDI IN redraws its row", ok);
     }
     {   /* the ON / OFF rows: up (a knob right, OCT+) is ON, the switch's knob to the right, whichever bit it is */
         static const uint8_t SW[] = {MI_LARGE, MI_ANIM, MI_ACCEL, MI_BPMLOCK,
@@ -1707,7 +1710,7 @@ static int test_menu_tabs(void)
     hold(B_HOME);
     bad += check("MENU: HOME pressed closes it, held too (no reopen); held opens it again at the same tab and row",
                  ok && ui.menu == 1 && ui.menu_sel == MI_USB);
-    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); turn(EN_PRESET, -1); /* SYSTEM: past Diagnostics and Projects to About */
+    turn(EN_ALGO, 1); turn(EN_PRESET, -1); turn(EN_PRESET, -1);
     ok = ui.menu_sel == MI_ABOUT;
     frame();
     ok &= oct_leds() == OCT_BREATH;                     /* (OCT+ opens, OCT- does nothing: dark) */
@@ -1741,14 +1744,14 @@ static int test_menu_tabs(void)
     press(B_HOME);
     ok &= !ui.menu && ui.home;
     hold(B_HOME); ok &= ui.menu == 1 && ui.menu_sel == MI_ABOUT;   /* (opened at the tabs, ABOUT's row) */
-    for (unsigned i = 0; i < 2; i++) turn(EN_PRESET, 1);
+    for (unsigned i = 0; i < 1; i++) turn(EN_PRESET, 1);
     int diagnostics = ui.menu_sel == MI_DIAG;
     press(B_OCTUP); diagnostics &= ui.menu == 3;
     diagnostics &= oct_leds() == (1u | OCT_BREATH);
     press(B_OCTUP); diagnostics &= ui.menu == 3;
     press(B_OCTDN); diagnostics &= ui.menu == 1 && ui.menu_sel == MI_DIAG;
     bad += check("MENU: Diagnostics opens, indicates reset, resets and returns to System", diagnostics);
-    for (unsigned i = 0; i < 2; i++) turn(EN_PRESET, -1);
+    for (unsigned i = 0; i < 1; i++) turn(EN_PRESET, -1);
     turn(EN_ALGO, -1); frame();
     {   /* a value row: OCT- and OCT+ both breathe, each while that way has a value to go to; none lit */
         uint32_t r = ui.menu_sel, want = (menu_step(r, -1) != menu_get(r) ? OCT_BREATH_DN : 0u) |
@@ -1783,9 +1786,9 @@ static int test_menu_tabs(void)
 
     ui_power_on();
     hold(B_HOME);
-    turn(EN_PRESET, 8);
+    turn(EN_PRESET, 5);
     ok = ui.menu_sel == MI_ANIM;
-    turn(EN_PRESET, -4);
+    turn(EN_PRESET, -3);
     ok &= ui.menu_sel == MI_SCROFF;
     turn(EN_ALGO, 3);
     ok &= menu_tab() == MTAB_SYSTEM;
@@ -1872,13 +1875,23 @@ static int test_information(void)
     memcpy(battery, host_screen, sizeof battery);
     uint32_t signature = ui.head_sig;
     for (x = 0; x < 4; x++) { fm1_ms += 600; draw_head(); }
+    int battery_ink = 0;
+    for (y = 0; y < H_HEAD; y++)
+        for (x = HEAD_BAT_X; x < HEAD_BAT_X + 24u; x++)
+            battery_ink |= host_screen[y * 240 + x] != swap16(T_BG);
     bad += check("USB power shows a steady bolt inside the battery without animation",
                  batt_shown() == 4 && ui.head_sig == signature && !memcmp(battery, host_screen, sizeof battery) &&
-                 host_screen[6 * 240 + 217] != 0 && host_screen[9 * 240 + 225] != 0);
+                 battery_ink);
     usb.suspended = 1;
     draw_head();
+    int outline_ink = 0, icon_changed = 0;
+    for (y = 0; y < H_HEAD; y++)
+        for (x = HEAD_BAT_X; x < HEAD_BAT_X + 24u; x++) {
+            outline_ink |= host_screen[y * 240 + x] != swap16(T_BG);
+            icon_changed |= host_screen[y * 240 + x] != battery[y * 240 + x];
+        }
     bad += check("USB suspension restores the battery outline and measured level",
-                 batt_shown() == 0 && ui.head_sig != signature && host_screen[6 * 240 + 217] != 0);
+                 batt_shown() == 0 && ui.head_sig != signature && outline_ink && icon_changed);
     usb.config = 0; usb.suspended = 0;
     song.batt_raw = 531; int levels = batt_shown() == 1;
     song.batt_raw = 561; levels &= batt_shown() == 2;
@@ -2049,6 +2062,11 @@ static int test_presets_knob(void)
         uslot = ui.uslot; slot = song.g[G_SLOT]; before_mode = song.g[G_DMODE];
         gs = graph_signature();
         turn(EN_PRESET, 1);
+        if (pb.open) {
+            snd_ok &= pb_original.active && pb_original.preset == before.preset &&
+                      pb_original.engine == before.eng_req && !undo_n;
+            press(B_OCTUP);
+        }
         {
             int same_snd = TSEL->preset == before.preset && TSEL->eng_req == before.eng_req &&
                            !memcmp(TSEL->p, before.p, sizeof before.p);
@@ -2108,7 +2126,7 @@ static int test_presets_knob(void)
                  "and the steps stay", mode_ok && n_mode == 2u);
     bad += check("(2.5) PRESETS on FX > INSERT: its MIX (INSERT 2's page gone), no sound loaded", mix_ok && n_mix == 1u);
     bad += check("#94 PRESETS on USER, PATTERNS, PROJECT, AUTOMATION, SONG: the selection (KNOB 1's); nothing loaded", sel_ok);
-    bad += check("#94 PRESETS elsewhere (EDIT, ENV, LFO, FX, SCL, ARP, MIXER, GLOBAL, ...): the next sound, the steps stay",
+    bad += check("#94 PRESETS elsewhere (EDIT, ENV, LFO, FX, SCL, ARP, MIXER, GLOBAL, ...): confirm a sound, the steps stay",
                  snd_ok && n_snd >= 15u);
     bad += check("#94   SAVE held undoes each of those loads", undo_ok);
     ui_power_on();
@@ -2382,56 +2400,22 @@ static int test_layer(void)
         settings_export(&p); settings_hold = HOLD_DEF;
         bad += check("  HOLD is saved with the settings and read back", settings_import(&p, sizeof p) && settings_hold == 3u);
     }
-    /* the LEDS setting: KNOB 1 / OCT+ up to INV, left / OCT- down to OFF; saved in the retired zoom field */
-    ui_power_on();
-    hold(B_HOME); ui.menu_sel = MI_LEDS;
-    ok = settings_leds == LEDS_DIM;
-    turn(EN_K1, 1); ok &= settings_leds == LEDS_INV;
-    turn(EN_K1, 1); ok &= settings_leds == LEDS_INV;
-    turn(EN_K1, -1); ok &= settings_leds == LEDS_DIM;
-    turn(EN_K1, -1); ok &= settings_leds == LEDS_DIM_LO;
-    turn(EN_K1, -1); ok &= settings_leds == LEDS_OFF;
-    turn(EN_K1, -1); ok &= settings_leds == LEDS_OFF;
-    press(B_OCTUP); ok &= settings_leds == LEDS_DIM_LO && ui.menu == 1u;
-    press(B_OCTUP); ok &= settings_leds == LEDS_DIM;
-    press(B_OCTUP); ok &= settings_leds == LEDS_INV;
-    press(B_OCTUP); ok &= settings_leds == LEDS_INV && ui.menu == 1u;   /* (stops at the end) */
-    for (k = 0; k < 4u; k++) press(B_OCTDN);
-    ok &= settings_leds == LEDS_OFF && ui.menu == 1u;
-    ok &= !strcmp(LEDS_NAME[LEDS_OFF], "OFF") && !strcmp(LEDS_NAME[LEDS_DIM_LO], "DIM LO") &&
-          !strcmp(LEDS_NAME[LEDS_DIM], "DIM HI") && !strcmp(LEDS_NAME[LEDS_INV], "INV");
-    {   /* a setting changed from elsewhere (the editor's MENU_SET: menu_put) while the MENU is shown: redrawn */
-        static uint16_t before[240 * 240];
-        frame();
-        memcpy(before, host_screen, sizeof before);
-        menu_put(MI_LEDS, 3);                          /* (OFF -> INV, the row shown) */
-        frame();
-        ok &= settings_leds == LEDS_INV && memcmp(before, host_screen, sizeof before) && menu_get(MI_LEDS) == 3u;
-        menu_put(MI_LEDS, 0);
-        frame();
-        ok &= !memcmp(before, host_screen, sizeof before);
-    }
-    hold(B_HOME);
-    bad += check("menu LEDS: DIM HI by default; KNOB 1 OFF < DIM LO < DIM HI < INV (stops at the ends), OCT+ / OCT- the same; "
-                 "a change from the editor redraws the shown MENU", ok && !ui.menu);
     {
         sks_t p = {0};
         uint32_t m;
         p.magic = SKS_MAGIC; p.panel = panel;
-        ok = 1;
-        settings.zoom = 0;                              /* (DIM HI keeps an older record's 0 / 1 as saved) */
+        ok = MI_LEDS > MI_COUNT && MI_CPU > MI_COUNT && MI_PROJECTS > MI_COUNT &&
+             menu_n(MI_LEDS) == 1u && menu_get(MI_LEDS) == 0u &&
+             str_eq(menu_vname(MI_LEDS, 0), "DIM HI");
         for (m = 0; m < LEDS_COUNT; m++) {
-            settings_leds = (uint8_t)m;
-            settings_export(&p); settings_leds = LEDS_DIM;
-            ok &= settings_import(&p, sizeof p) && settings_leds == m && leds_stored_ok(p.zoom) &&
-                  p.zoom == (m == LEDS_DIM ? 0u : LEDS_TAG | m);
-            settings_export(&p);                    /* (idempotent: saved again, the same field) */
-            ok &= p.zoom == (m == LEDS_DIM ? 0u : LEDS_TAG | m);
+            p.zoom = LEDS_TAG | m;
+            ok &= settings_import(&p, sizeof p) && settings_leds == LEDS_DIM;
+            menu_put(MI_LEDS, m);
+            ok &= settings_leds == LEDS_DIM;
+            settings_export(&p);
+            ok &= p.zoom == (LEDS_TAG | m);
         }
-        settings_leds = LEDS_DIM;
-        settings_export(&p);
-        bad += check("  LEDS is saved with the settings and read back (all four); DIM HI saves the field as before (0)",
-                     ok && p.zoom == 0u && settings_import(&p, sizeof p) && settings_leds == LEDS_DIM);
+        bad += check("FM-1 menu hides LEDS, CPU and PROJECTS; legacy LED settings use DIM HI without being erased", ok);
     }
     /* combo: a key with FX: at once, silent, no MIDI, no recording, no step */
     ui_power_on();
@@ -3366,7 +3350,7 @@ static int test_bughunt_ui(void)
         mine[0] ^= 0x15; mine[5] ^= 0x22; mine[40] ^= 0x07;   /* an edited patch (the editor, a project) */
         fm6_set_patch(1, mine);
         memcpy(mine, fm6_patch[1], FP_SIZE);
-        turn(EN_PRESET, 1);                             /* browse one sound */
+        turn(EN_PRESET, 1); press(B_OCTUP);            /* browse and confirm one sound */
         memcpy(next, fm6_patch[1], FP_SIZE);
         hold(B_SAVE);                                   /* UNDO */
         frame();
@@ -3390,12 +3374,12 @@ static int test_bughunt_ui(void)
         track_select(1); frame();
         undo_depth++; set_engine_of(TSEL, ENGI_FM6); undo_depth--;
         frame();
-        turn(EN_PRESET, 1); frame();                    /* load 1 */
+        turn(EN_PRESET, 1); press(B_OCTUP);             /* load 1 */
         memcpy(ed, fm6_patch[1], sizeof ed);
         ed[0] ^= 0x15; ed[40] ^= 0x07;
         fm6_set_patch(1, ed);                           /* the editor's FM6_PUT */
         memcpy(ed, fm6_patch[1], FP_SIZE);
-        turn(EN_PRESET, 1); frame();                    /* load 2 */
+        turn(EN_PRESET, 1); press(B_OCTUP);             /* load 2 */
         hold(B_SAVE); frame();                          /* UNDO */
         bad += check("UNDO after load, editor patch, load: the editor's patch back",
                      !memcmp(ed, fm6_patch[1], FP_SIZE));
@@ -4752,7 +4736,7 @@ static int test_screen_off(void)
 
     ui_power_on();                                    /* in the MENU: OCT+ / a knob step it */
     hold(B_HOME);
-    for (i = 0; i < 4u; i++) turn(EN_PRESET, 1);       /* PLAYHEAD, LARGE, ANIM, LEDS, SCREEN OFF */
+    for (i = 0; i < 2u; i++) turn(EN_PRESET, 1);
     ok = ui.menu == 1 && ui.menu_sel == MI_SCROFF;
     press(B_OCTUP); ok &= scr_get() == 4u;
     press(B_OCTUP); ok &= scr_get() == 4u;           /* (stops at the end) */
@@ -6546,24 +6530,28 @@ static int test_browse_no_pattern(void)
     return bad;
 }
 
-/* MENU > USB LEVEL: MASTER (the default, every older setting) / FIXED; the audio follows at once (audio_test: the levels) */
+/* MENU > USB LEVEL: AUTO default, with MASTER and FIXED retaining their values. */
 static int test_usb_level(void)
 {
     int bad = 0, ok;
     ui_power_on();
+    (void)usb_level_migrate(); usb_level_apply();
     frame();
-    ok = !fx_usb_fixed && str_eq(MI_NAME[MI_USB], "USB LEVEL") && str_eq(menu_flag(MI_USB)->name[0], "MASTER");
+    ok = fx_usb_auto && !fx_usb_fixed && menu_get(MI_USB) == 2 &&
+         str_eq(MI_NAME[MI_USB], "USB LEVEL") && str_eq(menu_vname(MI_USB, 0), "MASTER");
     hold(B_HOME);
     ui.menu_sel = MI_USB;
     ui.force = 1; ui_draw();
-    turn(EN_K1, 1); ok &= (ui_prefs & PREF_USB_FIXED) && fx_usb_fixed;      /* right: FIXED */
+    turn(EN_K1, -1); ok &= (ui_prefs & PREF_USB_FIXED) && fx_usb_fixed && !fx_usb_auto;
     turn(EN_K1, -1); ok &= !(ui_prefs & PREF_USB_FIXED) && !fx_usb_fixed;   /* left: MASTER */
     press(B_OCTUP); ok &= (ui_prefs & PREF_USB_FIXED) && fx_usb_fixed && ui.menu;
     press(B_OCTDN); ok &= !(ui_prefs & PREF_USB_FIXED) && !fx_usb_fixed && ui.menu;
-    press(B_OCTUP);
+    press(B_OCTUP); press(B_OCTUP); ok &= fx_usb_auto && !fx_usb_fixed;
     press(B_HOME);
-    ok &= !ui.menu && fx_usb_fixed;
-    bad += check("MENU > USB LEVEL: MASTER by default, KNOB 1 / OCT+ FIXED, left / OCT- MASTER, saved, the audio follows", ok);
+    ok &= !ui.menu && fx_usb_auto;
+    menu_put(MI_USB, 1); SETTINGS_REV_BYTE |= 0x80u;
+    settings_reset(); ok &= menu_get(MI_USB) == 2 && fx_usb_auto && !fx_usb_fixed && (SETTINGS_REV_BYTE & 0x80u);
+    bad += check("MENU > USB LEVEL: AUTO default and reset; MASTER, FIXED and AUTO apply", ok);
     ui_prefs = 0;
     frame();
     return bad;
@@ -7479,16 +7467,16 @@ static int test_keep_sends(void)
     t = TSEL;
     ok = MI_KEEPS == MI_RETURN + 1u && MI_TAB[MI_KEEPS] == MTAB_CONTROL && !menu_get(MI_KEEPS) &&
          str_eq(MI_NAME[MI_KEEPS], "KEEP SENDS") && str_eq(menu_vname(MI_KEEPS, 1), "ON");
-    turn(EN_PRESET, 1);
+    preset_step(1); frame();
     for (i = 0; i < 3u; i++) { own[i] = t->p[SEND[i]]; t->p[SEND[i]] = (int16_t)(90 + i); }
-    turn(EN_PRESET, -1); turn(EN_PRESET, 1);          /* the same sound again */
+    preset_step(-1); frame(); preset_step(1); frame();          /* the same sound again */
     for (i = 0; i < 3u; i++) ok &= t->p[SEND[i]] == own[i] && own[i] != (int16_t)(90 + i);
     bad += check("KEEP SENDS: a row of CONTROL after RETURN, OFF the default: a load brings the sound's own sends", ok);
     m0 = MIDI_BYTE;
     menu_put(MI_KEEPS, 1);
     ok = MIDI_BYTE == (m0 | 32u) && menu_get(MI_KEEPS) == 1u;
     for (i = 0; i < 3u; i++) t->p[SEND[i]] = (int16_t)(90 + i);
-    turn(EN_PRESET, -1); turn(EN_PRESET, 1);
+    preset_step(-1); frame(); preset_step(1); frame();
     for (i = 0; i < 3u; i++) ok &= t->p[SEND[i]] == (int16_t)(90 + i);
     menu_put(MI_KEEPS, 0);
     ok &= MIDI_BYTE == m0;
@@ -8237,7 +8225,7 @@ static int test_large(void)
     song.playing = 0;
     frame();
     ok = !(ui_prefs & PREF_LARGE) && large_kind() == LK_OFF && card_h() == CARD_H && graph_y() == Y_GRAPH;
-    ok &= MI_LARGE == MI_PHEAD + 1u && str_eq(MI_NAME[MI_LARGE], "LARGE") && menu_flag(MI_LARGE) &&   /* (#27) */
+    ok &= MI_LARGE == 0u && str_eq(MI_NAME[MI_LARGE], "LARGE") && menu_flag(MI_LARGE) &&
           str_eq(menu_flag(MI_LARGE)->name[0], "OFF") && str_eq(menu_flag(MI_LARGE)->name[1], "ON");
     ui.force = 1; frame();
     memcpy(off, host_screen, sizeof off);
@@ -8389,7 +8377,7 @@ static int test_style(void)
     ui_power_on();
     for (i = 0; i < MI_COUNT; i++)
         ok &= !str_eq(MI_NAME[i], "STYLE");
-    ok &= mtab_rows(MTAB_DISPLAY) == 6u && MI_LARGE == MI_PHEAD + 1u;   /* ((U4) HINTS, (#27) PLAYHEAD) */
+    ok &= mtab_rows(MTAB_DISPLAY) == 4u && MI_LARGE == 0u;
     p.magic = SKS_MAGIC; p.panel = panel;
     settings_export(&p);
     for (i = 0; i < 4u; i++) {
@@ -9448,49 +9436,50 @@ static int test_six_tracks(void)
     return bad;
 }
 
-/* (Undertow #27, @tradiuz) MENU > DISPLAY > PLAYHEAD: THEME (the figure on HOME's selected lane at the playhead: CRYPT's
- * torch, NEON's car, QUARK's collision) or LINE (the playhead's line only); UNDERTOW, HI-CON and PAPER draw none either way */
 static int test_playhead_line(void)
 {
     static uint16_t fig[240 * 240];
     int bad = 0, ok;
-    uint32_t p, f0;
+    uint32_t f0;
     ui_power_on();
-    ok = str_eq(MI_NAME[MI_PHEAD], "PLAYHEAD") && MI_PHEAD == 0u && MI_TAB[MI_PHEAD] == MTAB_DISPLAY &&
-         menu_n(MI_PHEAD) == 2u && str_eq(menu_vname(MI_PHEAD, 0), "THEME") && str_eq(menu_vname(MI_PHEAD, 1), "LINE") &&
-         menu_get(MI_PHEAD) == 0u && !ui_ph_line && menu_step(MI_PHEAD, 1) == 1u && menu_step(MI_PHEAD, -1) == 0u;
-    bad += check("(#27) PLAYHEAD: a MENU > DISPLAY row after THEME, THEME (the default, stored 0) or LINE", ok);
-    ok = ui.home && !ui.home_scope;
+    ok = MI_PHEAD >= MI_COUNT && menu_n(MI_PHEAD) == 1u &&
+         str_eq(menu_vname(MI_PHEAD, 0), "LINE") && menu_get(MI_PHEAD) == 0u;
+    for (uint32_t i = 0; i < MI_COUNT; i++) ok &= !str_eq(MI_NAME[i], "PLAYHEAD");
+    bad += check("PLAYHEAD is hidden from the FM-1 menu", ok);
     song.playing = 1;
     TSEL->seq_idx = 6;
-    for (p = 0; p < NPALETTES; p++) {
-        int figure = UNDERTOW_THEME_ART && (p == UI_CRYPT_INDEX || p == UI_NEON_INDEX || p == UI_QUARK_INDEX);
-        menu_put(MI_COLOR, p);
-        f0 = ui.frame;
-        menu_put(MI_PHEAD, 0); ui.force = 1; ui_draw();
-        memcpy(fig, host_screen, sizeof fig);
-        ui.frame = f0;
-        menu_put(MI_PHEAD, 1); ui.force = 1; ui_draw();
-        ok &= !memcmp(fig, host_screen, sizeof fig) == !figure;
-        if (!ok) { printf("  PLAYHEAD LINE on %s: %s\n", UI_PALETTES[p].name, figure ? "the same" : "changed"); break; }
-    }
+    f0 = ui.frame;
+    ui_ph_line = 0; ui.force = 1; ui_draw();
+    memcpy(fig, host_screen, sizeof fig);
+    ui.frame = f0;
+    ui_ph_line = 1; ui.force = 1; ui_draw();
+    ok = !memcmp(fig, host_screen, sizeof fig);
     menu_put(MI_PHEAD, 0);
-    menu_put(MI_COLOR, UI_UNDERTOW_INDEX);
+    ok &= ui_ph_line == 1u;
+    ui_ph_line = 0;
     song.playing = 0;
-    bad += check("(#27) PLAYHEAD LINE: HOME without the torch, the car, the collision; UNDERTOW, HI-CON, PAPER as they were", ok);
+    bad += check("legacy PLAYHEAD values leave the FM-1 display unchanged", ok);
     return bad;
 }
 
 static int test_cpu_boot_byte(void)
 {
-    uint8_t fell;
-    int ok = cpu_boot_byte(1, 0, &fell) == 1 && !fell;
-    ok &= cpu_boot_byte(1, 1, &fell) == 1 && fell == 1;
-    ok &= cpu_boot_byte(0x1F, 0, &fell) == 0x1B && !fell;
-    ok &= cpu_boot_byte(5, 1, &fell) == 1 && fell == 1;
+    uint8_t fell, rev = SETTINGS_TWO_CORE_DEFAULT;
+    int ok = cpu_boot_byte(1, &rev, 0, &fell) == 1 && !fell;
+    ok &= cpu_boot_byte(1, &rev, 1, &fell) == 1 && fell == 1;
+    ok &= cpu_boot_byte(0x1F, &rev, 0, &fell) == 0x1B && !fell;
+    ok &= cpu_boot_byte(5, &rev, 1, &fell) == 1 && fell == 1;
+    ok &= cpu_boot_byte(0x1A, &rev, 0, &fell) == 0x1A && !fell;
+    rev = 0;
+    ok &= cpu_boot_byte(0x1A, &rev, 0, &fell) == (CPU2_DEFAULT ? 0x1Bu : 0x1Au) && !fell;
+    ok &= !!(rev & SETTINGS_TWO_CORE_DEFAULT) == !!CPU2_DEFAULT;
+    if (CPU2_DEFAULT) {
+        ok &= cpu_boot_byte(0x1A, &rev, 0, &fell) == 0x1A && !fell;
+        ok &= cpu_boot_byte(0x1B, &rev, 1, &fell) == 0x1B && fell;
+    }
     for (unsigned row = 0; row < MI_COUNT; row++)
         ok &= !str_eq(MI_NAME[row], "CPU CLOCK");
-    return check("CPU clock menu is gone, legacy bit ignored and one-core fallback retained", ok);
+    return check("two-core default migrates once and preserves the one-core fallback", ok);
 }
 
 /* Track-owned DX definitions must stay independent across every mutation path. */

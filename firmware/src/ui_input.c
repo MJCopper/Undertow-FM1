@@ -2004,7 +2004,7 @@ static void presets_turn(int32_t s)
     const page_t *pg = cur_page();
     uint32_t g = pg->graph;
     if (ui.home || g == GR_BROWSE) {
-        preset_step(s);
+        pb_turn(s);
     } else if (step_page(g) || g == GR_FEEL) {
         if (roll_on() && ui.entry_open) {
             entry_len(s);
@@ -2036,7 +2036,7 @@ static void presets_turn(int32_t s)
             slice_knob(0, s);
 #endif
     } else {
-        preset_step(s);
+        pb_turn(s);
     }
 }
 
@@ -2231,11 +2231,38 @@ static void shift_mark(void)
     if (ui.home_t0)
         ui.home_t0 |= 2u;
 }
+/* Own only the modal controls. Existing note input and transport still run. */
+static void pb_input(uint32_t *pressed)
+{
+    if (!pb.open)
+        return;
+    uint32_t down = 1u << panel.btn[B_OCTDN], up = 1u << panel.btn[B_OCTUP];
+    int32_t category = panel_enc(EN_SELECT), preset = panel_enc(EN_PRESET);
+    int32_t track = panel_enc(EN_ALGO);
+    for (unsigned k = 0; k < 4; k++)
+        (void)panel_enc(EN_K1 + k);
+    uint32_t buttons = *pressed;
+    *pressed &= ~(down | up);
+    if (track || (buttons & ~up) || !pb_same_context()) {
+        pb_close(0);
+        if (track)
+            track_select((uint32_t)clamp((int32_t)song.sel + (track > 0 ? 1 : -1), 0, NTRK - 1));
+        return;
+    }
+    if (category)
+        pb_select(category);
+    if (preset)
+        pb_turn(preset);
+    if ((buttons & up) || fm1_ms - pb.at >= PB_IDLE_MS)
+        pb_close(1);
+}
+
 #include "ui_generative.c"
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
     if (project_transfer_busy) {
+        pb_close(0);
         gn_ui.nav=gn_ui.enter=gn_ui.play_at=0;
         for (uint32_t i = 0; i < NE; i++) (void)fm1_enc_take(i);
         kb_prev = fm1_in.notes;
@@ -2258,7 +2285,7 @@ static void ui_input(void)
     bank_poll();                                        /* (Undertow) a pattern switched in live: what went out kept */
     song_poll();                                        /* (Undertow phase 5) SONG: each track's next entry staged */
     perf_latch_on = ui.lock == LAYER_FX;                /* ((Undertow U2) a locked FX layer latches: MENU > FX LATCH retired) */
-    fx_usb_fixed = (ui_prefs & PREF_USB_FIXED) != 0u;   /* (MENU > USB LEVEL: fx.c, audio.c) */
+    usb_level_apply();                                /* MENU > USB LEVEL */
     rp_apply();                                         /* (MENU > CLICK, CLICK LEVEL, COUNT-IN: click.c, seq.c) */
     if (!ui.menu)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
@@ -2271,11 +2298,14 @@ static void ui_input(void)
     ml_poll();                                          /* ((1.3) MIDI LEARN: a CC came for the picked parameter) */
     free_hint();                                        /* ((2.5) a phrase played stopped: how to keep it, once) */
     if (scr_input(pressed, notes)) {                    /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
+        pb_close(0);
         gn_ui.nav=gn_ui.enter=gn_ui.play_at=0;
         if (((pressed >> panel.btn[B_PLAY]) & 1u) && (song.playing || seq_counting()))
             transport_req = 2;                          /* (Undertow U1) .. but PLAY still stops the music */
         goto gen_done;                                         /* (before the buttons' timers: no tap or hold after it) */
     }
+    if (pb.open) notes = 0;                            /* audition keys go straight to the audio keyboard path */
+    pb_input(&pressed);
     if(gen_input(pressed,notes,now)){home_long=0;goto gen_done;}
     if(gn_ui.enter|gn_ui.play_at)pressed&=~(1u<<panel.btn[B_PLAY]);
 
@@ -2677,7 +2707,7 @@ static void ui_input(void)
     /* #102: the knobs a layer took above are not read again here. The TIMER5 scan (10 kHz) counts detents while this
      * pass runs, so one landing after the layer's read went to the page as well: KNOB 1..4 edited the layer's control
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
-    kq |= lay;
+    kq |= lay | pb.open;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
         if (shift_held() && sel_shift(s)) {             /* ((2.0) SHIFT + PRESETS on NOTES, FEEL: the selection, a */
             shift_mark();                               /* SHIFT combo) */
@@ -2686,13 +2716,18 @@ static void ui_input(void)
             presets_turn(s);
         }
     }
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page */
+    if (!lay && (s = panel_enc(EN_ALGO)) != 0) {   /* ALGORITHM: selected track */
+        pb_close(0);
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+    }
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT: the tempo with GLO held (or BPM LOCK OFF, Undertow's
                                                          * way); (Undertow phase 8, rule 3) else the pages */
+        if (pb.open) { pb_select(s); s = 0; }
         int sheet = !lay && !ui.home && sheet_of(cur_page()->graph);   /* (Undertow U1) a sheet's rows: SELECT is their
                                                                         * only way, BPM LOCK or not */
-        if (!BOARD_SMK37 && ui.home && !lay && !glo) {
+        if (!s) {
+            /* SELECT was consumed by the preset browser. */
+        } else if (!BOARD_SMK37 && ui.home && !lay && !glo) {
             ui.home_scope = (uint8_t)clamp((int32_t)ui.home_scope + s, HOME_VIEW_TRACKS, HOME_VIEW_SCOPE);
             ui.force = 1;
         } else if (glo || (!(ui_prefs & PREF_BPM_LOCK) && !sheet)) {

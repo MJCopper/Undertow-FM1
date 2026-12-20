@@ -313,7 +313,10 @@ static int32_t lim_env = LIM_T;
 /* MENU > USB LEVEL FIXED (for #42: record over USB with the speaker turned down): the mix goes to master_out at the
  * full MASTER level, USB audio takes that (audio.c uac_tap), and only then does MASTER scale what the DAC gets
  * (usb_fixed_dac). MASTER (0, the default): MASTER before master_out, as always (USB follows the knob) */
-static volatile uint8_t fx_usb_fixed;
+enum { USB_LEVEL_MASTER, USB_LEVEL_FIXED, USB_LEVEL_AUTO };
+static volatile uint8_t fx_usb_mode;
+#define fx_usb_fixed (fx_usb_mode == USB_LEVEL_FIXED)
+#define fx_usb_auto (fx_usb_mode == USB_LEVEL_AUTO)
 #define MASTER_FULL 4096                /* main.c: the MASTER knob's top, Q12 */
 /* the MASTER pot (ADC 0..1023, smoothed in main.c) to its level, square law: 0 .. 4088 (Q12) */
 static inline uint32_t master_of_pot(uint32_t k10) { return (k10 * k10) >> 8; }
@@ -1028,9 +1031,40 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, 0, 162, 67, 70, 174, 144, 143,
                                                            * FMINI: three oscillators and the ladder) */
 _Static_assert(NENGINES == 17, "ENG_VCOST: a cost per engine");
 /* Compact feature allowances; target calibration can replace these estimates. */
-static uint16_t part_estimate(const track_t*t,unsigned voices){
- unsigned active=voices||t->tail;
- return (uint16_t)(voices*ENG_VCOST[t->engine%NENGINES]+active*(60u+
+static __attribute__((noinline,minsize)) uint16_t part_estimate(const track_t*t,unsigned voices){
+ unsigned active=voices||t->tail, engine=t->engine%NENGINES;
+ unsigned voice_cost=ENG_VCOST[engine], extra=0;
+ if(voices&&engine==ENGI_SYNTH){
+  const int16_t*p=t->p;
+  unsigned a=clamp(p[P_E0],0,SY_N-1),b=sy_bmodel(clamp(p[P_E3],0,SYB_N-1));
+  /* Relative work estimates: extra oscillators and per-voice filter passes. */
+  voice_cost=120+(a==SY_MODAL?128:a==SY_SWARM?120:a==SY_ADD?72:a==SY_CHORD?64:a==SY_ORGAN?56:24);
+  if(b!=SY_BOFF&&(p[P_E7]||p[P_SYXMOD]||p[P_SYPMB]))
+   voice_cost+=b==SY_MODAL?128:b==SY_SWARM?120:b==SY_ADD?72:b==SY_CHORD?64:b==SY_ORGAN?56:44;
+  if(p[P_FTYPE])voice_cost+=40;
+  if(p[P_SYF2])voice_cost+=32;
+ } else if (voices && engine == ENGI_FM6) {
+  unsigned track = (unsigned)(t - trk);
+  const uint8_t *patch = fm6_patch[track];
+  unsigned requested = (unsigned)t->p[P_E0] - 1u;
+  unsigned algorithm = requested < 32u ? requested : patch[FP_ALG] & 31u;
+  const uint8_t *routing = FM6_ALG[algorithm];
+  unsigned modulated = 0;
+  for (unsigned op = 0; op < 6; op++)
+   modulated += (routing[op] & 0x30u) != 0;
+  voice_cost += modulated * 10u;
+  if ((int)patch[FP_FB] + t->p[P_E1] > 0 || t->p[P_LD_SHP] || t->p[P_ED_SHP])
+   voice_cost += 32u;
+ } else if (voices && engine == ENGI_GRAIN && !grain_off(t)) {
+  const gr_part_t *part = eng_part(t);
+  unsigned grains = 0, reverse = 0;
+  for (unsigned i = 0; i < GR_NG; i++) {
+   grains += part->g[i].owner != 0;
+   reverse += part->g[i].owner != 0 && part->g[i].rev;
+  }
+  extra = grains * 28u + reverse * 20u;
+ }
+ return (uint16_t)(extra+voices*voice_cost+active*(60u+
   (t->p[P_ITYPE]?32u:0u)+(t->p[P_FTYPE]&&t->engine!=ENGI_SYNTH?24u:0u)+
   (t->spread_on||t->lpan_on?16u:0u)));
 }
@@ -1518,6 +1552,21 @@ static mixsum_t *vs_sm[NPART];                          /* (mix_part: mx[0] or t
 
 /* one synth part into the dry mix and the sends (of sm: mx[0]; mx[1] on the second core); a part with no voice sounding
  * costs the LFO tick and a cleared buffer only (after the DIST tail has run out) */
+#if UNDERTOW_PROFILE
+static struct { uint32_t ticks; uint8_t rendered, released; } opt_tracks[NPART];
+static void opt_track(const track_t *t, uint32_t elapsed, uint32_t rendered)
+{
+    unsigned track = (unsigned)(t - trk), released = 0;
+    if (elapsed <= opt_tracks[track].ticks)
+        return;
+    for (unsigned i = 0; i < NVOICE; i++)
+        released += t->v[i].active && !t->v[i].gate;
+    opt_tracks[track].rendered = (uint8_t)rendered;
+    opt_tracks[track].released = (uint8_t)released;
+    opt_tracks[track].ticks = elapsed;
+}
+#endif
+
 static void mix_part(track_t *t, uint32_t n SM_DECL);
 /* Fade all of a part's sums from the same ramp position. Otherwise SPREAD
  * and lane PAN retain an unfaded side signal after the mono sum has faded. */
@@ -1548,17 +1597,23 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     t->lpan_on = drum_engine(t->engine) && lanes_panned(t);   /* ((2.0, #36) a kit with a lane panned: mix_spread) */
     t->spread_on = !t->lpan_on && t->p[P_SPRD] > 0 &&   /* ((1.3) mix_spread; (2.0) a panned kit's lanes, not SPREAD) */
                    (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);
+#if UNDERTOW_PROFILE
+    uint32_t track_at = OPT_TICKS();
+#endif
 #if UNDERTOW_CPU2
     vs_sm[(uint32_t)(t - trk) % NPART] = sm;            /* ((#21) smx_render's sums) */
     nr = track_render(t, b, n);
-    part_cost[(uint32_t)(t - trk) % NPART] = part_estimate(t,nr);
-    if (gn.on) AUDIO_FAR(gen_part_audio)(t, b, n);
-    if (nr)
 #else
     uint32_t nr = track_render(t, b, n);
+#endif
+#if UNDERTOW_PROFILE
+    opt_track(t, OPT_TICKS() - track_at, nr);
+#endif
+#if UNDERTOW_CPU2
+    part_cost[(uint32_t)(t - trk) % NPART] = AUDIO_FAR(part_estimate)(t,nr);
+#endif
     if (gn.on) AUDIO_FAR(gen_part_audio)(t, b, n);
     if (nr)
-#endif
         t->tail = t->p[P_ITYPE] | t->p[P_FTYPE] ? 64 : 16;   /* ((custom) the FILTER's ring too) */              /* blocks of DIST / INSERT state to run out after the last
                                                          * voice ((1.3) the INSERT's: 46 ms, a flanger's feedback) */
     else if ((!t->tail || !(t->p[P_DIST] | t->p[P_ITYPE] | t->p[P_FTYPE]) || !--t->tail) && !slicer_busy(t)) {
@@ -1685,6 +1740,14 @@ static __attribute__((noinline)) uint32_t mix_split(void)
         uint32_t w = (a > primary ? a : primary) + C1_HAND;
         if (w < lo || (w == lo && best && m < best)) { lo = w; best = m; }
     }
+    if (valid && cached && best) {
+        uint32_t worker = 0;
+        for (uint32_t i = 0; i < NPART; i++)
+            if (cached >> i & 1u) worker += part_cost[i];
+        uint32_t primary = all - worker + C1_PRIMARY_BIAS;
+        if (worker && (worker > primary ? worker : primary) + C1_HAND <= lo + 16u)
+            best = cached;
+    }
     valid = 1; cached = best;
     return best;
 }
@@ -1715,6 +1778,7 @@ static __attribute__((noinline)) void c1_recover(uint32_t mask, const int16_t sa
         t->tail = t->xf_on = t->xf = t->fenv_st = 0; t->fenv = 0;
         t->engine = eng_idx(t->eng_req);
         for (uint32_t i = 0; i < 8u; i++) t->pe_old[i] = t->p[P_E0 + i];
+        fmini_poles[k].key = 0;
         part_cost[k] = 0;
     }
 }

@@ -1339,6 +1339,37 @@ static void kb_outer(void)
 /* the keys' changes, once a block. ((2.2) Not inlined, and measured on its own (tests/target_budget.py): its loop over
  * the 27 keys (which runs only when one changed) laid out inside the audio ISR's own made that ISR's static cost jump
  * with every small change in what it inlines (#74; a key's note to MIDI OUT here) */
+/* Panel audition plays locally, with no note recording or MIDI output. */
+static uint8_t preset_audition;
+static uint32_t kb_audition;
+
+static __attribute__((noinline)) void keyboard_audition(uint32_t cur, uint32_t changed)
+{
+    uint32_t releases = kb_audition & ~cur;
+    while (releases) {
+        unsigned k = (unsigned)__builtin_ctz(releases);
+        releases &= releases - 1u;
+        kb_audition &= ~(1u << k);
+        trk_note_off(&trk[kb_trk[k]], kb_note[k]);
+        kb_note[k] = KB_SILENT;
+    }
+    if (!preset_audition)
+        return;
+    track_t *t = &trk[preset_audition - 1u];
+    uint32_t presses = changed & cur;
+    while (presses) {
+        unsigned k = (unsigned)__builtin_ctz(presses);
+        presses &= presses - 1u;
+        unsigned note = kb_map(t, k);
+        kb_trk[k] = preset_audition - 1u;
+        kb_note[k] = (uint8_t)note;
+        if (note <= 127u) {
+            kb_audition |= 1u << k;
+            trk_note_on(t, note, KB_VEL(k));
+        }
+    }
+}
+
 static __attribute__((noinline)) void keyboard_block(void)
 {
     gen_silent_keys&=fm1_in.notes;
@@ -1361,6 +1392,12 @@ static __attribute__((noinline)) void keyboard_block(void)
         for (k = 0; k < 27u; k++)
             if ((ch & cur) >> k & 1u)
                 kb_note[k] = KB_SILENT;
+        kb_prev = cur;
+        return;
+    }
+    if (preset_audition || kb_audition)
+        keyboard_audition(cur, ch);
+    if (preset_audition) {
         kb_prev = cur;
         return;
     }
@@ -1794,7 +1831,8 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
                 t->seq_notes[t->seq_n++] = nn[i];
             }
         gn.long_gate&=(uint8_t)~(1u<<k);
-        if (t->seq_n && hits==1u && !grace && !ornament && !drum_engine(t->engine) &&
+        if (t->seq_n && hits==1u && !ties && !(s->flags & (SF_SLIDE|SF_FLAM|GEN_ORNAMENT)) &&
+            !drum_engine(t->engine) &&
             ns->time==ST_REST && gen_selected(t) && gn.value[GN_DYNAMICS][1]>50) {
             gate=step_samples(t,period,f)+period*(gn.value[GN_DYNAMICS][1]-50)/50u;
             gn.long_gate|=(uint8_t)(1u<<k);
@@ -1878,7 +1916,7 @@ static __attribute__((noinline,minsize)) unsigned gen_effect_marks(track_t*t,con
    int original=t->p[P_SGATE],effective=gen_gate(t,original);
    if(original<112&&!drum_engine(t->engine))original+=((112-original)*gen_drop_level())>>8;
    if(s->flags&GEN_ORNAMENT){if(original>32)original=32;if(effective>32)effective=32;}
-   if((gn.long_gate&(1u<<k))||gn.value[GN_DYNAMICS][1]<-30||(!t->seq_hold&&original!=effective))fx|=GF_GATE;
+   if((gn.long_gate&(1u<<k))||(!t->seq_hold&&original!=effective))fx|=GF_GATE;
   }
   if(gn.value[GN_DYNAMICS][3])fx|=GF_FILTER;
   if(gn.value[GN_SPACE][0])fx|=GF_THROW;

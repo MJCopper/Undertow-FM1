@@ -43,13 +43,13 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
-`./build.sh --release 1.4` makes a release build: the package identity becomes `FM-1_74214`
-(the product's 742XY identity) and the version string `v1.4`; the package is `build/undertow.1.4.fwsc`, and
-`build/release-1.4/` holds what a release ships: the package, the app
-(`undertow-1.4-app.bin`), `SHA256SUMS`, the samples' attributions (`ATTRIBUTION.txt` for the CC0 sets,
+`./build.sh --release 1.5` makes a release build: the package identity becomes `FM-1_74215`
+(the product's 742XY identity) and the version string `v1.5`; the package is `build/undertow.1.5.fwsc`, and
+`build/release-1.5/` holds what a release ships: the package, the app
+(`undertow-1.5-app.bin`), `SHA256SUMS`, the samples' attributions (`ATTRIBUTION.txt` for the CC0 sets,
 `ATTRIBUTION-BREAKS.txt` for SLICE's BREAK and FUNK), `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
-`web/make_site.py build/undertow.1.4.fwsc 1.4 OUT` makes the GitHub Pages site from it: the browser installer, the
+`web/make_site.py build/undertow.1.5.fwsc 1.5 OUT` makes the GitHub Pages site from it: the browser installer, the
 editor and the package with its licences.
 
 No build has the USB serial console (MENU > SYSTEM > USB SERIAL), a developer tool: the unit is a plain audio + MIDI
@@ -76,12 +76,14 @@ in `tools/build.py`: the host tests build the console in):
 | `UNDERTOW_CDC` | 0 | USB serial console and MENU > SYSTEM > USB SERIAL (`--console`; `1` keeps the cast too, if it fits) |
 | `UNDERTOW_CDC_DEFAULT` | 1 | `0`: the console is built in but left out of USB from boot (as MENU > USB SERIAL OFF) |
 | `UNDERTOW_CAST` | 1 | the FM-1's cast, the Undertow Editor's Screen tab (`--console`: 0; the SMK-37 has none) |
-| `UNDERTOW_UAC` | 1 | USB audio input (the master output, stereo, 44.1 or 48 kHz) |
-| `UNDERTOW_UAC_48K` | 0 | Optional `1`: also offer 48 kHz through the stereo resampler; production remains 44.1 kHz without resampling. USB audio is always two-channel 16-bit PCM. |
+| `UNDERTOW_UAC` | 1 | USB audio input (the master output, stereo, 44.1 kHz, 16-bit PCM) |
 | `UNDERTOW_UART` | 1 | TRS MIDI IN |
 | `UNDERTOW_SLICE` | 1 | the SLICE engine |
 | `UNDERTOW_ICONS` | 1 | parameter icons on the knob cards |
 | `UNDERTOW_THEME_ART` | FM-1: 0; SMK: 1 | decorative theme renderers; all six colour palettes remain when off |
+
+The former `UNDERTOW_UAC_48K` option is no longer available. Standard builds
+already used 44.1 kHz without the optional resampler.
 
 `UNDERTOW_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
 `firmware/src/usb.c`.
@@ -143,7 +145,7 @@ up the device; older updaters reject the larger image. See
 From the command line (needs `pip3 install mido python-rtmidi`):
 
 ```
-python3 tools/fm1_install.py build/undertow.1.4.fwsc
+python3 tools/fm1_install.py build/undertow.1.5.fwsc
 python3 tools/fm1_install.py --info          # identity of the connected FM-1
 ```
 
@@ -151,7 +153,7 @@ Or, to install your own build from the web installer, make a local copy of the s
 (Web MIDI needs a secure context):
 
 ```
-python3 web/make_site.py build/undertow.1.4.fwsc dev /tmp/undertow-site
+python3 web/make_site.py build/undertow.1.5.fwsc dev /tmp/undertow-site
 cd /tmp/undertow-site && python3 -m http.server 8000
 # open http://localhost:8000/webapp/installer/
 ```
@@ -211,8 +213,7 @@ The I2S DMA buffer uses 16,384 pool bytes for two 1,024-frame stereo halves
 (23.22 ms per half at 44.1 kHz). The USB ring uses 8,192 pool bytes for 2,048
 stereo frames. Reducing the delay line by 4,096 samples shifts its maximum
 from 1.242 to 1.149 seconds and keeps total pool use unchanged.
-The USB ring’s 44.1 kHz startup reserve is
-192 frames (4.35 ms), and its optional 48 kHz reserve is 124 frames (2.58 ms).
+The USB ring's startup reserve is 192 frames (4.35 ms).
 Each additional frame per half costs 16 bytes, and the half size must be a
 multiple of the 32-frame control block. Check pool headroom and the USB audio
 ring constraints before increasing it; larger halves also increase latency and

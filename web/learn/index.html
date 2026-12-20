@@ -304,8 +304,9 @@ footer p { max-width: 1240px; margin: 6px auto; }
       <h3>Later releases</h3>
       <p>New releases come out on <a href="https://github.com/illuminus5/skiff/releases">GitHub</a>, and the installer page then installs
         the newest. Install it the same way, over the Undertow you have: the loader rewrites only the firmware, so your projects, sounds,
-        samples and settings stay (2.5 moves every FM-1 to MENU › SYSTEM › CPU 2 CORES once: <a href="#settings/system">chapter
-        18</a>). Which version you have: MENU › SYSTEM › ABOUT (<a href="#settings/about">chapter 18</a>).</p>
+        samples and settings stay. The FM-1 enables two cores once on upgrade, retaining the one-core failure fallback
+        (<a href="#settings/system">chapter 18</a>). Which version you have: MENU › SYSTEM › ABOUT
+        (<a href="#settings/about">chapter 18</a>).</p>
       <p>From Undertow 1.x or Undertow to 2.0, the page first saves a complete backup to the computer (<code>Undertow-backup-<i>date</i>.json</code>:
         keep it, it's the way back). 2.0 reads what Undertow 1.0 and later saved, and keeps it in newer formats from then on; after the
         install the page converts what 2.0 can't read as it was (Undertow's projects and user sounds, DIGITAL sounds, the oldest formats),
@@ -1218,7 +1219,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
         <kbd>KNOB 3</kbd>, SPREAD, sends the chord's voices left and right of the track's PAN in turn. The boxes are the voices, lit as
         they sound.</p>
       <p>A track has up to 16 voices (the GRAIN and PHYS engines 3, VOICE 4, FM6 6, the drum kits and SLICE 8), and the six tracks
-        share 16 at once on 2 CORES, 8 on 1 CORE (MENU › SYSTEM › CPU, <a href="#settings/system">chapter 18</a>). When none is free,
+        share 16 at once on 2 CORES, 8 on the one-core fallback (<a href="#settings/system">chapter 18</a>). When none is free,
         a new note takes the quietest of the ones fading out first.</p>
     </li>
     <li class="step" id="engines/fm6">
@@ -1969,9 +1970,8 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="settings/leds">
       <h3>LEDs</h3>
-      <p>In the MENU, LARGE back to OFF and <kbd>PRESETS</kbd> on to LEDS, how the buttons and keys glow: DIM HI, the default, lights
-        what's active and glows the rest; DIM LO glows darker; OFF has no glow; INV lights the idle ones and darkens the active ones, as
-        the stock firmware does. What can be pressed breathes in every mode. SCREEN OFF, below it, turns the screen dark
+      <p>The FM-1 uses DIM HI lighting: active buttons and keys are lit and the rest glow. What can be pressed breathes.
+        SCREEN OFF turns the screen dark
         after 5 to 60 minutes untouched (30 MIN, the default, or NEVER), never while the music plays, and the next touch only wakes it.
         HINTS OFF drops the hint lines and SHIFT's map.</p>
     </li>
@@ -1990,19 +1990,23 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="settings/audio">
       <h3>Audio</h3>
       <p><kbd>ALGORITHM</kbd> on to AUDIO. SPEAKER EQ: FLAT, LOWCUT or BASS+, a tone for the built-in speaker that reaches the
-        headphones and USB audio too, so keep it FLAT to record. USB LEVEL: MASTER (the <kbd>MASTER</kbd> knob sets USB audio too) or
-        FIXED. CLICK: OFF, REC (while a track is armed) or ON, a click on every beat, the bar's first higher; CLICK LEVEL its loudness.
+        headphones and USB audio too, so keep it FLAT to record. On FM-1, USB LEVEL defaults to AUTO: an active USB audio
+        stream mutes the speaker and headphones, including click and analog sync; stopping it restores local output.
+        AUTO follows the <kbd>MASTER</kbd> knob on the active output. A MIDI-only connection or an idle audio driver keeps
+        local sound on. To hear USB audio, enable input monitoring on the host; a host may keep the stream open even when
+        it is not monitoring. MASTER sends music to both outputs and follows the knob; FIXED keeps USB at full level.
+        Existing FM-1 settings switch to AUTO once on update; you can choose another mode afterwards. SMK-37 retains MASTER
+        and FIXED. CLICK: OFF, REC (while a track is armed) or ON, a click on every beat,
+        the bar's first higher; CLICK LEVEL its loudness.
         COUNT-IN: a bar or two of clicks before recording (<a href="#recording/count-in">chapter 7</a>). TUNE: the whole unit, ±50
         cents.</p>
     </li>
     <li class="step" id="settings/system">
       <h3>System</h3>
-      <p><kbd>ALGORITHM</kbd> on to SYSTEM, <kbd>PRESETS</kbd> down its six rows. RESTORE LAST is <a href="#projects/kept">chapter
-        17</a>'s. CPU: 2 CORES, the FM-1's default, sounds up to 16 voices at once, 1 CORE 8 (2.5 moves every FM-1 to 2 CORES once;
-        the SMK-37 keeps the setting it has), then how busy the audio is (0 % here: this film's run was made on a computer).
-        If the second core fails, the header says CORE 2 FAILED: 1 CORE and the row goes back to 1 CORE. CPU CLOCK: 320 MHZ, the
-        FM-1's default with 2 CORES since 2.7.1 (some units' two cores crash at 360 MHZ), or 360 MHZ; after a crash at 360 the FM-1
-        moves to 320 by itself and says CRASHED: NOW 320 MHZ. Both take effect at the next power-on: stop, then restart when the row says RESTART. CALIBRATION asks for each
+      <p><kbd>ALGORITHM</kbd> on to SYSTEM. RESTORE LAST is <a href="#projects/kept">chapter
+        17</a>'s. The FM-1 defaults to two cores; if the second core fails, it reports CORE 2 FAILED: 1 CORE and retains the
+        one-core fallback. RESET SETTINGS restores the two-core default for another attempt on the next restart.
+        CALIBRATION asks for each
         button and knob in turn, to learn which is which (a unit that works never needs it). RESET SETTINGS puts every MENU setting
         back as a new unit has it, after asking; the music stays. A release has no serial console, so macOS 13–15 always sees the USB
         audio input; a build from source without <code>--release</code> adds a seventh row, USB SERIAL, for developers.</p>

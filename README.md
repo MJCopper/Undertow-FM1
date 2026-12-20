@@ -21,7 +21,9 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 2. Tap **PLAY** to enter Performance. Tap it again to start or stop the groove, or press **F3 / INTRO** to start with an introduction.
 3. Choose **RHYTHM, MELODY, DYNAMICS or SPACE** on the keyboard, then turn the four knobs to vary the groove. Use the cue keys for builds, drops, fills, breaks and outros.
 
-**SELECT** adjusts tempo, **ALGORITHM** selects a track, and **PRESETS** changes its sound. **OCT− / OCT+** shows the on-screen control guides.
+**SELECT** adjusts tempo and **ALGORITHM** selects a track. **OCT− / OCT+** shows the Performance guides.
+
+Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound on the track. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Favorites and User are available alongside instrument categories.
 
 Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 

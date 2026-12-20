@@ -52,5 +52,23 @@ int main(void){
  gen_clear_effects();int clear=1;for(unsigned p=0;p<4;p++)for(unsigned c=0;c<4;c++)clear&=!gn.value[p][c];
  bad+=check("TRANSPORT: explicit Clear Effects still resets only macros",clear&&gn.muted==17&&gn.targets==42&&song.g[G_BPM]==137&&song.sel==4);
  gen_exit();gen_enter();bad+=check("TRANSPORT: leaving and re-entering still creates a fresh session",!gn.muted&&!gn.locked&&!gn.value[GN_SPACE][0]);
+ for(unsigned phase=0;phase<3;phase++){
+  transport_fixture();gn.span=1;gen_request(GN_OUTRO);transport_bars(2);
+  int tail=gn.cue==GN_TAIL&&song.playing;
+  gn.tail_clear=phase==0?0:phase==1?1:33;gn.finish=phase==2;
+  gen_key(GN_WHITE[0]);
+  int intro=gn.cue==GN_INTRO&&!gn.pending&&!gn.tail_clear&&!gn.finish&&gen_progress()==0;
+  int gains=1;for(unsigned k=0;k<NTRK;k++)gains&=gen_gain(k)==(k==gn.drums?80:0);
+  events_block(CTL);
+  bad+=check("TRANSPORT: INTRO during OUTRO tail starts at intro levels without a MAIN burst",
+             tail&&intro&&gains&&song.playing&&gn.running&&gn.cue==GN_INTRO&&!gn.finish);
+  int32_t lead[CTL],drums[CTL];for(unsigned i=0;i<CTL;i++)lead[i]=drums[i]=10000;
+  gn.gain[1]=gn.gain[5]=0;gen_audio(1,lead,CTL);gen_audio(5,drums,CTL);
+  int lead_silent=1;for(unsigned i=0;i<CTL;i++)lead_silent&=lead[i]==0;
+  bad+=check("TRANSPORT: restarted INTRO mutes the lead while bringing in drums",
+             lead_silent&&drums[CTL-1]>0);
+  transport_bars(1);
+  bad+=check("TRANSPORT: INTRO interrupted from the tail completes normally",gn.cue==GN_MAIN);
+ }
  gen_exit();printf("Generative transport retention: %s\n",bad?"FAILED":"passed");return !!bad;
 }

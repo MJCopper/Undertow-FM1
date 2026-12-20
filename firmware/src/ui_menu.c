@@ -486,16 +486,25 @@ static void draw_diagnostics(void)
         if (half) {
 #if AUDIO_DIAGNOSTICS
             char value[16];
+            unsigned peak[2];
+            fm1_irq_off();
+            uint32_t now = fm1_ms;
+            uint32_t latest = core_peak_bucket;
+            fm1_irq_on();
+            core_peaks(now, latest, peak);
             for (unsigned core=0;core<2;core++) {
-                fmt_int(value, (int32_t)((core ? core1_load : core0_load) /
-                    ((HALF_FRAMES * 1000000u / FS) * FM1_TICKS_PER_US / 800u)));
-                cv_text(8+120*core, 94, &AF_S, core ? "CORE 2 %" : "CORE 1 %", T_MID);
+                fmt_int(value, (int32_t)peak[core]);
+                str_cpy(value + str_len(value), "%", sizeof value - str_len(value));
+                cv_text(8+120*core, 94, &AF_S, core ? "CORE 2" : "CORE 1", T_MID);
                 cv_text(76+120*core, 94, &AF_S, value, T_TEXT);
             }
+#if !UNDERTOW_PEAK_TRACE
+            cv_text(8, 83, &AF_S, "10S PEAK LOAD", T_MID);
+#endif
 #endif
         }
         #if UNDERTOW_PEAK_TRACE
-        if (half) cv_text(8, 83, &AF_S, "PRESETS: WORST BUFFER", T_TEXT);
+        if (half) cv_text(8, 83, &AF_S, "10S PEAK     PRESETS: WORST BUFFER", T_TEXT);
 #endif
         if (half) cv_text(8, 109, &AF_S, "OCT- BACK    OCT+ RESET", T_TEXT);
         cv_blit(0, half*120);
@@ -635,6 +644,7 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             fm1_irq_off();
 #if AUDIO_DIAGNOSTICS
             audio_elapsed_ticks = undertow_dbg.late = shed_count = 0;
+            core_peak_reset();
 #endif
 #if AUDIO_DIAGNOSTICS && UNDERTOW_UAC
             uac.underruns = uac.overruns = uac.missed = uac.stalls = 0;
@@ -668,9 +678,12 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         if (s)
             menu_put(ui.menu_sel, menu_step(ui.menu_sel, s));
     } else if (up) {
+#if BOARD_SMK37
         if (ui.menu_sel == MI_PROJECTS) {
             menu_close();ui.home=1;open_family(FAM_SAVE);
-        } else if (ui.menu_sel == MI_PANEL) {
+        } else
+#endif
+        if (ui.menu_sel == MI_PANEL) {
             panel_setup();
             scrn.idle = fm1_ms;                         /* (SCREEN OFF: its own loop had the input) */
             ui.force = 1;

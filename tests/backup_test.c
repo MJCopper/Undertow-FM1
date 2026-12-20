@@ -198,6 +198,17 @@ int main(void)
     sks_t prefs={0}; uint32_t len,crc; int bad=0;
     reset(); settings_init(); settings_export(&prefs);
     bad+=check("current settings restore",!put_all(1,&prefs,sizeof prefs,st_crc32(&prefs,sizeof prefs)));
+#if !BOARD_SMK37
+    bad+=check("old backup migrates to AUTO immediately and queues persistence",
+               usb_level_mode()==2 && fx_usb_auto && !fx_usb_fixed && persist_pending);
+    fm1_ms += SETTINGS_IDLE_MS; settings_poll();
+    SETTINGS_REV_BYTE &= (uint8_t)~SETTINGS_USB_AUTO;
+    ui_prefs |= PREF_USB_FIXED;
+    settings_export(&prefs);
+    bad+=check("migrated backup preserves FIXED choice",
+               !put_all(1,&prefs,sizeof prefs,st_crc32(&prefs,sizeof prefs)) &&
+               usb_level_mode()==1 && fx_usb_fixed && !fx_usb_auto && !persist_pending);
+#endif
     bad+=check("settings CRC failure rejected",put_all(1,&prefs,sizeof prefs,st_crc32(&prefs,sizeof prefs)^1)==2);
     project_capture(&proj_scratch);
     bad+=check("current project encodes",proj_pack2(&saved,&proj_scratch,PROJ_SKF));

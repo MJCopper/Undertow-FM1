@@ -21,7 +21,49 @@ struct undertow_dbg {
     uint32_t stage, page, home;           /* where the main loop is (breadcrumbs) */
     uint32_t prev_stage, prev_page, prev_home, prev_rst, prev_frames;   /* as found at boot */
 } undertow_dbg __attribute__((section(".noinit")));
-static uint32_t core0_load, core1_load;
+/* Rolling core peaks in 100 ms buckets. One packed observation per bucket. */
+#define CORE_PEAK_BUCKET_MS 100u
+#define CORE_PEAK_COUNT 100u
+static volatile uint16_t core_peak_ring[CORE_PEAK_COUNT] __attribute__((section(".pool")));
+static uint32_t core_peak_bucket;
+
+static void core_peak_reset(void)
+{
+    memset((void *)core_peak_ring, 0, sizeof core_peak_ring);
+    core_peak_bucket = fm1_ms / CORE_PEAK_BUCKET_MS;
+}
+
+static __attribute__((noinline,minsize)) void core_peak_record(uint32_t primary, uint32_t worker)
+{
+    const uint32_t ticks_per_percent = (HALF_FRAMES * 1000000u / FS) * FM1_TICKS_PER_US / 100u;
+    uint32_t bucket = fm1_ms / CORE_PEAK_BUCKET_MS;
+    if (bucket - core_peak_bucket >= CORE_PEAK_COUNT)
+        core_peak_reset();
+    while (core_peak_bucket < bucket)
+        core_peak_ring[++core_peak_bucket % CORE_PEAK_COUNT] = 0;
+    unsigned slot = bucket % CORE_PEAK_COUNT;
+    unsigned old = core_peak_ring[slot];
+    primary = (uint32_t)clamp(primary / ticks_per_percent, old & 255u, 255);
+    worker = (uint32_t)clamp(worker / ticks_per_percent, old >> 8, 255);
+    core_peak_ring[slot] = (uint16_t)((worker << 8) | primary);
+}
+
+static void core_peaks(uint32_t now, uint32_t latest, unsigned peak[2])
+{
+    uint32_t age = now / CORE_PEAK_BUCKET_MS - latest;
+    peak[0] = peak[1] = 0;
+    if (age >= CORE_PEAK_COUNT)
+        return;
+    unsigned cursor = latest % CORE_PEAK_COUNT;
+    for (unsigned i = age; i < CORE_PEAK_COUNT; i++) {
+        unsigned record = core_peak_ring[cursor];
+        for (unsigned core = 0; core < 2; core++) {
+            unsigned load = (record >> (8 * core)) & 255u;
+            if (load > peak[core]) peak[core] = load;
+        }
+        cursor = cursor ? cursor - 1 : CORE_PEAK_COUNT - 1;
+    }
+}
 #if UNDERTOW_PEAK_TRACE
 static uint32_t peak_detail[5];
 #endif
@@ -32,6 +74,56 @@ static uint32_t audio_cpu_rem;                         /* keep the fractional II
 static int16_t scope_buf[SCOPE_N];
 static uint32_t scope_w;
 
+static struct {
+    uint16_t local_gain, usb_gain;
+    uint8_t target_usb, silent_halves;
+} audio_route = {256, 256, 0, 0};
+
+static __attribute__((noinline)) void audio_route_begin(void)
+{
+#if UNDERTOW_UAC
+    uint32_t automatic = fx_usb_auto != 0u;
+    uint32_t target = automatic && uac_route_active();
+    audio_route.target_usb = (uint8_t)target;
+    if (!automatic) {
+        audio_route.usb_gain = 256;
+        audio_route.silent_halves = 0;
+    } else if (!target) {
+        audio_route.usb_gain = 0;
+        audio_route.silent_halves = 0;
+    } else if (audio_route.local_gain) {
+        audio_route.usb_gain = 0;
+        audio_route.silent_halves = 0;
+    } else if (audio_route.silent_halves < 2u) {
+        audio_route.silent_halves++;
+        if (audio_route.silent_halves == 2u)
+            audio_route.usb_gain = 1u;
+    }
+#else
+    audio_route.target_usb = 0;
+    audio_route.usb_gain = 256;
+#endif
+}
+
+static __attribute__((noinline)) void audio_route_local(int32_t *out, uint32_t n)
+{
+    uint32_t gain = audio_route.local_gain;
+    uint32_t target = audio_route.target_usb ? 0u : 256u;
+    if (gain == 0u && target == 0u) {
+        memset(out, 0, 2u * n * sizeof *out);
+        return;
+    }
+    if (gain == 256u && target == 256u)
+        return;
+    for (uint32_t i = 0; i < n; i++) {
+        out[2u * i] = (out[2u * i] * (int32_t)gain) >> 8;
+        out[2u * i + 1u] = (out[2u * i + 1u] * (int32_t)gain) >> 8;
+        if (gain < target) gain++;
+        else if (gain > target) gain--;
+    }
+    audio_route.local_gain = (uint16_t)gain;
+}
+
 static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
 {
     uint32_t i;
@@ -40,7 +132,11 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
     if (peak_shared_at) peak_shared_ticks += fm1_ticks() - peak_shared_at;
 #endif
 #if UNDERTOW_UAC
-    uac_tap(out, dac_lo, n);                            /* the USB audio input: the same master output */
+    uac_tap(out, dac_lo, n, audio_route.usb_gain);      /* USB fades in after the local DMA has gone quiet */
+    if (audio_route.usb_gain && audio_route.usb_gain < 256u) {
+        uint32_t gain = audio_route.usb_gain + n;
+        audio_route.usb_gain = (uint16_t)(gain < 256u ? gain : 256u);
+    }
 #endif
     if (fx_usb_fixed)                                   /* USB LEVEL FIXED: USB took the full level, the DAC */
         usb_fixed_dac(out, n);                          /* (speaker, headphones) gets MASTER's (fx.c) */
@@ -52,14 +148,16 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
         out[2u * i + 1u] = out[2u * i + 1u] * (1 << OUT_SHIFT) + dac_lo[2u * i + 1u];
     }
     sy_render(out, n);                                  /* MENU > AUDIO > SYNC OUT: mono + sync pulses, the DAC only (sync_out.c) */
+    if (audio_route.local_gain != 256u || audio_route.target_usb)
+        audio_route_local(out, n);
 }
 
-/* Overload: two halves in a row above 85 % (the render plus TIMER5 nested in it), fade one voice over the
+/* Overload: two halves in a row above 90 % (the render plus TIMER5 nested in it), fade one voice over the
  * next block, and one more each half while it lasts. Keep each part's
  * lowest POLY note and MONO / LEGATO / UNISON lead, as the shared budget does. */
 static volatile uint8_t shed_req;
-static uint8_t shed_over;                              /* bit k: the half k halves ago was over 85 % */
-#define SHED_TICKS ((HALF_FRAMES * 1000000u / FS) * 85u / 100u * FM1_TICKS_PER_US)   /* 85 % of a half */
+static uint8_t shed_over;                              /* bit k: the half k halves ago was over 90 % */
+#define SHED_TICKS ((HALF_FRAMES * 1000000u / FS) * 90u / 100u * FM1_TICKS_PER_US)   /* 90 % of a half */
 static uint32_t shed_count;
 
 /* end of a half: all = its ticks, TIMER5 nested in it included -> the render alone in us. The deadline sees
@@ -73,7 +171,7 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
 }
 
 /* (custom) UNISON's room (voice.c uni_tight, read when a note starts its voices): UNI_NV_LO from two halves in a row
- * over UNI_HI, back to UNI_NV once the load stayed under UNI_LO for a second. Before the shedding's 85 %: an ARP of
+ * over UNI_HI, back to UNI_NV once the load stayed under UNI_LO for a second. Before the shedding's 90 %: an ARP of
  * 16-voice notes restarts them every note, faster than the shedding fades them (one a half), and the halves ran late */
 #define UNI_HI 192u                                     /* 75 % (Q8 of a half) */
 #define UNI_LO 115u                                     /* 45 % */
@@ -145,6 +243,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
 #if UNDERTOW_UAC
         uac_render_start();
 #endif
+        audio_route_begin();
 #if defined(UNDERTOW_DEVICE_CPU_TIMING)
         worker_ticks = worker_wait_ticks = 0;
 #if UNDERTOW_PEAK_TRACE
@@ -159,10 +258,9 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         audio_halves++;
         uint32_t elapsed = fm1_ticks() - t0;
 #if defined(UNDERTOW_DEVICE_CPU_TIMING)
-        core0_load = (core0_load*7u + (elapsed-worker_wait_ticks)/8u)/8u;
-        core1_load = (core1_load*7u + worker_ticks/8u)/8u;
+        core_peak_record(elapsed > worker_wait_ticks ? elapsed - worker_wait_ticks : 0, worker_ticks);
 #else
-        core0_load = (core0_load*7u + elapsed/8u)/8u;
+        core_peak_record(elapsed, 0);
 #endif
         if (elapsed > audio_elapsed_ticks) {
             audio_elapsed_ticks = elapsed;
@@ -201,6 +299,8 @@ extern void isr_alnk0(void);
 static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_audio.h) */
 {
     uint32_t i;
+    audio_route.local_gain = audio_route.usb_gain = 256u;
+    audio_route.target_usb = audio_route.silent_halves = 0;
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
@@ -228,6 +328,7 @@ static void runtime_profile_values(uint32_t v[17]){
 }
 static void runtime_profile_reset(void){
  fm1_irq_off();memset(&opt_profile,0,sizeof opt_profile);
+ memset(opt_tracks,0,sizeof opt_tracks);
  undertow_dbg.max_us=undertow_dbg.late=0;audio_max_us=0;shed_count=0;
 #if UNDERTOW_UAC
  uac.underruns=uac.overruns=uac.missed=uac.stalls=0;

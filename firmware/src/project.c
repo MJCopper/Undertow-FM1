@@ -437,6 +437,7 @@ static void proj_fetch(uint32_t slot)
 
 static void project_capture(project_t *p)
 {
+    pb_close(0);
     uint32_t i;
     uint32_t f = motion_guard();
     memset(p, 0, sizeof *p);
@@ -664,6 +665,7 @@ static int project_restore_runtime(const project_t *input)
 static void project_load(uint32_t slot)
 {
     if (slot >= PROJECT_SLOTS) { return; }
+    pb_close(0);
     if(PS_ENABLED&&ps_ensure()){ui_message("PROJECT STORAGE ERROR");return;}
     mom_back(0);                                  /* ((1.3) MOMENTARY: the values as they were, then the load) */
     memset(drum_mute, 0, sizeof drum_mute);       /* ((1.3) the DRUM lanes' mutes, performance state) */
@@ -1042,7 +1044,7 @@ static void project_new(void)
 static __attribute__((noinline,minsize)) int autosave_quiet(void)
 {
     uint32_t k, i;
-    if (project_transfer_busy || transport_busy() || fm1_in.notes || fm1_in.buttons)
+    if (pb.open || project_transfer_busy || transport_busy() || fm1_in.notes || fm1_in.buttons)
         return 0;
     for (k = 0; k < NTRK; k++)
         for (i = 0; i < NVOICE; i++)

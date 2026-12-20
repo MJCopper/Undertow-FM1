@@ -74,6 +74,14 @@ SLC_GRID, SLC_AUTO, SLC_HOP = 128, 32, 32   # eng_slice.c slc_src_t, its AUTO de
 ENV = {"wave":(5, 80, 100, 50), "kit": (0, 127, 127, 60), "multi": (0, 85, 0, 75),
        "oneshot": (0, 127, 127, 70), "sus": (12, 80, 120, 60)}
 SET_TAG = {"PIANO": "PT_KEYS", "FLUTE": "PT_LEAD", "SAX": "PT_LEAD"}   # (Undertow phase 9) core.h PT_*: PRESETS' LIST
+def preset_tag(name, legacy):
+    category = ("PC_WIND" if any(word in name for word in ("FLUTE", "SAX")) else
+                "PC_MALLET" if "MUSIC BOX" in name else
+                "PC_DRUM" if name == "PERC" else
+                "PC_FX" if legacy == "PT_NONE" else legacy.replace("PT_", "PC_"))
+    return f"CATEGORY({legacy}, {category})"
+
+
 SET_VARIANTS = [   # (Undertow phase 9) SAMPLE's presets after PERC's slot: (name, e, env, mono, fx, tag[, more]), apply9.py
     ("LOFI PIANO", [0, 0, 110, 1, 30, 0, 30, 0], [0, 127, 127, 70], 0, [40, 10, 20, 40], "PT_KEYS", [("P_DTYPE", 3), ("P_LRATE", 40), ("P_LD_PIT", 8)]),
     ("MUSIC BOX", [0, 24, 0, 0, 110, 0, 0, 0], [0, 90, 0, 80], 0, [0, 30, 40, 60], "PT_PLUCK"),
@@ -343,11 +351,11 @@ class Builder:
             loop = 0 if k == "kit" else 1
             si = self.alias.get(i, i)                   # an alias: the original's preset (hidden by its name)
             L.append(f'    {{"{name}", {{{si}, 0, 0, {loop}, 127, 0, 0, 0}}, {{{a}, {d}, {s_}, {r}}}, 0, 0, '
-                     f'TAG({SET_TAG.get(name, "PT_NONE")})}},')
+                     f'{preset_tag(name, SET_TAG.get(name, "PT_NONE"))}}},')
         for name, e, env, mono, fx, tag, *more in var:  # (more: [(id, value)], as the engines' MORE)
             mo = ", ".join(f"{{{i}, {v}}}" for i, v in more[0]) if more else ""
             L.append(f'    {{"{name}", {{{", ".join(map(str, e))}}}, {{{", ".join(map(str, env))}}}, 0, {mono}, '
-                     f'FX({", ".join(map(str, fx))}), ' + (f"MORE({mo}), " if mo else "") + f'TAG({tag})}},')
+                     f'FX({", ".join(map(str, fx))}), ' + (f"MORE({mo}), " if mo else "") + f'{preset_tag(name, tag)}}},')
         L.append("};")
         orig = [self.alias.get(i, i) for i in range(len(named))]
         L.append("/* SET i plays SMP_SET_ORIG[i]: != i for a retired set kept as an alias (its preset i too) */")

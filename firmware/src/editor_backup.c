@@ -185,6 +185,9 @@ static uint32_t ed_bk_commit(void)
 #if UNDERTOW_FLASH
         persist_saved = ed_bk_settings; persist_pending = 0;
 #endif
+        if (usb_level_migrate())
+            settings_save();
+        usb_level_apply();
     } else {
         uint32_t b = ed_bk_id - 6u;
         memset(&up_bank[b], 0, sizeof up_bank[b]);

@@ -7,17 +7,17 @@ Use the same groove, tempo, clock setting, core setting and effects for before/a
 The normal firmware contains no sampled profiling code. Build a diagnostic version with:
 
 ```sh
-UNDERTOW_PROFILE=1 PYTHON=/path/to/pillow-enabled/python ./build.sh --release 1.4
+UNDERTOW_PROFILE=1 PYTHON=/path/to/pillow-enabled/python ./build.sh --release 1.5-profile
 ```
 
-Copy the result outside `build` before making the normal release build again. Do not add `--console`: that larger developer configuration currently exceeds this build's memory/flash budgets. The profiling build uses the existing USB MIDI connection and original USB device name.
+The diagnostic package is `build/undertow.1.5-profile.fwsc`. The normal release uses the same 360 MHz clock and 1,024-frame audio half. Do not add `--console`: that larger developer configuration currently exceeds this build's memory/flash budgets. The profiling build uses the existing USB MIDI connection and original USB device name.
 
 After installing a profiling build, close other MIDI editors using the device. The capture tool needs `mido` and `python-rtmidi`. Choose the FM-1's exact MIDI input/output port name:
 
 ```sh
 python3 tools/runtime_report.py --midi-port 'YOUR FM-1 MIDI PORT' --reset
 # Run the chosen test passage on the FM-1.
-python3 tools/runtime_report.py --midi-port 'YOUR FM-1 MIDI PORT' > optimized-status.json
+python3 tools/runtime_report.py --midi-port 'YOUR FM-1 MIDI PORT' --tracks > optimized-status.json
 python3 tools/runtime_report.py optimized-status.json --baseline baseline-status.json
 ```
 
@@ -38,10 +38,17 @@ Saved serial `status` output from an existing compatible console build is also a
 - `profile_shared_us`: sampled remaining primary work, including shared effects and output mixing.
 - `profile_ui_irq_us`: maximum Performance snapshot protected interval.
 - `profile_ui_draw_us`: maximum Performance draw call wall time, including any preempting audio interrupts and LCD waits.
+- `t1_render_peak_us` through `t6_render_peak_us`: the peak single-block engine render time per track. The associated `rendered_voices` and `releasing_voices` describe that track at its peak. These timings exclude the downstream track mix and shared effects.
 
 Stage maxima can occur in different blocks: do not add their maxima and call that a measured worst audio half. Timed stages are the usual mixer path; effect-tail cleanup takes a separate path. `audio_max_us` and `audio_late` remain the full audio-half checks. Instrumentation adds overhead; compare an instrumented run with normal-build audio counters before drawing close-to-deadline conclusions.
 
 At 44.1 kHz the current 1,024-frame half lasts about 23,220 microseconds. For older 128-, 256-, 384-, 448-, 512- or 768-frame captures, pass the matching `--half-frames` or `--baseline-half-frames` value. The report calculates peak deadline usage and flags late buffers. Aim for useful headroom, rather than only an average CPU figure.
+
+Overload shedding now starts after two consecutive halves above 90% of the
+deadline (about 20,897 us, including nested TIMER5 interrupts). This leaves
+about 2.32 ms of headroom. Compare the same device workload against the 85%
+build and record shedding, late halves, USB glitches and audible changes;
+the new threshold's safety is not established by host tests.
 
 ## Repeatable checks
 
@@ -54,6 +61,41 @@ Capture each workload separately after resetting counters:
 5. Fast UI edits, screen changes and maximum note-marker activity.
 6. USB audio and screen mirror separately, then together.
 7. Uploaded samples/drum kits and project changes between stopped passages.
+8. PHASE with one and two lines, FMINI saw/pulse chords, FM6 algorithms with
+   feedback, and GRAIN with density changes, reverse grains and a source change.
+   For SAMPLE, include clean and driven playback, loops and retriggers.
+
+The engine optimization corpus checks exact PCM and voice state against the
+pre-optimization host baseline. GRAIN keeps the same index build schedule and
+SAMPLE keeps its loop, end and declick behavior. The target instruction-budget
+check measures the clean/effected SAMPLE and FM6 feedback paths separately.
+These checks do not replace measurements of peak render time on the FM-1.
+
+The 44.1 kHz optimization pass also covers FMINI's white/pink noise setup,
+SYNTH's modal brightness, PHYS membrane coefficients, LOFI wavetable DC
+removal, and SAMPLE/GRAIN ADPCM decoding. The generated coefficient and
+decoder tables trade approximately 3.7 KiB of application flash for less
+repeated work; they do not narrow the internal audio signal. Host comparisons
+of all 417 factory presets and four mixed-engine workloads matched the prior
+PCM and tested voice state exactly. Individual host timings and target
+instruction counts are profiling aids, not FM-1 cycle measurements.
+SWARM also skips center-oscillator edge correction for blocks that cannot
+reach an edge, retaining the original correction on other blocks.
+
+The shared voice renderer computes track-wide LFO and tuning terms once per
+block. SYNTH and FMINI use edge-free saw and pulse paths while a block can
+safely skip polyBLEP correction. SYNTH also looks up exact SWARM gains and
+the scheduler estimates its active oscillators and filters separately.
+VOICE skips the second vowel lookup when there is no blend. DRUM caches
+the gain for steady clean hits. The held-note sweep covers all 417 factory presets.
+
+For each supported heavy-engine and mixed-engine workload, reset diagnostics
+and play the identical passage for at least five minutes including loop
+crossings. Repeat while recording USB audio and on headphones. Record both
+core peaks, AUDIO PEAK US, late halves, voices shed, USB underruns, overruns
+and missed packets; listen for changes, including release tails. A useful
+target is below 20,000 us with no late halves, shed voices or USB underruns.
+This is a target to verify on hardware, not a result established by host tests.
 
 Keep intentional overload/fault tests separate from supported steady-state workloads. Verify worker fallback and clean recovery rather than requiring an overloaded fault test to have no missed deadline.
 
@@ -79,14 +121,14 @@ Hold HOME, select SYSTEM, scroll to DIAGNOSTICS, and press OCT+. On that
 page OCT+ resets the peak and glitch counters. OCT− returns to SYSTEM.
 Start the groove and leave the page open or reopen it after hearing a crackle.
 
-Core 1 and Core 2 show smoothed audio workload as a share of one audio
-buffer interval. Core 1 includes interrupt time during the render and
+Core 1 and Core 2 show independent peak audio loads over the last 10 seconds,
+tracked in 100 ms buckets. Each percentage uses one audio buffer deadline. Core 1 includes interrupt time during the render and
 excludes time waiting for Core 2. Core 2 measures the track jobs it runs.
 AUDIO PEAK US measures the entire render interval, including the wait and
-interrupt work. Compare this with the roughly 17,415 us audio deadline.
+interrupt work. Compare this with the roughly 23,220 us audio deadline.
 
 For the complex groove test, use the peak trace build
-(`UNDERTOW_PEAK_TRACE=1 UNDERTOW_CAST=0 ./build.sh --release 1.4`).
+(`UNDERTOW_PEAK_TRACE=1 UNDERTOW_CAST=0 ./build.sh --release 1.5-profile`).
 It uses the FM-1 dual-core build and omits the Studio cast feature to
 make room for the diagnostic screen. Use a regular build to benchmark
 with Studio cast enabled.
@@ -107,3 +149,43 @@ relative scheduling units, not microseconds. To calibrate the allowance,
 build with `UNDERTOW_EXTRA_CFLAGS=-DC1_PRIMARY_BIAS=<units>` and repeat the
 same passage. A handoff must still beat rendering the track work locally
 after accounting for its overhead. Compare both peak and late-buffer counts.
+
+The SYNTH scheduler estimate also considers oscillator models, whether oscillator B
+is used, and the two filters. These are relative heuristics, not target timings;
+the last rendered block supplies the estimate, while new notes refresh the voice
+count before the split. Edits and modulation without new notes can therefore take
+one block to affect the split. SYNTH keeps its normal release tails: envelope gain
+alone does not establish that a modulated or unison voice is inaudible.
+
+For Neon Tides, compare the same project and SWARM PAD on T4 before and after the
+change, with Performance effects off. Reset Diagnostics and play through several
+loop boundaries; record both core peaks, AUDIO PEAK US, late halves, voices shed,
+and USB underruns. Repeat with USB recording and, separately, on headphones. A
+host render or a lower average load does not prove that the target meets its
+deadline; the peak needs to stay below 23,220 us with useful margin and the glitch
+counters should not increase.
+
+## Undertow 1.5 engine comparison
+
+Neon Tides ships with SYNTH SWARM PAD on T4. Test that patch first with all
+Performance effects cleared. Repeat with T4 muted and with the replacement
+patch that stopped the stutter on the affected device. INIT SYNTH is the
+reproducible lighter reference used in the host regression. Use an identical
+tempo and run duration for each pass, and reset diagnostics between passes.
+A mute comparison isolates the audible part and can retain voice work.
+
+The host regression imports the checked-in project and compares PCM through
+four passes in all three configurations. It also compares repeated note,
+chord, release and retrigger output against the prior renderer for all
+417 factory presets. To rank factory presets by host render cost, set
+`REPORT_PRESETS=build/host/preset-costs.json` when running `tests/run_tests.sh`.
+The ranking uses the most expensive 32-control-block window of each preset.
+Host timing varies with the machine and load. It is useful for choosing
+patches to inspect further and does not measure target deadline margin.
+
+1.5 shares exact filter setup coefficients and specializes the OB 12 and FM6
+inner loops. FM6 routing and feedback, active grains and release voices inform
+the two-core split. Factory settings and the project sound data retain their
+original values. Verify the final release on the FM-1 over repeated loop
+boundaries, then repeat with heavy Performance effects enabled. Compare
+headphones and USB with the previous build using the acceptance criteria above.

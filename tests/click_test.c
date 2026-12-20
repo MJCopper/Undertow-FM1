@@ -28,7 +28,8 @@ static void fm1_audio_init(int32_t *b, uint32_t n, void (*isr)(void), uint32_t p
 void isr_alnk0(void) {}
 #define UNDERTOW_UAC 1                                  /* audio.c taps USB audio: here into tap */
 static int32_t tap_blk[2 * CTL];
-static void uac_tap(const int32_t *out, const uint8_t *lo, uint32_t n) { (void)lo; memcpy(tap_blk, out, 8u * n); }
+static uint32_t uac_route_active(void) { return 0; }
+static void uac_tap(const int32_t *out, const uint8_t *lo, uint32_t n, uint32_t gain) { (void)lo; (void)gain; memcpy(tap_blk, out, 8u * n); }
 static void uac_render_start(void) {}
 #include "../firmware/src/audio.c"
 
@@ -62,7 +63,7 @@ static void fresh(void)
     lim_env = LIM_T; dc_l = dc_r = dce_l = dce_r = 0;
     memset(&clk, 0, sizeof clk);
     click_req = 0; click_mode = CLICK_OFF; click_lvl = 1; cin_bars = 0;
-    fx_usb_fixed = 0;
+    fx_usb_mode = USB_LEVEL_MASTER;
     mi_r = mi_w = 0; midi_in_overflow = 0; midi_beat_samples = 0;
     fm1_in.notes = kb_prev = 0;
     fm1_ms = 0;

@@ -17,20 +17,13 @@
  * endpoint (EP4), so a computer can record the FM-1 over the cable. audio.c
  * fills a ring (uac_render_start, uac_tap); uac_service sends one packet per
  * USB frame from the TIMER5 ISR, nested in the render too (main.c). The
- * update loader leaves both off: MIDI only.
- * UNDERTOW_UAC_48K=1 optionally offers 48 kHz too: the host picks the rate with
- * SET_CUR (UAC1 sampling frequency control, two discrete rates in the one alt setting). The engines stay
- * at 44.1 kHz; at 48 kHz uac_tap resamples (polyphase FIR 160 / 147, uac_fir.h) into the ring. 44.1 kHz,
- * the rate until a host asks for another, sends the samples as before, bit for bit. */
+ * update loader leaves both off: MIDI only. */
 #include "../hal/fm1_usb.h"   /* registers; relative, so the loader and the host tests find it too */
 #ifndef UNDERTOW_CDC
 #define UNDERTOW_CDC 0
 #endif
 #ifndef UNDERTOW_UAC
 #define UNDERTOW_UAC 0
-#endif
-#ifndef UNDERTOW_UAC_48K
-#define UNDERTOW_UAC_48K 0
 #endif
 #define UA_AT(i) ((i) & (UA_N - 1u))
 #ifndef UNDERTOW_UAC_AS_FIRST
@@ -40,8 +33,6 @@
 #define UNDERTOW_UAC_MIDI_LAST 1  /* (2.2) the MIDI interface after the audio streaming one (descriptors, below) */
 #endif
 #if !UNDERTOW_UAC
-#undef UNDERTOW_UAC_48K
-#define UNDERTOW_UAC_48K 0
 #undef UNDERTOW_UAC_AS_FIRST
 #define UNDERTOW_UAC_AS_FIRST 0
 #undef UNDERTOW_UAC_MIDI_LAST
@@ -81,27 +72,14 @@ static struct {
 #if UNDERTOW_UAC
 /* USB audio input. I2S and USB clocks drift independently; packet sizes keep
  * the render-start fill inside this band. Capacity must cover the high-water
- * band, a complete render (including at 48 kHz) and a USB packet.
- * The 48 kHz stream uses its own reserve and drift band. */
+ * band, a complete render and a USB packet. */
 #define UA_N 2048u               /* ring, stereo frames (8 KiB) */
 #define UA_PRIME 192u
 #define UA_LO 160u
 #define UA_HI 204u
 _Static_assert(UA_LO <= UA_PRIME && UA_PRIME <= UA_HI, "USB reserve is inside its drift band");
 #define UAC_RATE 44100u
-#if UNDERTOW_UAC_48K
-/* 48 kHz frames; the render size scales by 160 / 147. */
-#define UA_PRIME48 124u
-#define UA_LO48 108u
-#define UA_HI48 132u
-#define UA_REND48 ((HALF_FRAMES * 160u + 146u) / 147u)
-#define UA_MAXF 49u              /* frames in the largest packet: 48 + 1 */
-_Static_assert(UA_LO48 <= UA_PRIME48 && UA_PRIME48 <= UA_HI48, "USB reserve is inside its 48 kHz drift band");
-/* The block-space check can reserve four frames more than a 32-frame block produces. */
-_Static_assert(UA_HI48 + UA_REND48 + UA_MAXF + 4u < UA_N, "the ring holds the band, a render and a packet (48 kHz)");
-#else
 #define UA_MAXF 46u              /* frames in the largest packet */
-#endif
 #define UAC_MAXP (UA_MAXF * 4u) /* stereo, 16 bits per channel */
 _Static_assert(UA_HI + HALF_FRAMES + UA_MAXF < UA_N, "the ring holds the band, a render and a packet");
 /* Keep USB buffering in the pool: normal BSS is reserved for voice/control state. */
@@ -110,8 +88,6 @@ static volatile uint32_t ua_w, ua_r;
 static uint32_t ep4tx[UA_MAXF] __attribute__((aligned(4)));
 static struct {
     volatile uint8_t alt;        /* streaming interface setting: 1 = the host records */
-    volatile uint8_t r48;        /* the host's rate (SET_CUR): 1 = 48 kHz, 0 = 44.1 (bus reset) */
-    uint8_t ring48;              /* the rate the ring was primed for (the render's; a change re-primes) */
     volatile uint8_t go;         /* the ring is primed: the consumer reads it (0: silence packets) */
     volatile uint8_t flowing;    /* the host takes our packets (it may set alt 1 well before it reads) */
     uint8_t queued;              /* a packet was queued since the stream (re)started */
@@ -128,24 +104,11 @@ static struct {
     uint32_t fill_lo, fill_hi;                   /* range of fill_min since the stream started */
     uint32_t rate_sets;                          /* SET_CUR sampling frequency requests */
 } uac;
-#if UNDERTOW_UAC_48K
-#include "uac_fir.h"
-/* the resampler's input history: the last 32 frames, written twice so a window of UAC_FIR_N never wraps */
-#define RS_H 32u
-_Static_assert(RS_H >= UAC_FIR_N && (RS_H & (RS_H - 1u)) == 0, "the history holds a window");
-static struct {
-    int16_t l[2u * RS_H], r[2u * RS_H];   /* r right after l (the FIR loop reads both from one pointer) */
-    uint32_t w;                  /* input frames written */
-    uint32_t ph;                 /* the next output's phase, 0..159 (its newest input frame: the next written) */
-#if UNDERTOW_UAC_TONE
-    uint32_t tone;
-#endif
-} rs;
-#endif
 #endif
 
 static struct {
-    uint8_t up, config, pend_addr, has_pend_addr, e0_tx, e0_zlp;
+    volatile uint8_t up, config;
+    uint8_t pend_addr, has_pend_addr, e0_tx, e0_zlp;
     const uint8_t *e0_src;
     uint16_t e0_left;
     uint32_t resets, setups, rx_pkts, tx_pkts, sof_seen, timeouts, no_sof;
@@ -160,6 +123,15 @@ static struct {
     volatile uint8_t uboot_req;
     volatile uint8_t ota_req;    /* F0 22 24 35 7F F7: M-UPGRADE upgrade command (UNDERTOW_OTA) */
 } usb;
+
+#if UNDERTOW_UAC
+static uint32_t uac_active(void)
+{
+    return usb.up && usb.config && !usb.suspended && uac.alt && uac.flowing;
+}
+
+static uint32_t uac_route_active(void) { return uac.feed; }
+#endif
 
 #if UNDERTOW_OTA
 /* M-UPGRADE SysEx (ota.c): one received frame at a time (7-bit bytes between
@@ -320,7 +292,7 @@ static __attribute__((noinline)) void mo_trs(uint32_t now)
  * UNDERTOW_UAC_MIDI_LAST, the default: 1 audio streaming, 2 MIDI streaming)
  * and, with UNDERTOW_CDC, the CDC-ACM console (communication + data). The endpoints never move:
  * EP1 MIDI, EP2 CDC notify, EP3 CDC data, EP4 audio.
- * bcdDevice: 3.00 MIDI, +0.10 the audio input (+0.20 since 1.1: 44.1 and 48 kHz, UNDERTOW_UAC_48K), +0.08 the
+ * bcdDevice: 3.00 MIDI, +0.10 the audio input, +0.08 the
  * audio streaming interface first in the AC collection (Undertow 1.3, from Undertow 1.5.1: UNDERTOW_UAC_AS_FIRST,
  * Undertow #67), (2.2) +0.80 the MIDI interface last (UNDERTOW_UAC_MIDI_LAST, from Undertow's undertow-bsp cd76d43 by
  * Charles Vestal, bisected by darosh on macOS 15.8.1, fm1-loom #7; Undertow #59, PR #60 by DevinMcDonald: macOS 13-15 show
@@ -352,10 +324,7 @@ static __attribute__((noinline)) void mo_trs(uint32_t now)
 
 #define D_CFG(len, nif) 9, 2, (len) & 0xFF, (len) >> 8, (nif), 1, 0, 0x80, 50
 #define D_IAD(first, n, cls, sub, proto) 8, 0x0B, (first), (n), (cls), (sub), (proto), 0
-#if UNDERTOW_UAC_48K
-#define D_FMT 14, 0x24, 2, 1, 2, 2, 16, 2, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00,   /* 44100, 48000 */
-#define FMT_LEN 14
-#elif UNDERTOW_UAC
+#if UNDERTOW_UAC
 #define D_FMT 11, 0x24, 2, 1, 2, 2, 16, 1, UAC_RATE & 0xFF, (UAC_RATE >> 8) & 0xFF, UAC_RATE >> 16,
 #define FMT_LEN 11
 #else
@@ -424,7 +393,7 @@ static __attribute__((noinline)) void mo_trs(uint32_t now)
     7, 5, 0x83, 2, 64, 0, 0,                               /* EP3 IN bulk */
 #define CDC_LEN 66                                         /* with its IAD */
 #define BCD_LO(cdc)                                                                                  \
-    (0x10 * (UNDERTOW_UAC + UNDERTOW_UAC_48K) + 0x08 * UNDERTOW_UAC_AS_FIRST + 0x80 * UNDERTOW_UAC_MIDI_LAST +          \
+    (0x10 * UNDERTOW_UAC + 0x08 * UNDERTOW_UAC_AS_FIRST + 0x80 * UNDERTOW_UAC_MIDI_LAST +          \
      ((cdc) ? 0x01 + 2 * UNDERTOW_USB_LAYOUT : 0))
 #define D_DEV(bcdusb, cls, sub, proto, cdc)                                                          \
     18, 1, (bcdusb) & 0xFF, (bcdusb) >> 8, (cls), (sub), (proto), 64, 0x09, 0x12, UNDERTOW_USB_PID & 0xFF, \
@@ -576,19 +545,10 @@ static void uac_stream(uint32_t alt)                    /* SET_INTERFACE, config
     }
 }
 
-/* SET_CUR sampling frequency (any time: before or after SET_INTERFACE; a bus reset goes back to 44.1).
- * 48 kHz when built with it and asked for (the nearer of the two), else 44.1. A change restarts the
- * stream: silence packets until the next render primes the ring at the new rate. */
+/* SET_CUR retains the sole supported 44.1 kHz rate, regardless of the request. */
 static void uac_rate_set(uint32_t hz)
 {
-    uint8_t r48 = UNDERTOW_UAC_48K && hz >= (UAC_RATE + 48000u) / 2u;
-    if (r48 == uac.r48)
-        return;
-    uac.go = 0;
-    RING_PUBLISH();
-    uac.r48 = r48;
-    uac.acc = 0;
-    uac.pkts = uac.frames = 0;                          /* the measured rate (console) starts again */
+    (void)hz;
 }
 #endif
 
@@ -765,9 +725,12 @@ static void ep0_service(void)
         uac_rate_set(UAC_RATE);                         /* a new configuration starts at 44.1 */
 #endif
         goto ack;
-    case 0x8008:
-        e0_send(&usb.config, 1, wlength);
+    case 0x8008: {
+        static uint8_t config;
+        config = usb.config;
+        e0_send(&config, 1, wlength);
         return;
+    }
     case 0x8000:
     case 0x8100:
     case 0x8200:
@@ -853,17 +816,8 @@ static void ep0_service(void)
     case 0xA282:
     case 0xA283: {
         static const uint8_t RATE[3] = {UAC_RATE & 0xFF, (UAC_RATE >> 8) & 0xFF, UAC_RATE >> 16};
-#if UNDERTOW_UAC_48K
-        static const uint8_t RATE48[3] = {48000u & 0xFF, (48000u >> 8) & 0xFF, 48000u >> 16};
-#endif
         if (s[4] != 0x84u || s[3] != 1u)
             goto stall;
-#if UNDERTOW_UAC_48K
-        if (s[1] == 0x83u || (s[1] == 0x81u && uac.r48)) {
-            e0_send(RATE48, 3, wlength);
-            return;
-        }
-#endif
         e0_send(RATE, 3, wlength);
         return;
     }
@@ -1227,23 +1181,14 @@ static inline int32_t uac_dith(int32_t v, uint32_t lo)
 static __attribute__((noinline)) void uac_render_start(void)   /* audio ISR, before a half buffer renders */
 {
     uint32_t fill;
-    uac.feed = uac.alt && usb.config && uac.flowing;
+    uac.feed = (uint8_t)uac_active();
     if (!uac.feed) {
         uac.go = 0;                                     /* not read (yet / any more): prime when it is */
         return;
     }
-    if (!uac.go || uac.ring48 != uac.r48) {             /* (re)start: silence ahead, then this render */
+    if (!uac.go) {                                      /* (re)start: silence ahead, then this render */
         uint32_t r = ua_r, i, prime = UA_PRIME;
         uac.go = 0;
-#if UNDERTOW_UAC_48K
-        uac.ring48 = uac.r48;
-        if (uac.ring48) {                               /* the resampler starts from silence */
-            prime = UA_PRIME48;
-            for (i = 0; i < 2u * RS_H; i++)
-                rs.l[i] = rs.r[i] = 0;
-            rs.w = rs.ph = 0;
-        }
-#endif
         for (i = 0; i < prime; i++)
             ua_ring[UA_AT(r + i)] = 0;
         RING_PUBLISH();
@@ -1261,102 +1206,55 @@ static __attribute__((noinline)) void uac_render_start(void)   /* audio ISR, bef
         uac.fill_hi = fill;
 }
 
-#if UNDERTOW_UAC_48K
-/* 44.1 -> 48 kHz (x 160 / 147), one block: each input frame enters the history, then the 1 or 2 output
- * frames whose newest input it is: phase ph, the window of UAC_FIR_N frames ending at it, the taps of
- * phase ph (or of 159 - ph backwards: the prototype is symmetric), Q15 ((Undertow 2.0) was Q30) into
- * 64-bit sums. */
-static __attribute__((noinline)) void uac_tap48(const int32_t *out, const uint8_t *lo, uint32_t n)
-{
-    uint32_t w = ua_w, i, j, k = 0, h = rs.w, ph = rs.ph;
-    if (UA_N - (w - ua_r) < n + n / 8u + 2u) {         /* nobody reads: drop the block (<= n * 160 / 147 + 1) */
-        uac.overruns++;
-        return;
-    }
-    for (i = 0; i < n; i++) {
-        uint32_t s = h & (RS_H - 1u);
-        int16_t l = (int16_t)uac_s16(uac_dith(out[2u * i], lo[2u * i])),   /* ((2.5, #110)) */
-                r = (int16_t)uac_s16(uac_dith(out[2u * i + 1u], lo[2u * i + 1u]));
-        rs.l[s] = rs.l[s + RS_H] = l;
-        rs.r[s] = rs.r[s + RS_H] = r;
-        h++;
-        s = (h - UAC_FIR_N) & (RS_H - 1u);              /* the window: oldest .. this frame */
-        do {
-            const int16_t *x = &rs.l[s];                /* R: x[2 * RS_H] */
-            int64_t al = 0, ar = 0;
-            int32_t yl, yr;
-            if (ph < UAC_FIR_L / 2u) {
-                const int16_t *c = UAC_FIR[ph];
-                for (j = UAC_FIR_N; j; j--, x++) {
-                    int32_t t = *c++;
-                    al += (int64_t)t * x[0];
-                    ar += (int64_t)t * x[2u * RS_H];
-                }
-            } else {
-                const int16_t *c = &UAC_FIR[UAC_FIR_L - 1u - ph][UAC_FIR_N - 1u];
-                for (j = UAC_FIR_N; j; j--, x++) {
-                    int32_t t = *c--;
-                    al += (int64_t)t * x[0];
-                    ar += (int64_t)t * x[2u * RS_H];
-                }
-            }
-            yl = uac_s16((int32_t)((al + (1 << (UAC_FIR_Q - 1))) >> UAC_FIR_Q));
-            yr = uac_s16((int32_t)((ar + (1 << (UAC_FIR_Q - 1))) >> UAC_FIR_Q));
-#if UNDERTOW_UAC_TONE
-            {   /* bench: the triangles at 48 kHz (not resampled), one per output frame */
-                uint32_t t = rs.tone, q = t < 50u ? t : 100u - t, q2 = t < 50u ? 50u - t : t - 50u;
-                rs.tone = t == 99u ? 0u : t + 1u;
-                yl = (int32_t)q * 1000 - 25000;
-                yr = (int32_t)q2 * 1000 - 25000;
-            }
-#endif
-            ua_ring[(w + k++) & (UA_N - 1u)] = (uint32_t)(uint16_t)yl | (uint32_t)(uint16_t)yr << 16;
-            ph += UAC_FIR_M;
-        } while (ph < UAC_FIR_L);
-        ph -= UAC_FIR_L;
-    }
-    rs.w = h;
-    rs.ph = ph;
-    RING_PUBLISH();
-    ua_w = w + k;
-}
-#endif
-
-static __attribute__((noinline)) void uac_tap(const int32_t *out, const uint8_t *lo, uint32_t n)   /* audio ISR: a
+static __attribute__((noinline)) void uac_tap(const int32_t *out, const uint8_t *lo, uint32_t n, uint32_t gain)   /* audio ISR: a
                                                        * block, Q15 and ((2.5) fx.c dac_lo) its 7 bits below */
 {
     uint32_t w = ua_w, i;
     if (!uac.feed)
         return;
-#if UNDERTOW_UAC_48K
-    if (uac.ring48) {
-        uac_tap48(out, lo, n);
-        return;
-    }
-#endif
     if (UA_N - (w - ua_r) < n) {                        /* nobody reads: drop the block */
         uac.overruns++;
         return;
     }
+    if (!gain) {
+        for (i = 0; i < n; i++)
+            ua_ring[UA_AT(w + i)] = 0;
+    } else {
 #if UNDERTOW_UAC_TONE
     {   /* bench: triangles of period 100 frames instead of the music (L, R in antiphase): every
          * recorded frame must follow the one before, so a lost or repeated frame shows exactly */
         static uint32_t ph;
         for (i = 0; i < n; i++, ph = ph == 99u ? 0u : ph + 1u) {
             uint32_t q = ph < 50u ? ph : 100u - ph, q2 = ph < 50u ? 50u - ph : ph - 50u;
-            uint32_t v = (uint32_t)(uint16_t)(int16_t)((int32_t)q * 1000 - 25000) |
-                            (uint32_t)(uint16_t)(int16_t)((int32_t)q2 * 1000 - 25000) << 16;
+            int32_t l = (int32_t)q * 1000 - 25000, r = (int32_t)q2 * 1000 - 25000;
+            if (gain < 256u) {
+                l = (l * (int32_t)gain) >> 8;
+                r = (r * (int32_t)gain) >> 8;
+                gain++;
+            }
+            uint32_t v = (uint32_t)(uint16_t)(int16_t)l | (uint32_t)(uint16_t)(int16_t)r << 16;
             ua_ring[UA_AT(w + i)] = v;
         }
         (void)out;
     }
 #else
-    for (i = 0; i < n; i++) {
+    if (gain == 256u) for (i = 0; i < n; i++) {
         uint32_t *f = &ua_ring[UA_AT(w + i)];
-        f[0] = (uint32_t)(uint16_t)uac_s16(uac_dith(out[2u * i], lo[2u * i])) |   /* ((2.5, #110) dithered) */
+        f[0] = (uint32_t)(uint16_t)uac_s16(uac_dith(out[2u * i], lo[2u * i])) |
                (uint32_t)(uint16_t)uac_s16(uac_dith(out[2u * i + 1u], lo[2u * i + 1u])) << 16;
+    } else for (i = 0; i < n; i++) {
+        uint32_t *f = &ua_ring[UA_AT(w + i)];
+        int32_t l = uac_s16(uac_dith(out[2u * i], lo[2u * i]));
+        int32_t r = uac_s16(uac_dith(out[2u * i + 1u], lo[2u * i + 1u]));
+        if (gain < 256u) {
+            l = (l * (int32_t)gain) >> 8;
+            r = (r * (int32_t)gain) >> 8;
+            gain++;
+        }
+        f[0] = (uint32_t)(uint16_t)l | (uint32_t)(uint16_t)r << 16;
     }
 #endif
+    }
     RING_PUBLISH();
     ua_w = w + n;
 }
@@ -1366,21 +1264,12 @@ static __attribute__((noinline)) void uac_tap(const int32_t *out, const uint8_t 
 static uint32_t uac_packet(uint32_t *d)
 {
     uint32_t n = 44u, r, fill, k, i, lo = UA_LO, hi = UA_HI;
-#if UNDERTOW_UAC_48K
-    if (uac.r48) {                                      /* 48 frames a ms, no pattern */
-        n = 48u;
-        lo = UA_LO48;
-        hi = UA_HI48;
-    } else
-#endif
-    {
-        uac.acc += UAC_RATE % 1000u;
-        if (uac.acc >= 1000u) {
-            uac.acc -= 1000u;
-            n++;
-        }
+    uac.acc += UAC_RATE % 1000u;
+    if (uac.acc >= 1000u) {
+        uac.acc -= 1000u;
+        n++;
     }
-    if (!uac.go || uac.ring48 != uac.r48) {             /* not primed (at this rate) yet */
+    if (!uac.go) {                                      /* not primed yet */
         for (i = 0; i < n; i++)
             d[i] = 0;
         return n;
@@ -1419,10 +1308,31 @@ static uint32_t uac_packet(uint32_t *d)
 #ifdef FM1_TICKS_PER_US
 static uint32_t uac_service_at, uac_gap_ticks;
 #endif
+static void uac_waiting(void)
+{
+    if (uac.wait < 255u && ++uac.wait == 40u && uac.flowing) {
+        uac.flowing = 0;
+        uac.go = 0;
+        uac.last = 0;
+        uac.stalls++;
+    }
+}
+
+static void uac_packet_taken(uint32_t csr)
+{
+    if (uac.queued) {
+        if (csr & 0x04u)
+            uac.missed++;
+        uac.flowing = 1;
+    }
+    uac.queued = 1;
+    uac.wait = 0;
+}
+
 static void uac_service(void)
 {
     uint32_t csr, n;
-    if (!usb.up || !usb.config || !uac.alt)
+    if (!usb.up || !usb.config || usb.suspended || !uac.alt)
         return;
 #ifdef FM1_TICKS_PER_US
     uint32_t now = fm1_ticks();
@@ -1433,19 +1343,10 @@ static void uac_service(void)
     sie_wr(S_INDEX, 4);
     csr = sie_rd(S_TXCSR1);
     if (csr & 0x01u) {                                  /* still queued */
-        if (uac.wait < 255u && ++uac.wait == 40u && uac.flowing) {
-            uac.flowing = 0;
-            uac.stalls++;
-        }
+        uac_waiting();
         return;
     }
-    if (uac.queued) {
-        if (csr & 0x04u)
-            uac.missed++;                               /* UnderRun: an IN token found nothing queued */
-        uac.flowing = 1;
-    }
-    uac.queued = 1;
-    uac.wait = 0;
+    uac_packet_taken(csr);
     n = uac_packet(ep4tx);
     fm1_usb_ep4_send(ep4tx, n * 4u);
     sie_wr(S_TXCSR1, 0x01);                             /* TxPktRdy (and UnderRun cleared) */
@@ -1491,6 +1392,12 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
     if (iu & 0x01u) {                                   /* suspend: the bus went idle */
         usb.suspends++;
         usb.suspended = 1;
+#if UNDERTOW_UAC
+        if (uac.flowing || uac.go || uac.queued) {
+            uac_ep4_reset();
+            uac_stream(uac.alt);
+        }
+#endif
     }
     if (iu & 0x02u)                                     /* resume */
         usb.suspended = 0;
@@ -1524,6 +1431,10 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
         sie_wr(S_INTRRX1E, 0);
     }
 #if UNDERTOW_UAC
+    if (usb.suspended && (uac.flowing || uac.go || uac.queued)) {
+        uac_ep4_reset();
+        uac_stream(uac.alt);
+    }
     uac_service();
 #endif
     if (it & 0x01u)
@@ -1579,6 +1490,9 @@ static void usb_detach(void)
 {
     usb.detached = 1;
     usb.up = 0;
+#if UNDERTOW_UAC
+    uac_stream(0);
+#endif
     fm1_usb_off();
 }
 

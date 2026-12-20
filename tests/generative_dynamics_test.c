@@ -51,6 +51,41 @@ int main(void){
  gn.value[GN_DYNAMICS][1]=-100;int minimum=gen_gate(t,96);
  gn.value[GN_DYNAMICS][1]=100;int maximum=gen_gate(t,24);
  bad+=check("DYNAMICS: Gate stays gentle near zero and reaches both endpoints",shortGate==91&&longGate==30&&minimum==1&&maximum==127);
+ dynamics_fixture();t=&trk[0];
+ unsigned period=div_samples(2);
+ int32_t level[CTL];
+ gn.value[GN_DYNAMICS][1]=-100;seq_fire(t,0,period,0);
+ seq_tick(t,CTL);
+ while(t->seq_n)seq_tick(t,CTL);
+ for(unsigned block=0;block<3;block++){
+  for(unsigned i=0;i<CTL;i++)level[i]=8192;
+  gen_dynamics_audio(0,level,CTL);
+ }
+ bad+=check("DYNAMICS: negative Gate closes ringing audio with a short ramp",level[CTL-1]==0);
+ gn.value[GN_DYNAMICS][1]=100;t->step[1].time=ST_REST;
+ seq_fire(t,0,period,0);
+ int extended=t->seq_n&&t->seq_off==2*period&&(gv.cell[0][0].fx&GF_GATE);
+ seq_tick(t,period);seq_fire(t,1,period,0);
+ extended&=t->seq_n&&t->seq_off==period;
+ seq_tick(t,period);
+ bad+=check("DYNAMICS: positive Gate keeps a melodic note through one rest",extended&&!t->seq_n);
+ gn.value[GN_DYNAMICS][1]=0;gn.value[GN_DYNAMICS][2]=100;
+ int low=32767,high=0,marked=0;
+ for(unsigned pass=1;pass<=64;pass++){
+  gn.pass[0]=pass;seq_fire(t,0,period,0);
+  marked|=(gv.cell[0][0].fx&GF_VELOCITY)!=0;
+  for(unsigned block=0;block<4;block++){
+   for(unsigned i=0;i<CTL;i++)level[i]=8192;
+   gen_dynamics_audio(0,level,CTL);
+  }
+  if(level[CTL-1]<low)low=level[CTL-1];
+  if(level[CTL-1]>high)high=level[CTL-1];
+ }
+ bad+=check("DYNAMICS: full Velocity swings the rendered lane from silence to nearly twice gain",
+            low==0&&high>=16380&&marked);
+ gn.targets=1u<<5;trk[5].step[0]=(step_t){.time=ST_NOTE,.hit=1,.vel=80};
+ seq_fire(&trk[5],0,period,0);
+ bad+=check("DYNAMICS: Velocity keeps protected kick and snare at unity gain",gn.velocity_gain[5]==0);
  dynamics_fixture();t=&trk[0];gn.value[GN_DYNAMICS][3]=100;
  const unsigned phases[]={0,1,2,3,4};const int cutoffs[]={24,59,93,127,24},resonance[]={118,78,39,0,118},drive[]={110,73,36,0,110};int sweep=1;
  for(unsigned j=0;j<5;j++){

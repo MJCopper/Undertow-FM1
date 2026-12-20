@@ -86,6 +86,7 @@ static void reset(void)
     memset(&song, 0, sizeof song); sel_set(0); memset(trk, 0, sizeof trk);
     memset(&ed_w, 0, sizeof ed_w); memset(&ui, 0, sizeof ui);
     memset(&favorites, 0, sizeof favorites); memset(&settings, 0, sizeof settings); settings_init();
+    (void)usb_level_migrate(); usb_level_apply();
     memset(proj_slot, 0, sizeof proj_slot); memset(up_bank, 0, sizeof up_bank);
     memset(&um, 0, sizeof um);
     host_progress = 1; host_erases = host_writes = host_wire_n = 0;
@@ -991,14 +992,14 @@ static uint32_t menu_set(uint32_t id, int32_t v)            /* -> rc; host_wire[
 static int menu_protocol(void)
 {
     static const char *const WANT[19][2] = {   /* ((Undertow U2) STYLE, id 1, and FX LATCH, id 7, retired) */
-        {"THEME", 0}, {"LARGE", "OFF,ON"}, {"ANIM", "ON,OFF"}, {"LEDS", "OFF,DIM LO,DIM HI,INV"},
+        {"THEME", 0}, {"LARGE", "OFF,ON"}, {"ANIM", "ON,OFF"}, {"LEDS", "DIM HI"},
         {"HOLD", "0.3 s,0.4 s,0.5 s,0.6 s"}, {"KNOB ACCEL", "OFF,ON"}, {"BPM LOCK", "OFF,ON"},
-        {"SPEAKER EQ", "FLAT,LOWCUT,BASS+"}, {"USB LEVEL", "MASTER,FIXED"}, {"USB SERIAL", "ON,OFF"},
+        {"SPEAKER EQ", "FLAT,LOWCUT,BASS+"}, {"USB LEVEL", "MASTER,FIXED,AUTO"}, {"USB SERIAL", "ON,OFF"},
         {"CLICK", "OFF,REC,ON"}, {"CLICK LEVEL", "LOW,MID,HIGH"}, {"COUNT-IN", "OFF,1 BAR,2 BARS"},   /* (1.1: appended) */
         {"RESTORE LAST", "ON,OFF"}, {"SCALE LEDS", "OFF,ON"},                                        /* (1.2) */
-        {"SCREEN OFF", "NEVER,5 MIN,15 MIN,30 MIN,60 MIN"}, {"PLAYHEAD", "THEME,LINE"},   /* ((Undertow #27) id 19) */
+        {"SCREEN OFF", "NEVER,5 MIN,15 MIN,30 MIN,60 MIN"}, {"PLAYHEAD", "LINE"},
         {"RETURN", "SNAP,1 BEAT,1 BAR"}, {"KEEP SENDS", "OFF,ON"}};   /* ((2.0, D 2A) id 20; (2.5) id 21) */
-    static const int32_t DEF[19] = {-1, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 2, 0};   /* (COLOR: the default palette) */
+    static const int32_t DEF[19] = {-1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 3, 0, 2, 0};   /* (COLOR: the default palette) */
     static const uint8_t TAB[19] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 2, 2, 2, 3, 1, 0, 0, 1, 1};   /* DISPLAY CONTROL AUDIO SYSTEM */
     static const uint8_t ID[19] = {0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21};   /* (1, 7, 18: none here) */
     static const char *const TABN[4] = {"DISPLAY", "CONTROL", "AUDIO", "SYSTEM"};
@@ -1062,7 +1063,7 @@ static int menu_protocol(void)
     ok &= menu_set(1, 1) == 1u;                        /* ((Undertow U2) id 1, STYLE: retired, no such setting) */
     ok &= menu_set(2, 1) == 3 && (ui_prefs & PREF_LARGE);
     ok &= menu_set(3, 1) == 3 && (ui_prefs & PREF_ANIM_OFF);
-    ok &= menu_set(4, 0) == 3 && settings_leds == LEDS_OFF && menu_set(4, 1) == 3 && settings_leds == LEDS_DIM_LO;
+    ok &= menu_set(4, 0) == 3 && settings_leds == LEDS_DIM && menu_set(4, 1) == 3 && settings_leds == LEDS_DIM;
     ok &= menu_set(5, 3) == 3 && settings_hold == 3u;
     ok &= menu_set(6, 1) == 3 && (ui_prefs & PREF_ACCEL);
     ok &= menu_set(7, 1) == 1u;                        /* ((Undertow U2) id 7, FX LATCH: retired) */
@@ -1076,12 +1077,13 @@ static int menu_protocol(void)
     ok &= menu_set(16, 1) == 3 && (ui_rec_prefs & 0x40u) && click_mode == CLICK_ON && cin_bars == 2u;   /* (its own bit) */
     ok &= menu_set(17, 0) == 3 && scr_get() == 0u && menu_set(17, 9) == 3 && scr_get() == 4u &&   /* (clamped) */
           menu_set(17, 2) == 3 && scr_get() == 2u && ui_scr == 1u;
-    ok &= menu_set(19, 1) == 3 && ui_ph_line == 1u;    /* ((Undertow #27) PLAYHEAD LINE) */
+    ui_ph_line = 1u;
+    ok &= menu_set(19, 1) == 3 && ed_rv(host_wire + 7) == 0 && ui_ph_line == 1u;
     favorites.factory[15][24] = 0xA5u;                  /* ((2.0) RETURN: a byte bank.c freed, a unit past its first */
     ok &= menu_set(20, 0) == 3 && ret_mode() == RET_SNAP;   /* boot; SNAP) */
     ok &= menu_set(21, 1) == 3 && (MIDI_BYTE & 32u);   /* ((2.5) KEEP SENDS ON: [15][17] bit 5) */
     for (i = 0; i < MENU_NI; i++) {                     /* MENU_DESC reads them back */
-        static const int32_t SET[19] = {2, 1, 1, 1, 3, 1, 1, 2, 1, 0, 2, 0, 2, 1, 1, 2, 1, 0, 1};
+        static const int32_t SET[19] = {2, 1, 1, 0, 3, 1, 1, 2, 1, 0, 2, 0, 2, 1, 1, 2, 0, 0, 1};
         menu_desc(i, &it);
         ok &= it.value == SET[MENU_I(i)];
     }
@@ -1089,10 +1091,15 @@ static int menu_protocol(void)
     ok = menu_set(3, 0) == 3 && !(ui_prefs & PREF_ANIM_OFF) && (ui_prefs & PREF_LARGE) && menu_set(10, 0) == 3 &&
          !fx_usb_fixed;
     bad += check("MENU_SET: a flag back to its default leaves the other flags", ok);
+    ok = menu_set(10, 2) == 3 && ed_rv(host_wire + 7) == 2 && fx_usb_auto && !fx_usb_fixed;
+    ok &= menu_set(10, 99) == 3 && ed_rv(host_wire + 7) == 2 && fx_usb_auto;
+    ok &= menu_set(10, 1) == 3 && fx_usb_fixed && !fx_usb_auto;
+    ok &= menu_set(10, 0) == 3 && !fx_usb_fixed && !fx_usb_auto;
+    bad += check("MENU_SET USB LEVEL: AUTO, clamping, FIXED and MASTER apply immediately", ok);
 
     /* clamping: the reply carries the device's value */
     ok = menu_set(0,50)==1 && menu_set(0,-5)==1 && settings.palette==0;
-    ok &= menu_set(4, 99) == 3 && ed_rv(host_wire + 7) == 3 && settings_leds == LEDS_INV;
+    ok &= menu_set(4, 99) == 3 && ed_rv(host_wire + 7) == 0 && settings_leds == LEDS_DIM;
     ok &= menu_set(5, 8191) == 3 && ed_rv(host_wire + 7) == 3 && settings_hold == 3u;
     ok &= menu_set(2, 7) == 3 && ed_rv(host_wire + 7) == 1 && (ui_prefs & PREF_LARGE);
     ok &= menu_set(14, 9) == 3 && ed_rv(host_wire + 7) == 2 && cin_bars == 2u;

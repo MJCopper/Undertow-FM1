@@ -34,6 +34,17 @@ static int up_valid(const up_rec_t *r)
 
 static int up_used(uint32_t k) { return k < UP_SLOTS && up_valid(up_rec(k)); }
 
+/* SID 174 is reserved in this record format and maps to no sound parameter. */
+#define UP_CATEGORY_SID 174u
+#define UP_CATEGORY_BASE 160u
+_Static_assert(SID_DCHR < UP_CATEGORY_SID && UP_CATEGORY_SID < SID_COUNT, "reserved user category SID");
+static unsigned up_category(uint32_t k)
+{
+    unsigned value = up_rec(k)->sid[UP_CATEGORY_SID];
+    return value > UP_CATEGORY_BASE && value < UP_CATEGORY_BASE + PC_FAVORITE
+           ? value - UP_CATEGORY_BASE : PC_USER;
+}
+
 static int16_t up_value(const up_rec_t *r, uint32_t k) { return (int16_t)r->sid[k] - 64; }
 
 /* (2.0) r as a version 6 record of the sound v (today's P_* order, each value inside its range): no pattern */
@@ -249,6 +260,7 @@ static void autosave_soon(void);                       /* (project.c) */
  * its name on HOME, kept by a project and by RESTORE LAST, brought up to date at once) */
 static int up_store(uint32_t k, const char *name)
 {
+    pb_close(0);
     up_rec_t r;
     int16_t v[P_COUNT];
     uint32_t i;
@@ -259,6 +271,17 @@ static int up_store(uint32_t k, const char *name)
     for (i = 0; i < P_COUNT; i++)
         v[i] = (int16_t)motion_base_value(TSEL, i);
     up_set_sound(&r, v);                                /* ((2.0) version 6) */
+    {
+        unsigned origin = user_of(TSEL);
+        const engine_t *engine = ENGINES[r.engine];
+        unsigned category = PC_USER;
+        if (origin < UP_SLOTS && up_used(origin))
+            category = up_category(origin);
+        else if (TSEL->preset < engine->npresets)
+            category = preset_category(&engine->presets[TSEL->preset]);
+        if (category > PC_ALL && category < PC_FAVORITE)
+            r.sid[UP_CATEGORY_SID] = (uint8_t)(UP_CATEGORY_BASE + category);
+    }
     if (r.engine == ENGI_FM6 && TSEL->p[P_E7] == FM6_OWN && name && name[0]) {   /* (FM6 LAB) its own patch takes a
                                                          * typed name (its first 10: .syx keeps it); a factory patch
                                                          * (F n) and the automatic name leave it as it is */
@@ -305,11 +328,24 @@ static int up_rename(uint32_t k, const char *name)
 /* slot k -> the selected part's sound: engine and every parameter except the track's own (param_kept:
  * the mix, ARP, SCL, the pattern parameters, the SLICER). The steps stay. 0 ok, 1 empty, 2 refused: (Undertow phase 6)
  * an engine the track may not play (said; nothing changes) */
+static void up_apply_sound(track_t *t, uint32_t k)
+{
+    const up_rec_t *r = up_rec(k);
+    int16_t v[P_COUNT];
+    up_values(r, v);
+    uint32_t guard = motion_guard();
+    t->eng_req = r->engine;
+    for (uint32_t i = 0; i < P_COUNT; i++)
+        if (!param_kept(i))
+            t->p[i] = v[i];
+    t->preset = 0;
+    t->user = (uint8_t)(k + 1u);
+    upf_track_load(t, k);
+    motion_unguard(guard);
+}
+
 static int up_load(uint32_t k)
 {
-    const up_rec_t *r;
-    int16_t v[P_COUNT];
-    uint32_t i;
     track_t *t = TSEL;
     if (!up_used(k))
         return 1;
@@ -317,21 +353,9 @@ static int up_load(uint32_t k)
         eng_refused(up_engine(k));
         return 2;
     }
-    r = up_rec(k);
-    up_values(r, v);
-    load_begin(t, UNDO_SOUND);                          /* (ui.c: the copy for SAVE held = undo) */
+    load_begin(t, UNDO_SOUND);
     panic_req |= (uint8_t)(1u << song.sel);
-    {
-        fm1_irq_off();                                  /* the audio ISR must not see half a sound */
-        t->eng_req = r->engine;
-        for (i = 0; i < P_COUNT; i++)
-            if (!param_kept(i))
-                t->p[i] = v[i];
-        t->preset = 0;
-        fm1_irq_on();
-        upf_track_load(t, k);                           /* FM6: the preset's own patch (up_fm6.c) */
-    }
-    t->user = (uint8_t)(k + 1u);
+    up_apply_sound(t, k);
     load_end(t);
     sync_reload = 1;
     ui.force = 1;
