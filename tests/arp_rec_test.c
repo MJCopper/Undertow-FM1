@@ -17,6 +17,14 @@
 
 static void blocks(uint32_t n) { while (n--) events_block(CTL); }
 
+static int note_gated(const track_t *t, uint32_t note)
+{
+    for (uint32_t i = 0; i < NVOICE; i++)
+        if (t->v[i].gate && t->v[i].note == note)
+            return 1;
+    return 0;
+}
+
 static void setup(void)
 {
     track_t *t = &trk[0];
@@ -70,6 +78,28 @@ int main(void)
     track_t *t = &trk[0];
     uint32_t per;
 
+    {
+        uint32_t mode, i, ok = 1;
+        setup();
+        for (mode = AM_UP; mode <= AM_CHORD; mode++) {
+            uint8_t walk = 0;
+            uint32_t seed = 0x1234567u;
+            rng_state = seed;
+            t->p[P_AMODE] = (int16_t)mode;
+            t->p[P_AOCT] = 2;
+            t->arp_walk = 0;
+            for (i = 0; i < 32u; i++) {
+                uint32_t live[65] = {60, 64, 67}, offline[65] = {60, 64, 67};
+                uint32_t a, b;
+                t->arp_idx = i;
+                a = arp_pick(t, live, 3);
+                b = arp_pick_from(mode, i, 2, &walk, offline, 3, &seed);
+                ok &= a == b && live[a] == offline[b] && walk == t->arp_walk && seed == rng_state;
+            }
+        }
+        bad += check("offline ARP selection matches live modes without changing live state", ok);
+    }
+
     setup();
     per = div_samples(2);
     bad += check("120 BPM: a 1/16 not a whole number of blocks (the case that drifted)", per % CTL != 0u);
@@ -89,7 +119,7 @@ int main(void)
     key_down(K_C4);
     bad += check("a key past a step's middle: nothing yet (the arp waits for the next step)", !t->arp_note);
     blocks(per / 4u / CTL + 2u);
-    bad += check("  then it plays, on the step", t->arp_note == 60u && t->seq_idx == 3u);
+    bad += check("  then it plays, on the step", t->arp_note == 61u && t->seq_idx == 3u);
     blocks(16u * 4u * per / CTL);
     bad += check("  4 bars on: on the steps", on_steps(t));
     bad += check("  every step a NOTE, none nudged", steps_ok(99, 0));
@@ -101,7 +131,7 @@ int main(void)
     t->p[P_AMODE] = AM_UP;
     key_down(K_C4);
     blocks(1);
-    bad += check("stopped: the arp starts with the key", t->arp_note == 60u);
+    bad += check("stopped: the arp starts with the key", t->arp_note == 61u);
     key_up(K_C4);
 
     /* (custom, 2026-11-20) a key held from before PLAY: the arp off the grid, REC from stop */
@@ -115,7 +145,7 @@ int main(void)
         blocks(per / CTL * 3u + per / CTL / 2u);  /* (the arp half a step into its own free time) */
         transport_req = 1;                         /* PLAY, armed */
         blocks(1);
-        ok = t->arp_note == 60u && t->seq_idx == 0u;
+        ok = t->arp_note == 61u && t->seq_idx == 0u;
         bad += check("held from before PLAY: the arp starts again with PLAY, from its first note, on step 0", ok);
         blocks(16u * per / CTL);
         for (i = 0; i < 16u; i++)
@@ -191,6 +221,57 @@ int main(void)
         bad += check("  let go: nothing more written", ui.cursor == n0);
         bad += check("  the arp's GATE the sequencer's", t->p[P_SGATE] == 64);
     }
+    {
+        setup();
+        transport_req = 2;
+        blocks(2);
+        song.rec = 1;
+        t->p[P_AMODE] = AM_CHORD;
+        t->p[P_VOICE] = V_POLY;
+        t->p[P_AOCT] = 1;
+        arp_pat[0].len = 2;
+        arp_pat[0].st[0] = AS_ON;
+        arp_pat[0].st[1] = AS_OFF;
+        go_page(GR_ROLL);
+        cursor_set(2);
+        frame();
+        t->nheld = 3;
+        t->held[0] = 0;
+        t->held[1] = 60;
+        t->held[2] = 64;
+        memset(held_key[0], 0, sizeof held_key[0]);
+        t->arp_idx = UINT32_MAX;
+        arp_spos[0] = 0;
+        arp_fire(t, 128);
+        bad += check("MIDI note zero remains an active ARP chord note", t->arp_note == 1u && note_gated(t, 0));
+        arp_step(t, 0, 128);
+        bad += check("ARP gate releases a chord rooted at MIDI note zero", !t->arp_note && !t->arp_ch[0] && !note_gated(t, 0));
+        arp_fire(t, 128);
+        frame();
+        bad += check("stopped ARP writes a whole chord and a rest to consecutive steps",
+                     t->step[2].time == ST_NOTE && t->step[2].n == 3 && !t->step[2].note[0] &&
+                     t->step[2].note[1] == 60 && t->step[2].note[2] == 64 &&
+                     t->step[3].time == ST_REST && !t->step[3].n && ui.cursor == 4);
+
+        arp_ui_step = ARP_NS - 1;
+        arp_step_knob(3, -1);
+        bad += check("ARP STEP edits the last visible step when the cursor is out of range",
+                     arp_pat[0].st[1] == AS_ON &&
+                     arp_pat[0].st[ARP_NS - 1] == AS_ON);
+    }
+    {
+        setup();
+        t->p[P_AMODE] = AM_CHORD;
+        t->p[P_VOICE] = V_POLY;
+        t->nheld = 2;
+        t->held[0] = 60;
+        t->held[1] = 64;
+        arp_fire(t, per / 2);
+        arp_fire(t, per / 2);
+        bad += check("fast live ARP advances once per chord",
+                     t->step[0].n == 2 && t->step[0].note[0] == 60 && t->step[0].note[1] == 64 &&
+                     t->step[1].n == 2 && t->step[1].note[0] == 60 && t->step[1].note[1] == 64);
+    }
     /* ARP 1/8 on 1/16 steps, playing: a note a step long, then a rest (its GATE 64 of 1/8: the whole 1/16) */
     {
         setup();
@@ -211,7 +292,7 @@ int main(void)
         blocks(2);
         song.rec = 0;
         t->p[P_AOCT] = 2;
-        go_page(GR_ARP);
+        go_page(GR_ARPSEQ);
         cursor_set(0);
         frame();
         press(B_REC);

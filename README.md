@@ -23,7 +23,7 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 
 **SELECT** adjusts tempo and **ALGORITHM** selects a track. **OCT− / OCT+** shows the Performance guides.
 
-Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound on the track. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Favorites and User are available alongside instrument categories.
+Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound. **ALGORITHM** also changes category while browsing and returns to track selection when the browser closes. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Favorites and User are available alongside instrument categories.
 
 Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 

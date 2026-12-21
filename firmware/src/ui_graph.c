@@ -1669,11 +1669,6 @@ static uint32_t graph_signature(void)
             h = (h ^ t->v[i].active << i) * 16777619u;
         h ^= (t->rr + 1u) * 40503u;
     }
-    if (pg->graph == GR_ARP || pg->graph == GR_ARP2) {   /* (Undertow U5) the notes held */
-        for (i = 0; i < t->nheld && i < 16u; i++)
-            h = (h ^ t->held[i]) * 16777619u;
-        h ^= (t->nheld + 1u) * 104729u;
-    }
     if (pg->graph == GR_BANK)                        /* (Undertow phase 5) the pool, the one picked (and the lists: below) */
         h = (h ^ (bank_gen() * 2654435761u + ui.bslot * 40503u + ui.bact * 7919u)) * 16777619u;   /* ((2.0) ACTION) */
     if (pg->graph == GR_SONG || pg->graph == GR_BANK) {   /* (Undertow phase 5) the lists, where each track is, what is
@@ -2673,6 +2668,10 @@ static void draw_graph(void)
     if (!ui.force && sig == ui.graph_sig)
         return;
     ui.graph_sig = sig;
+    if (!ui.home && !fr.on && pg->graph == GR_ARPSEQ) {
+        sheet_of(GR_ARPSEQ)->draw(t, c);
+        return;
+    }
     cv_begin(240, graph_h(), T_BG);
     if (UI_CRYPT_ART) {                                  /* (Undertow C3) CRYPT: stone in a double frame */
         cr_stone(3, 0, 234, (int32_t)graph_h(), T_SURF);
@@ -2776,7 +2775,6 @@ static void draw_graph(void)
         case GR_DXSND:                               /* (Undertow phase 7, 8; FM6 LAB) a sheet, from the panel's top */
         case GR_FMOP:
         case GR_FMALL:
-        case GR_ARPSTEP:                             /* ((custom) ARP STEP) */
             cv_oy = 0;
             sheet_of(pg->graph)->draw(t, c);
             break;
@@ -2835,11 +2833,6 @@ static void draw_graph(void)
         case GR_VOICE2:
             cv_oy = 0;
             graph_voice2(t, c);
-            break;
-        case GR_ARP:
-        case GR_ARP2:
-            cv_oy = 0;
-            graph_arp(t, c);
             break;
 #if UNDERTOW_SLICE
         case GR_SLICES:

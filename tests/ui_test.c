@@ -2094,9 +2094,6 @@ static int test_presets_knob(void)
                 sel_ok &= song.g[G_SLOT] == slot + 1 && same_snd && same_steps;
             } else if (g == GR_EVENTS) {   /* (AUTOMATION, U3: the list; its row) */
                 sel_ok &= same_snd && same_steps && ui.page == i;
-            } else if (g == GR_ARPSTEP) {  /* ((custom) ARP STEP: the step edited) */
-                sel_ok &= same_snd && same_steps && ui.page == i && arp_ui_step == 1u;
-                arp_ui_step = 0;
             } else {
                 snd_ok &= !same_snd && same_steps && ui.page == i && !ui.home;
                 hold(B_SAVE);
@@ -3996,7 +3993,7 @@ static int test_play_leds(void)
     ok = kb_map(t, 8) == 60u && play_leds() == (1u << 7 | 1u << 11);
     t->p[P_QUANT] = t->p[P_SCALE] = 0;
     bad += check("QNT SNAP: only the key of the note itself lights, not the keys rounding onto it", ok);
-    t->arp_note = 65;
+    t->arp_note = 66;
     bad += check("the ARP's note lights its key too", play_leds() == (1u << 7 | 1u << 11 | 1u << 12));
     t->arp_note = 0;
     events_block(div_samples((uint32_t)t->p[P_SDIV]) + CTL);
@@ -4986,7 +4983,7 @@ static int test_layer_knob_leak(void)
                         printf("ui:   leak: %s scenario %u page %s\n", B_NAME[LB[b]], sc,
                                pg < NPAGES ? PAGES[pg].title : "HOME");
                 }
-                if (b == 0u && pg < NPAGES && PAGES[pg].graph == GR_ARP && trk[0].p[P_AMODE] == lk_p[0][P_AMODE])
+                if (b == 0u && pg < NPAGES && PAGES[pg].graph == GR_ARPSEQ && trk[0].p[P_AMODE] == lk_p[0][P_AMODE])
                     arp_fx++;
             }
     bad += check("#39 FX / GLO / SCL / EDIT + KNOB 1..4, let go while turning: no page under the layer changes",
@@ -4994,20 +4991,21 @@ static int test_layer_knob_leak(void)
     /* the quiet time is short: KNOB 1 edits the page again 0.3 s after FX */
     ui_power_on();
     ret_set(RET_SNAP);
-    go_page(GR_ARP);
+    go_page(GR_ARPSEQ);
+    arp_seq_ui.row = 0;
     {
         int16_t m = TSEL->p[P_AMODE];
         btn_down(B_FX); frame(); turn(EN_K1, 4); btn_up(B_FX); frame();
         frames(320);
         turn(EN_K1, 1);
-        ok = TSEL->p[P_AMODE] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ARP");
+        ok = TSEL->p[P_AMODE] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ARP TO SEQUENCER");
     }
     bad += check("  0.3 s after FX is let go KNOB 1 is ARP MODE again; a knob turned with FX opened no FX page", ok);
     /* a tap of FX with a knob turned in that frame: a combo, no FX page */
     ui_power_on();
-    go_page(GR_ARP);
+    go_page(GR_ARPSEQ);
     btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
-    bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP") &&
+    bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP TO SEQUENCER") &&
                  TSEL->p[P_AMODE] == 0);
     return bad;
 }
@@ -6152,8 +6150,8 @@ static int test_solo(void)
     for (i = 0, was = passed = 0; i < 3000u && !passed; i++) {   /* the ARP plays E and goes on: the key's E with it */
         events_block(CTL);
         ok &= solo_on(t, E);
-        was |= t->arp_note == E;
-        passed = was && t->arp_note && t->arp_note != E;
+        was |= t->arp_note == E + 1u;
+        passed = was && t->arp_note && t->arp_note != E + 1u;
     }
     ok &= passed;
     key_up(CW);                                                   /* the white key first: nothing left in the ARP */
@@ -7824,7 +7822,7 @@ static int test_u4(void)
 static int test_u5(void)
 {
     static const char *const T[] = {"MOD", "VOICE", "VOICE 2", "DELAY", "REVERB",   /* ((custom) EDIT 1, 2: ANALOG's, retired) */
-                                    "CHORUS", "GLOBAL", "ARP", "ARP 2", "ENV 2", "DRIVE"};
+                                    "CHORUS", "GLOBAL", "ARP TO SEQUENCER", "ENV 2", "DRIVE"};
     int bad = 0, ok = 1;
     uint32_t i, h;
     smap_t m[12];
@@ -7840,13 +7838,13 @@ static int test_u5(void)
     h = graph_signature();
     song.g[G_DFDBK] = (int16_t)(song.g[G_DFDBK] + 10);
     ok &= graph_signature() != h;
-    go_title("ARP"); frame();
+    go_page(GR_ARPSEQ); frame();
     h = graph_signature();
-    TSEL->held[0] = 60; TSEL->nheld = 1;
+    TSEL->p[P_AMODE] = AM_UP;
     ok &= graph_signature() != h;
-    TSEL->nheld = 0;
-    bad += check("U5 V1: MOD, VOICE .. ARP 2 draw their own graphs (no scope), again when GLO's "
-                 "settings or the notes held change", ok);
+    TSEL->p[P_AMODE] = AM_OFF;
+    bad += check("U5 V1: MOD, VOICE and ARP TO SEQUENCER draw their own graphs (no scope), again when GLO's "
+                 "settings or ARP mode change", ok);
     {   /* (Undertow) the LFO graphs over 2 s as it runs: RATE's cycles, FADE's rise, PHASE's start; now walks, then scrolls */
         track_t *t = TSEL;
         int32_t x, n1 = 0, n2 = 0, p1, p2;

@@ -40,7 +40,7 @@ int main(void){
  bad+=check("MUTE: opening a menu cancels a pending tap",gn.targets==3&&!gn.muted);
  fresh_mute();gn_ui.held_keys=T0;scan_ms(T0,100);scan_ms(T0,1000);scan_ms(0,1100);
  bad+=check("MUTE: a key held before mode entry is ignored until released",!gn.muted&&gn.targets==3);
- fresh_mute();scan_ms(T0,100);gen_key(GN_WHITE[11]);scan_ms(T0,1000);scan_ms(0,1100);
+ fresh_mute();scan_ms(T0,100);gen_key(GN_WHITE[15]);scan_ms(T0,1000);scan_ms(0,1100);
  bad+=check("MUTE: CLEAR preserves an unfinished mute hold",gn.muted==1&&gn.targets==3);
  fresh_mute();project_t before,after;project_capture(&before);uint32_t rngBefore=rng_state;gn.muted=1;
  int down=mute_ramp(FS/2,1);bad+=check("MUTE: half a second reaches half volume with matching stereo sides",down&&gn.gain[0]>=16320&&gn.gain[0]<=16448);

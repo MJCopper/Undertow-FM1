@@ -91,6 +91,7 @@ static void draw_head_blocks(void)
     const track_t *t = TSEL;
     uint32_t rec = (song.rec >> song.sel) & 1u ? 2u : song.rec != 0u, id, sig;
     int msg = ui.msg_t || ui.layer;
+    int arp_hint = ui.hot_t && !ui.home && !ui.shift && !fr.on && cur_page()->graph == GR_ARPSEQ;
     char pos[12] = "1.1", b[8], pn[16], mk[16];      /* (stopped: PLAY starts from the top) */
     uint32_t s_k, s_at, s_n = lists.song && song.playing ? song_at(&s_k, &s_at) : 0u;   /* ((2.5, 2B) the song strip) */
     int32_t x, lx;
@@ -112,7 +113,7 @@ static void draw_head_blocks(void)
     sig = str_hash(str_hash(id * 31u + ic, pos), b) + (ui.msg_t ? str_hash(7u, ui.msg) : ui.layer * 7919u +
           (uint32_t)layer_locked() * 3u + (ui.layer == LAYER_PERF ? launch_mode() * 131u : 0u)) + (ui.bpm_t != 0) * 31u +
           (uint32_t)(song.octave + 8) * 11u +
-          (uint32_t)batt_shown() * 7777u + 0xB10C5u +
+          (uint32_t)batt_shown() * 7777u + 0xB10C5u + (uint32_t)arp_hint * 433u +
           str_hash(9u + (uint32_t)ui.home, head_title(pn)) +   /* (the title) */
           (mark ? str_hash(3u + song.sel, mk) : 0u) + project_mark() * 104729u +
           (s_n ? s_n * 31u + 240u * s_at / s_n * 7919u + s_k : 0u);
@@ -171,9 +172,12 @@ static void draw_head_blocks(void)
         head_msg(x, 236 - x);
     } else {                                           /* the page's title at the right, as the mockup's (HOME: the */
         int32_t r = HEAD_BAT_X - 4;                     /* project's name); the battery after it, at every level (#5), */
-        char h[16];                                     /* the octave or the song row before it while they matter */
+        char h[32];                                     /* the octave or the song row before it while they matter */
         draw_battery(HEAD_BAT_X);
-        str_cpy(h, head_title(pn), sizeof h);   /* ((U5) SHIFT's map) */
+        if (arp_hint)
+            text_fit(h, sizeof h, "OCT- CANCEL  OCT+ APPLY", &AF_S, r - lx - 5);
+        else
+            str_cpy(h, head_title(pn), 16);      /* ((U5) SHIFT's map) */
         x = r;
         if (h[0]) {
             GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");

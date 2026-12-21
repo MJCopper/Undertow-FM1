@@ -585,9 +585,9 @@ typedef struct track {
     /* arp runtime */
     uint32_t arp_pos;            /* q8 samples into the current arp step */
     uint32_t arp_idx;
-    uint8_t arp_note;            /* sounding arp note, 0 = none */
+    uint8_t arp_note;            /* sounding arp pitch + 1, 0 = none */
     uint8_t arp_walk;            /* WALK: the place in the note list it stands on */
-    uint8_t arp_ch[3];           /* CHORD: the other notes sounding with arp_note, 0 = none */
+    uint8_t arp_ch[3];           /* CHORD: other sounding pitches + 1, 0 = none */
     uint8_t arp_odd;             /* (Undertow) the arp step running is an odd one of the grid (SWING: seq.c arp_step) */
     uint32_t arp_off;            /* q8 sample time of its note-off */
     /* sequencer */
@@ -665,6 +665,22 @@ typedef struct {
 
 static track_t trk[NTRK];        /* the instrument: six parts */
 static song_t song;
+static uint8_t trk_pid[NTRK] __attribute__((section(".pool")));
+static volatile uint8_t arp_keys_page;
+static uint8_t arp_seq_profile[NTRK];
+static step_t eu_from[NSTEP] __attribute__((section(".pool")));
+static struct {
+    volatile uint8_t active;       /* 0 cancelled, 1 published, 2 generating */
+    uint8_t track, pid, len, engine;
+} arp_preview;
+static const step_t *arp_preview_steps(const track_t *t)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    if (arp_preview.active == 1u && !project_transfer_busy && k < NTRK && k == arp_preview.track && trk_pid[k] == arp_preview.pid &&
+        t->p[P_SLEN] == arp_preview.len && t->eng_req == arp_preview.engine && !(song.rec & (1u << k)))
+        return eu_from;
+    return t->step;
+}
 static uint8_t ui_cpu;           /* the load (%) the MENU shows: taken at each frame's start (main.c), so a frame draws one
                                   * value ((Undertow Studio) the cast's F tells the copy) */
 /* the selected track. (Undertow 2.0) A pointer kept with song.sel, so a use is a load, not song.sel times the track's

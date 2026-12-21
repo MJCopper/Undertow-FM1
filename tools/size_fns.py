@@ -31,7 +31,9 @@ SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "u
               # (#92) control code, not sound: MIDI LEARN, the launches' main-loop side, THROW, the chord follow, main()
               "midi_learn.c", "launch.c", "throw.c", "follow.c", "undertow.c",
               # (custom) the fork's: ARP STEP's page, the screen mirror, the retired engines' conversions
-              "ui_arp.c", "mirror.c", "retire.c", "generative.c", "ui_generative.c", "ui_generative_graph.c", "project_patterns.c"]
+              "ui_arp.c", "ui_arp_seq.c", "ui_preset_browser.c", "ui_controls.c", "ui_control_dispatch.c", "mirror.c", "retire.c", "generative.c",
+              "ui_generative.c", "ui_generative_graph.c", "project_patterns.c",
+              "cast.c", "editor_project_file.c", "editor_samples.c", "smk_ui.c"]
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
@@ -89,19 +91,25 @@ def isr_reach(ir):
 # whose frame would grow 856 B on the deepest path), and three helpers of other functions that are smaller out of
 # line (OUT_OF_LINE)
 GIANTS = ("draw_graph", "ui_input", "ed_handle", "ui_draw_page", "fm_draw", "edit_param",
-          "draw_layer", "layer_keys", "draw_menu", "take_commit", "draw_foot", "graph_tracks", "gen_draw")
+          "draw_layer", "layer_keys", "draw_menu", "take_commit", "draw_foot", "graph_tracks", "gen_draw",
+          "arp_seq_refresh", "layer_key", "ed_backup_handle", "draw_columns", "pb_turn", "pb_preview")
 KEEP_INLINE = ("midi_pc_poll", "unit_g_poll", "graph_follow", "scr_input", "rec_clear_poll",
                "graph_events", "graph_slots", "graph_user", "graph_global", "graph_flt",
                "fm_algo", "fm_scroll", "fm_pitch", "fm_sim", "fm_keys",
                "up_parse", "ed_smp_erase", "autosave_hold", "ed_project_handle", "ed_motion_reply", "ed_menu_handle",
                "gen_value", "gen_label", "project_save", "song_knob", "feel_turn", "tracks_edit", "menu_head", "mt_follow", "layer_perf", "mute_keys")
-OUT_OF_LINE = ("draw_column_tall", "ed_bk_capture", "ev_oct")
+OUT_OF_LINE = ("draw_column_tall", "ed_bk_capture", "ev_oct", "draw_column",
+               "ne_dash", "ne_ramp", "ne_hgrad", "qk_dots", "qk_corners", "note_line", "cr_sword", "cr_leader", "eng_abbr", "cr_spritez")
 IR_CALL = re.compile(r"\bcall [^@\n]*@\"?([\w.]+)\"?\(")
 # ((custom) ~5 KB) a note's start in the sound code: the engines' note-ons and -offs, DRUM's and DRUM-X's triggers, a
 # voice's and the transport's start. An interrupt runs them, but once a note, never a sample: built for size like the
 # main loop (their renders, blocks and per-sample helpers keep -Os, the sound bit for bit as before)
 NOTE_FNS = re.compile(r"_(trigger|trigger_m|note_on|note_off)$|^(hh|hat|clap|kboom|scrak|ssnap|voice|seq|perf_buf|perf|"
                       r"slicer)_start$")
+
+
+SEQ_NOTE_EVENTS = ("arp_fire", "arp_record", "arp_finish", "arp_list", "arp_onto_grid",
+                   "rec_idx", "rec_put", "rec_note", "rec_release")
 
 
 def giant_helpers(ir):
@@ -117,7 +125,7 @@ def giant_helpers(ir):
 def main(src, dst):
     ir = Path(src).read_text()
     isr = isr_reach(ir)
-    notes = {m.group(2) for m in IR_DEF.finditer(ir) if NOTE_FNS.search(m.group(2))}
+    notes = {m.group(2) for m in IR_DEF.finditer(ir) if NOTE_FNS.search(m.group(2)) or m.group(2) in SEQ_NOTE_EVENTS}
     names, hit = (size_names() - isr) | notes, set()
     out = giant_helpers(ir) & names
 

@@ -503,7 +503,6 @@ static void tl_cook_notes(track_t *t, uint32_t len, uint32_t g)
  * as it opened are its own copy (eu_from; the undo copy is the next load's, a MIDI Program Change or the editor's on
  * another track meanwhile), and it stays on the track it opened on */
 static struct { uint8_t on, hits, steps, rot, trk; } eu;
-static step_t eu_from[NSTEP] __attribute__((section(".pool")));   /* the steps as EUCLID opened (the pool: .bss is tight) */
 static track_t *eu_track(void) { return &trk[eu.trk % NTRK]; }
 static int eu_hit(uint32_t i)                           /* step i (0..) of the cycle repeated, turned by rot */
 {

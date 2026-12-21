@@ -8,7 +8,7 @@ Performance changes are temporary. Source steps, sound parameters, song lists, p
 
 ## Keyboard
 
-Key names refer to the physical keyboard, regardless of octave transpose. Press OCT−/OCT+ to cycle through the keyboard guide, controls/legend guide and Performance view. SELECT adjusts tempo and ALGORITHM selects tracks. On the Performance view, turn PRESETS to open the sound browser for the selected track. Inside the browser, SELECT chooses a category and PRESETS auditions a sound on the track. OCT+ or three seconds of inactivity keeps it. OCT− restores the original sound. Playback continues while you browse.
+Key names refer to the physical keyboard, regardless of octave transpose. Press OCT−/OCT+ to cycle through the keyboard guide, controls/legend guide and Performance view. SELECT adjusts tempo and ALGORITHM selects tracks. On the Performance view, turn PRESETS to open the sound browser for the selected track. Inside the browser, SELECT or ALGORITHM chooses a category and PRESETS auditions a sound on the track. Each category remembers its selected sound until the browser closes. OCT+ or three seconds of inactivity keeps it. OCT− restores the original sound. Playback continues while you browse.
 
 | Key | Action |
 | --- | --- |
@@ -20,9 +20,9 @@ Key names refer to the physical keyboard, regardless of octave transpose. Press 
 | G4 | Add one FILL bar, up to the selected LENGTH |
 | A4 | Add one BREAK bar, up to LENGTH; fade targeted tracks down/up over 0.5 s |
 | B4 | LOCK / unlock the current deterministic variation |
-| C5 | CLEAR EFFECTS: zero RHYTHM, MELODY, DYNAMICS and SPACE only |
+| C5 | Toggle FORM and ROLES settings |
 | D5 / E5 / F5 | Select both leads / drums / all tracks |
-| G5 | Toggle FORM and ROLES settings |
+| G5 | CLEAR EFFECTS: zero RHYTHM, MELODY, DYNAMICS and SPACE only |
 | SELECT encoder | Adjust tempo (BPM shown at bottom centre) |
 | OCT− / OCT+ | Cycle the two manual pages and Performance view |
 | SAV | Open the ordinary save/project screen; hold retains normal undo behavior |
@@ -72,7 +72,7 @@ stutters. BUILD's combined filter-depth issue is still under investigation.
 
 SPACE Throw and Reverb keep fine control near zero and reach the maximum send at 100%. Gate, delay feedback and stereo motion retain their existing ranges and response.
 
-C5 Clear Effects resets only the sixteen RHYTHM, MELODY, DYNAMICS and SPACE
+G5 Clear Effects resets only the sixteen RHYTHM, MELODY, DYNAMICS and SPACE
 controls and invalidates their generated-event cache. It preserves mutes and
 fade progress, targeted and selected tracks, BPM, presets, roles/protection,
 FORM settings, LOCK, active/queued cues and the current transport position.
@@ -123,7 +123,7 @@ Seven-pixel-wide note markers use each track's colour:
 
 Dim outlines show unplayed source notes; horizontal lines show ties. Each track shows its own sixteen-step page. History clears on edits, source replacement, project loading and Performance cleanup. Pitch arrows are derived for display without changing playback or adding audio processing.
 
-The six lanes replace the former VIEW/STEP line and separate selected-track family graphic. The family title is centred below the lanes in the same yellow AF_M font as MAIN/INTRO; the four knob labels/values/bars remain below it. Effect labels and bars match the physical knobs: K1 green, K2 yellow, K3 orange and K4 red. Values remain white for readability. LOCK/VARY, cue length, meter and HOLD/FOLLOW sit at the bottom right. The selected track’s preset name remains at the bottom left and truncates when needed to leave a gap before the centred BPM. Row heights and track/control positions are unchanged. OCT−/OCT+ open two help pages containing the keyboard map, control explanations and graphical marker legend. ALGORITHM selects any of the six tracks using the normal track selector without changing variation targets; PRESETS uses the normal sound list for that track. C5 Clear Transforms, B4 Vary/Lock, G5 Form/Roles and the four family keys remain fully lit.
+The six lanes replace the former VIEW/STEP line and separate selected-track family graphic. The family title is centred below the lanes in the same yellow AF_M font as MAIN/INTRO; the four knob labels/values/bars remain below it. Effect labels and bars match the physical knobs: K1 green, K2 yellow, K3 orange and K4 red. Values remain white for readability. LOCK/VARY, cue length, meter and HOLD/FOLLOW sit at the bottom right. The selected track’s preset name remains at the bottom left and truncates when needed to leave a gap before the centred BPM. Row heights and track/control positions are unchanged. OCT−/OCT+ open two help pages containing the keyboard map, control explanations and graphical marker legend. ALGORITHM selects any of the six tracks using the normal track selector without changing variation targets; PRESETS uses the normal sound list for that track. G5 Clear Transforms, B4 Vary/Lock, C5 Form/Roles and the four family keys remain fully lit.
 
 Fresh note activity can refresh at 30 Hz; envelope-only animation stays capped at 15 Hz. Note events are coalesced into the latest snapshot rather than queued. Marker rendering avoids drawing source outlines underneath played or skipped markers and shares colour calculations across each lane. A normal animated update redraws the top 152 rows in two canvas strips. Fresh note-only frames between full lane refreshes redraw just the 152 × 120 note-grid area, halving transferred pixels for those frames and reusing labels, meters and controls. Full control changes draw 240 rows. The bounded post-trigger history, source preservation, dedicated variation RNG and audio rendering are unchanged. Display snapshots copy source pitches under the IRQ guard, then derive pitch arrows after releasing it. No drawing runs with interrupts disabled.
 

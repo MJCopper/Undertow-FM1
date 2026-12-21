@@ -485,6 +485,8 @@ static void ed_arp(const uint8_t *f, uint32_t n)
     }
     P = &arp_pat[k];
     if (na > 1u) {
+        if (arp_preview.active && arp_preview.track == k)
+            arp_preview.active = 0;
         P->len = a[1];
         for (i = 0; i < ARP_NS; i++) {
             P->tr[i] = (int8_t)((int32_t)a[2u + i] - 24);
@@ -737,6 +739,8 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             return;
         st = &TSEL->step[a[0]];
         if (cmd == ED_STEP_SET && na >= 9u) {
+            if (arp_preview.active && arp_preview.track == song.sel)
+                arp_preview.active = 0;
             ed_step_put(st, a + 1, na - 1u);
             gen_vis_clear(song.sel);
         }
@@ -1072,6 +1076,8 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             return;
         st = &trk[a[0]].step[a[1]];
         if (na >= 10u) {
+            if (arp_preview.active && arp_preview.track == a[0])
+                arp_preview.active = 0;
             ed_step_put(st, a + 2, na - 2u);
             gen_vis_clear(a[0]);
             gn.event_valid[a[0]]=0;

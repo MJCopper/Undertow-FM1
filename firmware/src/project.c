@@ -588,6 +588,8 @@ static int project_restore_runtime(const project_t *input)
     transport_req = 2;
     panic_req = (1u << NTRK) - 1u;
     fm1_irq_off();                                      /* the audio ISR must not see half a project */
+    arp_preview.active = 0;
+    memset(arp_seq_profile, 0, sizeof arp_seq_profile);
     seq_stop();
     gen_exit();
     launch_drop();                                      /* (Undertow) the bank's staged patterns: not over it (launch.c) */

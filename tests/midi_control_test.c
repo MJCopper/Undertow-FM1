@@ -178,7 +178,7 @@ static uint32_t arp_ext_run(uint32_t ms)       /* Start, tap 60 (latched), clock
 {
     uint32_t i;
     clock_packet(1, 0xFA, ms); queued(0x90, 60, 100, 1); queued(0x80, 60, 0, 1);
-    for (i = 0; i < 400 && trk[0].arp_note != 72; i++) clock_packet(1, 0xF8, ms + i * 21u);
+    for (i = 0; i < 400 && trk[0].arp_note != 73; i++) clock_packet(1, 0xF8, ms + i * 21u);
     return ms + i * 21u;
 }
 static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no MIDI */
@@ -190,7 +190,7 @@ static int arp_ext_stop_test(void)
 {
     int bad = 0; uint32_t ms, i, off;
     arp_latch(1); ms = arp_ext_run(10);
-    bad += check("ARP HOLD on the external clock plays the upper octave", trk[0].arp_note == 72 && gate_note(&trk[0], 72));
+    bad += check("ARP HOLD on the external clock plays the upper octave", trk[0].arp_note == 73 && gate_note(&trk[0], 72));
     clock_packet(1, 0xFC, ms + 5); idle_ms(2000);
     bad += check("external Stop ends the sounding ARP note", !trk[0].arp_note && !gate_note(&trk[0], 72) && !gate_note(&trk[0], 60));
     bad += check("external Stop keeps the latched HOLD chord", trk[0].nheld == 1u && trk[0].held[0] == 60u);
@@ -200,16 +200,16 @@ static int arp_ext_stop_test(void)
     arp_latch(1); arp_ext_run(10); idle_ms(2000);
     bad += check("a lost external clock stops the transport and ends the ARP note", !song.playing && !trk[0].arp_note && !gate_note(&trk[0], 72));
     arp_latch(1); queued(0x90, 64, 100, 1); queued(0x80, 64, 0, 1);
-    bad += check("a tap while the external transport is stopped sounds", trk[0].arp_note == 64);
+    bad += check("a tap while the external transport is stopped sounds", trk[0].arp_note == 65);
     idle_ms(2000);
     bad += check("its ARP gate still ends in real time", !trk[0].arp_note && !gate_note(&trk[0], 64));
     arp_latch(0); transport_req = 1; events_block(CTL); queued(0x90, 60, 100, 1); queued(0x80, 60, 0, 1);
-    for (i = 0; i < 4000 && trk[0].arp_note != 72; i++) events_block(CTL);
+    for (i = 0; i < 4000 && trk[0].arp_note != 73; i++) events_block(CTL);
     off = trk[0].arp_off;
     transport_req = 2; events_block(CTL);
-    bad += check("internal clock: STOP leaves the free-running ARP note to its gate", trk[0].arp_note == 72 && gate_note(&trk[0], 72) && trk[0].arp_off == off - CTL);
-    for (i = 0; i < 4000 && (!trk[0].arp_note || trk[0].arp_note == 72); i++) events_block(CTL);
-    bad += check("internal clock: the ARP keeps stepping after STOP", trk[0].arp_note && trk[0].arp_note != 72 && trk[0].nheld == 1u);
+    bad += check("internal clock: STOP leaves the free-running ARP note to its gate", trk[0].arp_note == 73 && gate_note(&trk[0], 72) && trk[0].arp_off == off - CTL);
+    for (i = 0; i < 4000 && (!trk[0].arp_note || trk[0].arp_note == 73); i++) events_block(CTL);
+    bad += check("internal clock: the ARP keeps stepping after STOP", trk[0].arp_note && trk[0].arp_note != 73 && trk[0].nheld == 1u);
     return bad;
 }
 /* USB-MIDI back-pressure: full 64-byte bulk packets (16 events) faster than the audio ISR drains the ring are

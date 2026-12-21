@@ -1073,7 +1073,7 @@ static void setup(int s)
         arp_pat[TSEL - trk].st[2] = AS_OFF; arp_pat[TSEL - trk].st[4] = AS_STACC; arp_pat[TSEL - trk].st[8] = AS_STACC;
         arp_spos[TSEL - trk] = 3;
         arp_ui_step = 4;
-        go_page(GR_ARPSTEP); ui.hot_col = 2; ui.hot_t = 30; break;
+        go_page(GR_ARPSEQ); arp_seq_ui.row = 3; ui.hot_col = 2; ui.hot_t = 30; break;
     case S_ARP_PAT:                                  /* (custom) ARP's graph showing ARP STEP's pattern */
         TSEL->p[P_AMODE] = 1;
         TSEL->held[0] = 60; TSEL->held[1] = 64; TSEL->held[2] = 67; TSEL->nheld = 3;
@@ -1084,7 +1084,7 @@ static void setup(int s)
         arp_pat[TSEL - trk].st[2] = AS_OFF; arp_pat[TSEL - trk].st[4] = AS_STACC; arp_pat[TSEL - trk].st[8] = AS_STACC;
         arp_spos[TSEL - trk] = 3;
         arp_ui_step = 4;
-        go_page(GR_ARP); ui.hot_col = 1; ui.hot_t = 30; break;
+        go_page(GR_ARPSEQ); ui.hot_col = 1; ui.hot_t = 30; break;
     case S_SYNTH_A: case S_SYNTH_B:                   /* (custom) SYNTH's pages: WAVE SCAN */
         set_engine_of(TSEL, ENGI_SYNTH);
         apply_preset_to(TSEL, 5);

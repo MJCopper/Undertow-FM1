@@ -274,7 +274,7 @@ static uint32_t arp_run(track_t *t, uint32_t steps)  /* the notes of `steps` arp
     uint32_t period = div_samples((uint32_t)t->p[P_ARATE]), i;
     for (i = 0; i < steps && i < 8u; i++) {
         arp_tick(t, t->arp_pos == ARP_START ? 0u : period);   /* (the first key: its step on the grid's line, now) */
-        arp_seen[i] = t->arp_note;
+        arp_seen[i] = t->arp_note ? t->arp_note - 1u : 0;
     }
     return steps;
 }

@@ -106,7 +106,7 @@ static int layer_allowed(void) { return !ui.menu && !ui.confirm && !ui.uboot && 
 static uint32_t ly_bit(uint32_t l) { return 1u << panel.btn[LAYERS[l].btn]; }
 /* a layer's button held opens it, on every page ((Undertow U2) SEQ's too); REC's never (it arms on its press: SHIFT + REC) */
 static int ly_avail(uint32_t l) { return l != LAYER_REC; }
-static uint32_t ly_down(uint32_t l) { return l && ((fm1_in.buttons & ly_bit(l)) != 0u || ui.lock == l); }   /* (locked: held) */
+static uint32_t ly_down(uint32_t l) { return l && ((control_buttons() & ly_bit(l)) != 0u || ui.lock == l); }   /* (locked: held) */
 static uint32_t layer_bits(void)
 {
     uint32_t l, m = 0;
@@ -130,7 +130,7 @@ static uint32_t layer_held(void) { return ui.ly && ly_down(ui.ly) && layer_allow
 static void layer_masks(void)
 {
     uint32_t m = !layer_allowed() || (ui.ly && (ui.ly_t0 & LY_DEAD)) ? 0u
-               : ui.ly ? ly_bit(ui.ly) : layer_bits() & ~fm1_in.buttons;
+               : ui.ly ? ly_bit(ui.ly) : layer_bits() & ~control_buttons();
     kb_mask = m;
     perf_mask = m & ly_bit(LAYER_FX);
     kb_lock = (uint8_t)(m && ui.lock ? 1u | (ui.lock == LAYER_FX ? 2u : 0u) : 0u);   /* (no button held: the ISR's) */
@@ -189,13 +189,13 @@ static void layer_let_go(uint32_t quiet)
  * (held + a key stores), so it stays open */
 static void layer_lock_input(uint32_t pressed)
 {
-    uint32_t keep = 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP] |
-                    (ui.lock == LAYER_PERF && perf_scenes() ? 1u << panel.btn[B_SAVE] : 0u);
+    uint32_t keep = control_button_bit(B_PLAY) | control_button_bit(B_REC) | control_button_bit(B_OCTDN) | control_button_bit(B_OCTUP) |
+                    (ui.lock == LAYER_PERF && perf_scenes() ? control_button_bit(B_SAVE) : 0u);
     if (!ui.lock)
         return;
     if (pressed & ly_bit(ui.lock))
         ui.lock = 0;
-    else if (pressed & ~keep & ~(1u << panel.btn[B_HOME]))
+    else if (pressed & ~keep & ~(control_button_bit(B_HOME)))
         layer_let_go(1);
 }
 static int layer_locked(void) { return ui.lock && ui.layer == ui.lock; }   /* (the map's header: the lock's mark) */
@@ -604,7 +604,7 @@ static void layer_key(uint32_t l, uint32_t k)
             rec_key(p);
     } else if (l == LAYER_PERF) {                       /* (Undertow) the white keys: the list's A..P or (KEYS SCENE) the */
         if (!key_black(k) && p < BANK_SLOTS && perf_scenes())   /* scenes, SAVE held: stored (bank.c); the black */
-            scene_key(p, (fm1_in.buttons >> panel.btn[B_SAVE]) & 1u);   /* keys 1..6 the tracks' MUTEs, staged */
+            scene_key(p, (control_buttons() >> panel.btn[B_SAVE]) & 1u);   /* keys 1..6 the tracks' MUTEs, staged */
         else if (!key_black(k) && p < BANK_SLOTS)
             perf_slot_key(k, p);                        /* ((2.0) the black keys: mute_keys) */
     } else if (l == LAYER_SEQ) {
@@ -689,7 +689,7 @@ static void layer_knob(uint32_t k, int32_t s)
  * as in every layer (Undertow #183: locked, PLAY restarted and never stopped) */
 static int layer_play(void)
 {
-    if (layer_open() != LAYER_GLO || !(fm1_in.buttons & ly_bit(LAYER_GLO)))
+    if (layer_open() != LAYER_GLO || !(control_buttons() & ly_bit(LAYER_GLO)))
         return 0;
     if (song.g[G_CLOCK] && song.playing) {
         ui_message("RESTART: CLOCK EXTERNAL");
@@ -710,7 +710,7 @@ static int layer_play(void)
  * before oct_taps and layer_oct read it (else the press was nobody's: no put back / ALL OFF, no octave) */
 static void layer_oct_open(uint32_t pressed)
 {
-    uint32_t l = ui.ly, oct = 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
+    uint32_t l = ui.ly, oct = control_button_bit(B_OCTDN) | control_button_bit(B_OCTUP);
     if ((pressed & oct) && l && !(ui.ly_t0 & (LY_OPEN | LY_DEAD)) && layer_held() &&
         (LAYERS[l].kind == LK_SET || (l == LAYER_FX && perf_latch_on))) {
         ui.ly_t0 |= LY_OPEN | LY_COMBO;
@@ -779,7 +779,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
             ui_message("UNDONE: SCALE");
         }
     }
-    lys.oct &= (uint8_t)(((fm1_in.buttons >> dn) & 1u) | ((fm1_in.buttons >> up) & 1u) << 1);
+    lys.oct &= (uint8_t)(((control_buttons() >> dn) & 1u) | ((control_buttons() >> up) & 1u) << 1);
     return oct & ~mine;
 }
 
@@ -1507,7 +1507,7 @@ static void draw_shift(void)
     cv_blit(0, Y_GRAPH);
     cv_begin(240, foot_h(), T_BG);
 #if BOARD_SMK37
-    if (!((fm1_in.buttons >> panel.btn[B_HOME]) & 1u))   /* (KNOB BANK's SHIFT: let go, nothing) */
+    if (!control_button_held(B_HOME))   /* (KNOB BANK's SHIFT: let go, nothing) */
         cv_free_hint(8, foot_line_y(), "SHIFT", T_MID, T_BG, 110);
     else
 #endif

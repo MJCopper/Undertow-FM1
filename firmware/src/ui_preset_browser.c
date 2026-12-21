@@ -75,9 +75,10 @@ static void pb_rows(unsigned first, pb_ref_t *rows, unsigned n)
 
 /* One browser session owns one reversible sound. Runtime voices and the
  * sequencer keep running, and automation events are never rewritten here. */
+static uint8_t pb_fm6_patch[FP_SIZE + 1u], pb_fm6_own[FM6_PACKED];
 static struct {
-    int16_t values[P_COUNT];
-    uint8_t patch[FP_SIZE + 1u], own[FM6_PACKED];
+    /* The sound parameters use the same signed byte range as user presets. */
+    int8_t values[P_COUNT];
     dx_lane_t kit[DV_NLANE];
     uint8_t engine, preset, user, slot, own_ok, revision, active;
     pb_ref_t ref;
@@ -92,7 +93,7 @@ static int pb_still_audible(void)
 
 static int pb_same_context(void)
 {
-    return pb.track == song.sel && pb.users == up_gen && pb_still_audible() &&
+    return pb.track == song.sel &&
            pb.page == ui.page && pb.home == ui.home && pb.performance == gn.visible;
 }
 
@@ -109,8 +110,8 @@ static void pb_restore_sound(track_t *t)
     t->user = pb_original.user;
     memcpy(dx_kit_of(t), pb_original.kit, sizeof pb_original.kit);
     if (t->eng_req == ENGI_FM6 || pb.engine == ENGI_FM6) {
-        fm6_set_patch(k, pb_original.patch);
-        memcpy(fm6_own[k], pb_original.own, sizeof pb_original.own);
+        fm6_set_patch(k, pb_fm6_patch);
+        memcpy(fm6_own[k], pb_fm6_own, sizeof pb_fm6_own);
         fm6_slot[k] = pb_original.slot;
         fm6_own_ok = (uint8_t)((fm6_own_ok & ~bit) | pb_original.own_ok);
     }
@@ -142,15 +143,23 @@ static void pb_preview(void)
     track_t *t = &trk[pb.track];
     unsigned k = pb.track;
     if (!pb_original.active) {
-        for (unsigned i = 0; i < P_COUNT; i++)
-            pb_original.values[i] = motion_base_value(t, i);
+        for (unsigned i = 0; i < P_COUNT; i++) {
+            if (param_kept(i))
+                continue;
+            int16_t value = motion_base_value(t, i);
+            if (value < -128 || value > 127) {
+                motion_unguard(guard);
+                return;
+            }
+            pb_original.values[i] = (int8_t)value;
+        }
         pb_original.engine = t->eng_req;
         pb_original.preset = t->preset;
         pb_original.user = t->user;
         pb_original.slot = fm6_slot[k];
         pb_original.own_ok = fm6_own_ok & (1u << k);
-        memcpy(pb_original.patch, fm6_patch[k], sizeof pb_original.patch);
-        memcpy(pb_original.own, fm6_own[k], sizeof pb_original.own);
+        memcpy(pb_fm6_patch, fm6_patch[k], sizeof pb_fm6_patch);
+        memcpy(pb_fm6_own, fm6_own[k], sizeof pb_fm6_own);
         memcpy(pb_original.kit, dx_kit_of(t), sizeof pb_original.kit);
         motion_restore(t);
     } else {
@@ -175,7 +184,7 @@ static void pb_close(int load)
     if (!pb.open)
         return;
     uint32_t guard = motion_guard();
-    int commit = load && pb_same_context() && pb_original.active;
+    int commit = load && pb_same_context() && pb.users == up_gen && pb_original.active;
     if (pb_original.active && pb_still_audible()) {
         track_t *t = &trk[pb.track];
         pb_restore_sound(t);
@@ -247,7 +256,8 @@ static void pb_turn(int steps)
     pb.row[cat] = (uint16_t)(((int32_t)pb.row[cat] + steps % count + count) % count);
     pb.at = fm1_ms;
     pb.dirty = 1;
-    pb_preview();
+    if (steps)
+        pb_preview();
 }
 
 static void pb_select(int steps)

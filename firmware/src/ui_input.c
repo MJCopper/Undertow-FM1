@@ -1,5 +1,10 @@
 static uint32_t gen_active_bit(void);
 static uint32_t gen_leds(uint32_t *breath);
+static int arp_seq_page(void);
+static void arp_seq_off(void);
+static int arp_seq_valid(void);
+static void arp_seq_close(int apply);
+static void arp_seq_poll(void);
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Undertow UI input: LEDs, knobs and buttons, SEQ step entry, panel setup. */
@@ -81,7 +86,7 @@ static uint32_t layer_open(void);
  * or a layer let them go too. Up to MOM_LFO values at a time ("MOMENTARY FULL" past them: the turn does nothing) */
 static int mom_down(void)                              /* LFO held where its turns are momentary */
 {
-    return ((fm1_in.buttons >> panel.btn[B_LFO]) & 1u) && !ui.menu && !ui.confirm && !name_on() && !ui.layer && !ui.uboot;
+    return control_button_held(B_LFO) && !ui.menu && !ui.confirm && !name_on() && !ui.layer && !ui.uboot;
 }
 /* KNOB k turned s with LFO held: 1 = taken (a momentary value, or refused full), 0 = not a momentary value (the turn
  * goes as ever: the column picks, steps, acts) */
@@ -246,10 +251,10 @@ static uint32_t play_leds(void)
     for (i = 0; i < n; i++)
         s[i] = t->seq_notes[i];
     if (t->arp_note)
-        s[n++] = t->arp_note;
+        s[n++] = t->arp_note - 1u;
     for (i = 0; i < 3u; i++)                            /* (the ARP's CHORD) */
         if (t->arp_ch[i])
-            s[n++] = t->arp_ch[i];
+            s[n++] = t->arp_ch[i] - 1u;
     for (k = 0; n && k < 27u; k++) {
         note = kb_map(t, k);
         for (i = 0, hit = 0; i < n; i++)
@@ -381,7 +386,7 @@ static void smk_leds_out(const uint8_t *nl, const uint8_t *nd, const uint8_t *nb
     uint32_t i;
     for (i = 0; i < SMK_NLED; i++)
         fm1_led_key(i, (int)(((nl[i >> 3] | nb[i >> 3]) >> (i & 7u)) & 1u));
-    fm1_led_key(SMK_BTN_KNOB_BANK, (int)((fm1_in.buttons >> SMK_BTN_KNOB_BANK) & 1u));
+    fm1_led_key(SMK_BTN_KNOB_BANK, (int)((control_buttons() >> SMK_BTN_KNOB_BANK) & 1u));
     fm1_led_key(SMK_BTN_FADER_BANK, smk_fbank != 0u);
     smk_pads_out(nl, nd, nb, nm);
 }
@@ -1822,26 +1827,6 @@ static void act_do(void)
     }
 }
 
-/* OCT- / OCT+ where they answer (the dialogs, the menu, action pages): on release, and only a press
- * that began there; both down together (UPDATE MODE, main.c) is no tap. Bit 0 OCT-, bit 1 OCT+ */
-static uint32_t oct_taps(uint32_t pressed, int here)
-{
-    static uint8_t down, chord;
-    uint32_t dn = panel.btn[B_OCTDN], up = panel.btn[B_OCTUP];
-    uint32_t now = ((fm1_in.buttons >> dn) & 1u) | ((fm1_in.buttons >> up) & 1u) << 1, tap;
-    if (here)
-        down |= (uint8_t)(((pressed >> dn) & 1u) | ((pressed >> up) & 1u) << 1);
-    if (now == 3u)
-        chord = 1;
-    tap = down & ~now;
-    down &= (uint8_t)now;
-    if (chord) {
-        tap = 0;
-        chord = now != 0u;
-    }
-    return tap;
-}
-
 /* (2.0, #25) step entry opening on step i where notes go on (through it, or its own per note): its own notes go, with
  * the steps they go on (the keys write it); the notes going on through it stay (a note entered over a long one overlaps
  * it). Kept unfolded for the keys */
@@ -1919,29 +1904,29 @@ static void seq_entry(uint32_t pressed)
  * here are let go */
 static void arp_entry(void)
 {
-    static uint8_t rd[NTRK];
-    static uint32_t seen_ms;
     track_t *t = TSEL;
-    uint32_t k = song.sel, len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u, n;
-    if (k >= NTRK)
-        return;
-    if (!seen_ms || fm1_ms - seen_ms > 100u)           /* (not here a moment ago, or never: what was queued */
-        rd[k] = arp_rqn[k];                             /* meanwhile goes) */
-    seen_ms = fm1_ms | 1u;
-    while (rd[k] != arp_rqn[k]) {
+    unsigned len = (unsigned)clamp(t->p[P_SLEN], 1, NSTEP);
+    for (;;) {
+        uint32_t guard = motion_guard();
+        if (song.playing || arp_qtrack != song.sel + 1u || arp_qread == arp_qwrite) {
+            motion_unguard(guard);
+            break;
+        }
+        arp_event_t event = arp_rq[arp_qread++ & 15u];
+        motion_unguard(guard);
         step_t *st = &t->step[ui.cursor % len];
-        n = arp_rq[k][rd[k]++ & 15u];
-        if (t->p[P_SGATE] != t->p[P_AGATE]) {           /* (a step each: the arp's GATE is the steps') */
+        if (t->p[P_SGATE] != t->p[P_AGATE]) {
             t->p[P_SGATE] = t->p[P_AGATE];
             motion_capture(t, P_SGATE, t->p[P_SGATE]);
         }
         st->n = st->hit = st->acc = st->flags = 0;
-        st->time = n ? ST_NOTE : ST_REST;
-        if (n) {
-            st->note[0] = (uint8_t)n;
-            st->n = 1;
-        }
-        last_note = (uint8_t)(n ? n : last_note);
+        for (unsigned i = 0; i < 4u && event.notes[i]; i++)
+            st->note[st->n++] = event.notes[i] - 1u;
+        st->time = st->n ? ST_NOTE : ST_REST;
+        st->vel = st->n ? 100 : 0;
+        st->nudge = 0;
+        if (st->n)
+            last_note = st->note[0];
         follow_hold();
         cursor_set((int32_t)((ui.cursor + 1u) % len));
         ui.force = 1;
@@ -2003,6 +1988,7 @@ static void presets_turn(int32_t s)
 {
     const page_t *pg = cur_page();
     uint32_t g = pg->graph;
+    const sheet_t *sheet = sheet_of(g);
     if (ui.home || g == GR_BROWSE) {
         pb_turn(s);
     } else if (step_page(g) || g == GR_FEEL) {
@@ -2028,8 +2014,8 @@ static void presets_turn(int32_t s)
         t->p[P_IMIX] = (int16_t)param_turn(track_desc(t, P_IMIX), t->p[P_IMIX], accel(EN_PRESET, s, 127));
         motion_capture(t, P_IMIX, t->p[P_IMIX]);
         ml_knob(t, P_IMIX);
-    } else if (sheet_of(g)) {                             /* (Undertow phase 8; FM6 LAB) a sheet's pick: DRUM-X's sound */
-        sheet_of(g)->pick(s);                             /* (BD .. CB), FM6's operator */
+    } else if (sheet && sheet->pick) {
+        sheet->pick(s);                                    /* DRUM-X sound or FM6 operator */
     } else if (g == GR_SLICES) {                          /* ((Undertow U4, F7) SLICES: KNOB 1's, the slice; was nothing) */
 #if UNDERTOW_SLICE
         if (slice_page_ok())
@@ -2056,28 +2042,8 @@ static void select_turn(int32_t s)
             break;
         }
         if ((sh = sheet_of(cur_page()->graph)) != 0)
-            *sh->win = (uint8_t)(d > 0 ? 0u : sh->nwin - 1u);
+            *sh->win = (uint8_t)(d > 0 ? 0u : sheet_windows(sh) - 1u);
     }
-}
-
-/* HOME / SAVE / normal-screen PLAY: tap on release; configured HOLD fires once. t0 = press time | 1,
- * bit 1 = fired (or swallowed: then the release is no tap either) */
-enum { BT_NONE, BT_TAP, BT_HOLD };
-static uint32_t btn_hold(uint32_t *t0, uint32_t label, uint32_t now, int hold_ok)
-{
-    uint32_t tap;
-    if ((fm1_in.buttons >> panel.btn[label]) & 1u) {
-        if (!*t0)
-            *t0 = (now | 1u) & ~2u;
-        else if (hold_ok && !(*t0 & 2u) && now - (*t0 & ~3u) > (uint32_t)HOLD_MS[settings_hold % 4u] * 1000u * FM1_TICKS_PER_US) {
-            *t0 |= 2u;
-            return BT_HOLD;
-        }
-        return BT_NONE;
-    }
-    tap = *t0 && !(*t0 & 2u);
-    *t0 = 0;
-    return tap ? BT_TAP : BT_NONE;
 }
 
 /* the quick layers: ui_layer.c (included after this file) */
@@ -2231,52 +2197,40 @@ static void shift_mark(void)
     if (ui.home_t0)
         ui.home_t0 |= 2u;
 }
-/* Own only the modal controls. Existing note input and transport still run. */
-static void pb_input(uint32_t *pressed)
+#include "ui_control_dispatch.c"
+#include "ui_generative.c"
+static void control_cancel_buttons(uint8_t *home_long)
 {
-    if (!pb.open)
-        return;
-    uint32_t down = 1u << panel.btn[B_OCTDN], up = 1u << panel.btn[B_OCTUP];
-    int32_t category = panel_enc(EN_SELECT), preset = panel_enc(EN_PRESET);
-    int32_t track = panel_enc(EN_ALGO);
-    for (unsigned k = 0; k < 4; k++)
-        (void)panel_enc(EN_K1 + k);
-    uint32_t buttons = *pressed;
-    *pressed &= ~(down | up);
-    if (track || (buttons & ~up) || !pb_same_context()) {
-        pb_close(0);
-        if (track)
-            track_select((uint32_t)clamp((int32_t)song.sel + (track > 0 ? 1 : -1), 0, NTRK - 1));
-        return;
-    }
-    if (category)
-        pb_select(category);
-    if (preset)
-        pb_turn(preset);
-    if ((buttons & up) || fm1_ms - pb.at >= PB_IDLE_MS)
-        pb_close(1);
+    control_suspend_buttons();
+    *home_long = 0;
+    ui.pg_down = 0;
+    ui.home_t0 = ui.save_t0 = 0;
+    gn_ui.nav = gn_ui.enter = gn_ui.play_at = 0;
+    (void)oct_taps(0, 0);
 }
 
-#include "ui_generative.c"
 static void ui_input(void)
 {
-    uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
+    static uint8_t home_long;                           /* Undertow: HOME held past 0.7 s, the menu closed: MENU when let go */
+    control_frame_t input = control_begin();
+    uint32_t pressed = input.buttons, notes = input.notes, now = input.ticks, k;
+    if (arp_preview.active && (pressed & layer_bits_all()))
+        arp_seq_close(0);
+    arp_seq_poll();
     if (project_transfer_busy) {
         pb_close(0);
-        gn_ui.nav=gn_ui.enter=gn_ui.play_at=0;
-        for (uint32_t i = 0; i < NE; i++) (void)fm1_enc_take(i);
+        control_cancel_buttons(&home_long);
+        control_drop();
         kb_prev = fm1_in.notes;
         goto gen_done;
     }
     uint32_t home, save;
     int rec_own;
-    uint32_t oct;
+    uint32_t oct, oct_context;
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
-    int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
-    static uint32_t lock_ms;                            /* BPM LOCK: the last locked SELECT turn (fm1_ms | 1; 0 none) */
-    static uint8_t home_long;                           /* Undertow: HOME held past 0.7 s, the menu closed: MENU when let go */
+    int32_t sel = 0, ks[4] = {0, 0, 0, 0};
 #if BOARD_SMK37
-    smk_btn_seen = fm1_in.buttons;
+    smk_btn_seen = control_buttons();
 #endif
     CAST(cast_take(pressed, notes));                    /* (Undertow Studio: what this pass takes from the panel) */
     fm6_poll();                                         /* FM6: PTCH turned -> its patch */
@@ -2299,7 +2253,7 @@ static void ui_input(void)
     free_hint();                                        /* ((2.5) a phrase played stopped: how to keep it, once) */
     if (scr_input(pressed, notes)) {                    /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         pb_close(0);
-        gn_ui.nav=gn_ui.enter=gn_ui.play_at=0;
+        control_cancel_buttons(&home_long);
         if (((pressed >> panel.btn[B_PLAY]) & 1u) && (song.playing || seq_counting()))
             transport_req = 2;                          /* (Undertow U1) .. but PLAY still stops the music */
         goto gen_done;                                         /* (before the buttons' timers: no tap or hold after it) */
@@ -2311,12 +2265,12 @@ static void ui_input(void)
 
     if (((pressed >> panel.btn[B_OCTUP]) & 1u) &&      /* ((1.3) MOMENTARY: OCT+ with LFO held: kept (no octave); (2.0, */
         (mom_keep(mom_down(), fx_map()) | (layer_open() == LAYER_PERF && throw_keep()))) {   /* D 2A) */
-        pressed &= ~(1u << panel.btn[B_OCTUP]);         /* FX's macros, PERFORM's throws too) */
+        pressed &= ~(control_button_bit(B_OCTUP));         /* FX's macros, PERFORM's throws too) */
         ui_message("KEPT");
     }
     home = btn_hold(&ui.home_t0, B_HOME, now, !ui.confirm && !name_on());   /* ((Undertow U2) held over a dialog or NAME:
                                                          * no MENU, which threw them away) */
-    if (home_long && !((fm1_in.buttons >> panel.btn[B_HOME]) & 1u)) {   /* (Undertow) HOME let go after its hold: the */
+    if (home_long && !control_button_held(B_HOME)) {   /* (Undertow) HOME let go after its hold: the */
         home_long = 0;                                  /* MENU (first, so the layers see it this frame) */
         ui.msg_t = 0;
         ui.menu = 1;                                    /* (at the tab and row it was left at) */
@@ -2337,7 +2291,7 @@ static void ui_input(void)
      * HOME's (+ SAVE TAKE, + a layer's button its lock, pressed with a layer's button held: that layer locked) and its
      * map comes after the same moment; let go it does nothing (HOME still taps home, and held opens the MENU).
      * smk_sh_t0: its press time | 1, | 2 once a combo used it */
-    if (!((fm1_in.buttons >> SMK_BTN_KNOB_BANK) & 1u))
+    if (!((control_buttons() >> SMK_BTN_KNOB_BANK) & 1u))
         smk_sh_t0 = 0;
     else if (!smk_sh_t0)
         smk_sh_t0 = (now | 1u) & ~2u;
@@ -2351,7 +2305,7 @@ static void ui_input(void)
     if (shift_held() && ((pressed >> panel.btn[B_EDIT]) & 1u) && !ui.menu && !ui.confirm && !name_on() &&
         song.seq_mode && !ui.home && (step_page(cur_page()->graph) || cur_page()->graph == GR_FEEL ||
                                       cur_page()->graph == GR_SONG)) {
-        pressed &= ~(1u << panel.btn[B_EDIT]);          /* ((2.0) SHIFT + EDIT on NOTES, FEEL: the selection deleted, */
+        pressed &= ~(control_button_bit(B_EDIT));          /* ((2.0) SHIFT + EDIT on NOTES, FEEL: the selection deleted, */
         shift_mark();                                   /* not EDIT's layer locked: EDIT held + HOME still locks it) */
         home_long = 0;
         if (cur_page()->graph == GR_SONG)               /* ((2.5) on SONG: the entry emptied) */
@@ -2377,8 +2331,8 @@ static void ui_input(void)
     layer_lock_input(pressed);                          /* (a button closes a locked layer) */
     layer_arm(pressed, now);
     layer_oct_open(pressed);                            /* (OCT± with a SET layer's button down: it opens now) */
-    oct = oct_taps(pressed, ui.menu || ui.confirm || act_cols() || name_on() || layer_set_open() || ui.ml.on ||
-                            fr.on);                     /* ((2.5) a free take's picker: OCT+ keeps, OCT- puts back) */
+    oct_context = control_oct_context();
+    oct = oct_taps(pressed, oct_context);
     oct = layer_oct(pressed, oct);                      /* (a SET layer's OCT-: put back) */
     layer_masks();                                      /* seq.c: keys pressed with a layer's button are its own */
     lay = layer_held();
@@ -2402,11 +2356,11 @@ static void ui_input(void)
     notes &= ~kb_layer;
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
         combo |= (pressed & ~ly_bit(ui.ly) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */
-                  ~(ui.ly == LAYER_REC ? 1u << panel.btn[B_PLAY] : 0u)) != 0u;   /* a tap, it arms: as before) */
+                  ~(ui.ly == LAYER_REC ? control_button_bit(B_PLAY) : 0u)) != 0u;   /* a tap, it arms: as before) */
         notes = 0;                                      /* (the keys are the layer's, not the grid's or a step's) */
-        if (pressed & (1u << panel.btn[B_SAVE]))       /* no UNDO, no page */
+        if (pressed & (control_button_bit(B_SAVE)))       /* no UNDO, no page */
             ui.save_t0 |= 2u;
-        if ((pressed & (1u << panel.btn[B_HOME])) && !ui.lock) {   /* no menu, no HOME ((Undertow U2) locked: HOME */
+        if ((pressed & (control_button_bit(B_HOME))) && !ui.lock) {   /* no menu, no HOME ((Undertow U2) locked: HOME */
             ui.home_t0 |= 2u;                          /* as always, SHIFT, its tap closing the lock); (#13) the layer */
             layer_home_lock();                         /* locked, as SHIFT + its button */
         }
@@ -2416,29 +2370,10 @@ static void ui_input(void)
             layer_home_lock();
         }
 #endif
-        for (k = 0; k < 4u; k++)                        /* KNOB 1..4: the layer's (ui_layer.c layer_knob) */
-            if ((ks[k] = panel_enc(EN_K1 + k)) != 0)
-                combo = 1;
-        if (ui.ly == LAYER_PERF) {                      /* (Undertow) PERFORM: SELECT the LAUNCH point, PRESETS the */
-            int32_t ls = panel_enc(EN_SELECT), lp = panel_enc(EN_PRESET);   /* KEYS (ui_layer.c) */
-            if (ls || lp) {
-                combo = 1;
-                perf_encoders(ls, lp);
-            }
-        } else {
-            panel_enc(EN_PRESET);                       /* (a stray turn would load another sound) */
-        }
-        if ((s = panel_enc(EN_ALGO)) != 0 && (ui.ly == LAYER_PERF || ui.ly == LAYER_GLO)) {   /* (one read: #102) */
-            track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
-            combo = 1;                                  /* (Undertow U1) PERFORM, GLO: ALGORITHM the track (its keys,
-                                                         * GLO's four LEVELs follow; their OCT-: no one track's).
-                                                         * The others drop it (OCT- puts back the layer's track) */
-        }
-        if (glo && (sel = panel_enc(EN_SELECT)) != 0)   /* GLO + SELECT: the tempo, a combo (OCT- puts it back) */
-            combo = 1;
+        combo |= control_layer_turns(glo, ks, &sel);
     } else if ((kq = (uint32_t)layer_knobs_quiet()) != 0) {   /* a layer letting go: KNOB 1..4 are nobody's (#39) */
         for (k = 0; k < 4u; k++)
-            if (panel_enc(EN_K1 + k) != 0)
+            if (control_take(EN_K1 + k) != 0)
                 combo = 1;                              /* (with the button let go this frame: no tap) */
     }
     lytap = layer_gesture(now, combo);
@@ -2475,7 +2410,7 @@ static void ui_input(void)
             ui.force = 1;
         }
     }
-    if (!ui.shift && home_long && ((fm1_in.buttons >> panel.btn[B_HOME]) & 1u) && !ui.menu && !ui.confirm && !name_on())
+    if (!ui.shift && home_long && control_button_held(B_HOME) && !ui.menu && !ui.confirm && !name_on())
         ui_say("LET GO: MENU", "");                     /* (held on: the hint stays; (U5) the map's footer says it) */
     if (((pressed >> panel.btn[B_PLAY]) & 1u) && (ui.menu || ui.confirm))
         play_press();                                   /* (Undertow U1) PLAY over the menu and a dialog too (they return
@@ -2506,12 +2441,12 @@ static void ui_input(void)
             fr_close((oct & 2u) != 0u);
         else
             for (k = 0; k < 4u; k++)
-                if ((s = panel_enc(EN_K1 + k)) != 0)
+                if ((s = control_take(EN_K1 + k)) != 0)
                     fr_knob(k, s);
         if ((pressed >> panel.btn[B_PLAY]) & 1u)
             play_press();
         ui.pg_down = 0;
-        enc_drop();
+        control_drop();
         goto gen_done;
     }
     if (save == BT_HOLD)                                /* SAVE held: undo, one level back (ui.c undo_step) */
@@ -2580,7 +2515,7 @@ static void ui_input(void)
             ui.force = 1;
         }
         ui.pg_down = 0;
-        enc_drop();
+        control_drop();
         goto gen_done;
     }
     if (lytap)                                          /* a layer's button acts on release (held: the layer) */
@@ -2594,70 +2529,15 @@ static void ui_input(void)
     } else if (home == BT_TAP)                          /* HOME acts on release: a hold opens the menu */
         go_home();
     cursor_fix();                                       /* LEN may have changed (knob, editor, load) */
-    for (id = 0; id < FM1_NBTN; id++) {
-        if (!((pressed >> id) & 1u))
-            continue;
-        b = panel_btn_of(id);
-        switch (b) {
-        case B_PLAY:
-            if (shift_held() && !ui.home && cur_page()->graph == GR_SONG && !ui.menu && !ui.confirm && !name_on()) {
-                shift_mark();                           /* ((2.5) SHIFT + PLAY on SONG: the song from the entry, */
-                home_long = 0;                          /* bank.c song_from) */
-                song_from();
-            } else
-                play_press();
-            break;
-        case B_REC:                                     /* (Undertow U2) arms / disarms on the press, in a layer too; */
-            if (!rec_own)                               /* SHIFT + REC: its layer, locked (above) */
-                rec_tap();
-            break;
-        case B_SEQ:
-        case B_SAVE:
-        case B_FX:                                      /* the layers' buttons: ui_layer.c */
-        case B_GLO:
-        case B_SCL:
-        case B_EDIT:
-        case B_HOME:
-            break;
-        case B_OCTDN:
-        case B_OCTUP: {
-            uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
-            if (act_cols() || layer_set_open() || ui.ml.on)   /* action pages: enter / back (below); SET layers: OCT-;
-                                                         * ((1.3) MIDI LEARN: below) */
-                break;
-
-            if (shift_held() && song.seq_mode && !ui.home &&   /* ((2.0) SHIFT + OCT- / OCT+ on NOTES, FEEL: COPY, */
-                (step_page(cur_page()->graph) || cur_page()->graph == GR_FEEL)) {   /* PASTE (a SHIFT combo) */
-                shift_mark();
-                home_long = 0;
-                if (b == B_OCTDN)
-                    sel_copy(TSEL);
-                else
-                    sel_paste(TSEL);
-                break;
-            }
-            if (ui.undo_w) {                            /* (Undertow) the undo window: OCT- further back, OCT+ redo */
-                undo_step(b == B_OCTUP);
-                break;
-            }
-            if ((fm1_in.buttons & both) == both)
-                song.octave = 0;
-            else
-                song.octave += b == B_OCTDN ? (song.octave > -3 ? -1 : 0) : (song.octave < 3 ? 1 : 0);
-            break;
-        }
-        default:                                        /* page buttons (GLO SCL ENV LFO EDIT ARP): when let go */
-            if (!lay)                                   /* (with FX held: swallowed) */
-                ui.pg_down |= (uint16_t)(1u << id);
-            break;
-        }
-    }
-    b = ui.pg_down & ~fm1_in.buttons;
-    ui.pg_down &= (uint16_t)~b;
-    for (id = 0; b; id++, b >>= 1)
-        if (b & 1u)
-            page_tap(panel_btn_of(id));
-    if (act_cols() && oct && ui.undo_w) {               /* ((Undertow U2) the undo window first, as its box says:
+    control_page_buttons(pressed, lay, rec_own, &home_long);
+    if (oct && control_oct_context() != oct_context)
+        oct = 0;
+    if (arp_seq_page() && oct) {
+        if (oct & 2u)
+            arp_seq_close(1);
+        else
+            arp_seq_off();
+    } else if (act_cols() && oct && ui.undo_w) {        /* ((Undertow U2) the undo window first, as its box says:
                                                          * OCT- further back, OCT+ redo) */
         undo_step((oct & 2u) != 0u);
     } else if (act_cols() && (oct & 2u)) {              /* action pages: OCT+ does the picked action, */
@@ -2704,86 +2584,12 @@ static void ui_input(void)
     if (!song.playing && !seq_counting() && ((song.rec >> song.sel) & 1u) && arp_writes(TSEL))
         arp_entry();                                    /* ((custom) armed, stopped, the ARP on, any page) */
 
-    /* #102: the knobs a layer took above are not read again here. The TIMER5 scan (10 kHz) counts detents while this
-     * pass runs, so one landing after the layer's read went to the page as well: KNOB 1..4 edited the layer's control
-     * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
-    kq |= lay | pb.open;
-    if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
-        if (shift_held() && sel_shift(s)) {             /* ((2.0) SHIFT + PRESETS on NOTES, FEEL: the selection, a */
-            shift_mark();                               /* SHIFT combo) */
-            home_long = 0;
-        } else {
-            presets_turn(s);
-        }
-    }
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0) {   /* ALGORITHM: selected track */
-        pb_close(0);
-        track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
-    }
-    if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT: the tempo with GLO held (or BPM LOCK OFF, Undertow's
-                                                         * way); (Undertow phase 8, rule 3) else the pages */
-        if (pb.open) { pb_select(s); s = 0; }
-        int sheet = !lay && !ui.home && sheet_of(cur_page()->graph);   /* (Undertow U1) a sheet's rows: SELECT is their
-                                                                        * only way, BPM LOCK or not */
-        if (!s) {
-            /* SELECT was consumed by the preset browser. */
-        } else if (!BOARD_SMK37 && ui.home && !lay && !glo) {
-            ui.home_scope = (uint8_t)clamp((int32_t)ui.home_scope + s, HOME_VIEW_TRACKS, HOME_VIEW_SCOPE);
-            ui.force = 1;
-        } else if (glo || (!(ui_prefs & PREF_BPM_LOCK) && !sheet)) {
-            song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);
-            ui.bpm_t = 40;                              /* the header's BPM lights up; no message over the header */
-        } else if (lay) {
-            ;                                           /* (another layer held: not the page under it) */
-        } else if (!ui.home) {
-            select_turn(s);
-        } else {                                        /* MENU > BPM LOCK ON (#58), on HOME (no pages): only with GLO
-                                                         * held (and on GLO > GLOBAL, GLO's G4 TAP); says so once a burst */
-            if (!lock_ms || fm1_ms - lock_ms > 1000u)
-                ui_way("BPM LOCKED", "GLO + SELECT: TEMPO");   /* ((Undertow U4) and how) */
-            lock_ms = fm1_ms | 1u;
-        }
-    }
-    for (k = 0; k < 4u && !kq; k++) {
-        const page_t *pg = cur_page();
-        int16_t *hv;
-        uint64_t held;
-        if ((s = panel_enc(EN_K1 + k)) == 0)
-            continue;
-        if (mom_down())                                 /* ((1.3) LFO + a knob, MOMENTARY or not: LFO's release opens no
-                                                         * page) */
-            ui.pg_down &= (uint16_t)~(1u << panel.btn[B_LFO]);
-        if ((held = lock_held()) != 0u) {               /* a step held on NOTES: KNOB k locks (parameter locks) */
-            lock_turn(k, s, held);
-            ui.hot_col = (uint8_t)k;
-            ui.hot_t = 40;
-            continue;
-        }
-        if (mom_down() && mom_turn(k, s)) {             /* ((1.3) MOMENTARY: LFO held; no automation, no undo) */
-            ui.hot_col = (uint8_t)k;
-            ui.hot_t = 40;
-            continue;
-        }
-        if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
-            ((pg->graph == GR_USER || pg->graph == GR_BANK || pg->graph == GR_MOD) && k == 0u)
-            || (pg->graph == GR_SLICES && k < 2u) || pg->graph == GR_SONG || sheet_of(pg->graph)) {   /* (not an empty
-                                                         * column; (Undertow) SONG's four; a sheet's four) */
-            ui.hot_col = (uint8_t)k;
-            ui.hot_t = 40;
-        }
-        if (ui.home) {
-            int16_t *vp;
-            const param_desc_t *d = home_param(k, &vp);
-            *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
-            motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
-            ml_knob(TSEL, (uint32_t)(vp - TSEL->p));
-        } else {
-            edit_param(k, s);
-        }
-    }
+    control_page_turns(lay, glo, kq, sel, &home_long);
     ui_notices();
 gen_done:
+    arp_seq_poll();
     gen_finish_input();
+    control_end();
 }
 
 /* ---------------------------------------------------- panel setup --- */
@@ -2818,7 +2624,7 @@ static void panel_setup(void)
     uint32_t i, used = 0, t0 = fm1_ms;
     const panel_t old = panel;
     setup_title();
-    while (fm1_in.buttons) {                             /* wait for OCT-/OCT+ release */
+    while (control_buttons()) {                             /* wait for OCT-/OCT+ release */
         fm1_wdt_feed();
         if (SETUP_GIVE_UP(t0))
             goto timeout;
@@ -2878,6 +2684,7 @@ timeout:
 #include "ui_dx.c"                                      /* (Undertow phase 7, 8) EDIT > SOUND: the DRUM-X sound sheet */
 #include "ui_fm6.c"                                     /* (FM6 LAB) EDIT > OPERATOR, ALL OPS: FM6's patch */
 #include "ui_arp.c"                                     /* (custom) ARP > ARP STEP: the arp's step pattern */
+#include "ui_arp_seq.c"
 
 /* (FM6 LAB) the sheets (ui.c sheet_t): their pages' every hook (the knobs, cards, panel, header, PRESETS, SELECT,
  * SHIFT's map) goes through here */
@@ -2887,8 +2694,8 @@ static const sheet_t SHEETS[] = {
      "OPERATOR"},
     {GR_FMALL, ENGI_FM6, FM_NWIN, &fm_ui[2], fm_all_knob, fm_all_cards, fm_sig, graph_fm_all, fm_all_title, fm_op_turn,
      "OPERATOR"},
-    {GR_ARPSTEP, 0xFFu, 1u, &arp_ui_win, arp_step_knob, arp_step_cards, arp_step_sig, graph_arp_step, arp_step_title,
-     arp_step_turn, "STEP"},
+    {GR_ARPSEQ, 0xFFu, 4u, &arp_seq_ui.row, arp_seq_knob, arp_seq_cards, arp_seq_sig, graph_arp_seq, arp_seq_title,
+     0, "SOUND"},
 };
 static const sheet_t *sheet_of(uint32_t g)
 {

@@ -13,6 +13,11 @@ static void actual_led_map(void){
 }
 int main(void){
  int bad=0,queued=1,active=1;unsigned kinds[]={GN_FILL,GN_BREAK};
+ fresh_cues(8);gn.value[GN_RHYTHM][0]=42;gn.page=GN_RHYTHM;
+ tap_key(GN_WHITE[11]);int swapped=gn.page==GN_FORM&&gn.value[GN_RHYTHM][0]==42;
+ tap_key(GN_WHITE[11]);swapped&=gn.page==GN_ROLES&&gn.value[GN_RHYTHM][0]==42;
+ tap_key(GN_WHITE[15]);swapped&=gn.page==GN_ROLES&&!gn.value[GN_RHYTHM][0];
+ bad+=check("KEYS: C5 selects Form/Roles and G5 clears effects",swapped);
  fresh_cues(8);host_preset(&trk[0],ENGI_SYNTH,0);trk[0].engine=trk[0].eng_req;trk[0].step[0]=(step_t){.time=ST_NOTE,.n=3,.note={60,64,67},.vel=80};
  step_t dropSource=trk[0].step[0];gen_request(GN_DROP);cue_bars(1);const step_t*dropEvent=gen_event(&trk[0],0);
  bad+=check("DROP: targeted chords land at their original pitch with an accent",gn.cue==GN_DROP&&dropEvent->note[0]==60&&dropEvent->note[1]==64&&dropEvent->note[2]==67&&dropEvent->vel>80);

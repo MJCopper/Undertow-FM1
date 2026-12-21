@@ -11,7 +11,7 @@ CC="${CC:-cc} -O1 -w -Ibuild/gen -Ifirmware/src -I$OUT"
 python3 tests/runtime_report_test.py
 python3 tools/bundle_editor.py --check
 "${PYTHON:-python3}" tests/branding_assets_test.py
-for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol ui preset_browser audio dsp_precision fmini_cache engine_optimization stereo sample mb synth fmini midi_control midi_out ties; do
+for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol ui preset_browser audio dsp_precision fmini_cache engine_optimization stereo sample mb synth fmini midi_control midi_out ties arp_rec arp_seq; do
     echo "== $test"
     $CC -o "$OUT/${test}_test" "tests/${test}_test.c" -lm
     "$OUT/${test}_test"

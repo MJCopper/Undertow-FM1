@@ -28,7 +28,7 @@ int main(void){
   unsigned char oldSong[sizeof song],oldUi[sizeof gn_ui],oldVis[sizeof gv];
   memcpy(oldSong,&song,sizeof song);memcpy(oldUi,&gn_ui,sizeof gn_ui);memcpy(oldVis,&gv,sizeof gv);uint32_t oldRng=rng_state;
   memset(expected.value,0,sizeof expected.value);memset(expected.event_valid,0,sizeof expected.event_valid);expected.dirty=1;
-  gen_key(GN_WHITE[11]);
+  gen_key(GN_WHITE[15]);
   states&=!memcmp(&expected,&gn,sizeof gn);
   notes&=!memcmp(tracks,trk,sizeof tracks);
   settings&=!memcmp(oldSong,&song,sizeof song)&&rng_state==oldRng;
@@ -41,10 +41,10 @@ int main(void){
  clear_fixture(GN_MAIN);gn.pending=0;gn.overlay[0].active=0;gn.locked=0;gn.targets=1;
  trk[0].step[0]=(step_t){.time=ST_NOTE,.n=1,.note={60},.vel=80};
  step_set_ratchet(&gn.event[0],4);gn.event_valid[0]=1;trk[0].rat_left=3;trk[0].rat_pos=div_samples(2);trk[0].fire_idx=0;
- unsigned hits=trk[0].hits;gen_key(GN_WHITE[11]);seq_ratchet(&trk[0],div_samples(2));
+ unsigned hits=trk[0].hits;gen_key(GN_WHITE[15]);seq_ratchet(&trk[0],div_samples(2));
  bad+=check("CLEAR: future generated repeats cannot keep using the cached transform",trk[0].hits==hits&&!trk[0].rat_left);
  step_set_ratchet(&trk[0].step[0],2);trk[0].rat_left=1;trk[0].rat_pos=div_samples(2)/2;
- hits=trk[0].hits;gen_key(GN_WHITE[11]);seq_ratchet(&trk[0],div_samples(2));
+ hits=trk[0].hits;gen_key(GN_WHITE[15]);seq_ratchet(&trk[0],div_samples(2));
  bad+=check("CLEAR: authored source repeats continue normally",trk[0].hits>hits&&!trk[0].rat_left);
  gn.muted=1;gen_stopped();int stopped=gn.muted==1&&gn.cue==GN_READY&&!gn.running;
  gn.muted=1;gen_exit();bad+=check("CLEAR: STOP preserves mutes and mode exit still resets the session",stopped&&!gn.on&&!gn.running&&!gn.muted);

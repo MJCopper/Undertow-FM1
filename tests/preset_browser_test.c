@@ -9,8 +9,178 @@ static void timeout_at(unsigned elapsed)
     frame();
 }
 
+static void footer_fits(void)
+{
+    ui_power_on();
+    turn(EN_PRESET, 1);
+    uint16_t last_row[240];
+    memcpy(last_row, host_screen + 205 * 240, sizeof last_row);
+    assert(text_w(&AF_S, "OCT+ LOAD    OCT- BACK") <= 147);
+    cv_begin(240, 16, T_BG);
+    cv_free_text(6, 0, &AF_S, "OCT+ LOAD    OCT- BACK", T_TEXT, T_BG, 147);
+    for (unsigned y = 0; y < 16; y++)
+        for (unsigned x = 0; x < 153; x++)
+            assert(host_screen[(210 + y) * 240 + x] == cv_px[y * 240 + x]);
+    assert(host_screen[217 * 240 + 160] == swap16(T_ACCENT));
+    assert(host_screen[217 * 240 + 230] == swap16(T_ACCENT));
+    timeout_at(1500);
+    assert(pb.open);
+    assert(host_screen[217 * 240 + 160] == swap16(T_ACCENT));
+    assert(host_screen[217 * 240 + 230] == swap16(T_SURF));
+    assert(!memcmp(last_row, host_screen + 205 * 240, sizeof last_row));
+    for (unsigned y = 230; y < 240; y++)
+        for (unsigned x = 0; x < 240; x++)
+            assert(host_screen[y * 240 + x] == swap16(T_BG));
+    press(B_OCTDN);
+}
+
+static void category_positions(void)
+{
+    ui_power_on();
+    turn(EN_PRESET, 1);
+    unsigned initial = pb.category;
+    turn(EN_SELECT, -20);
+    assert(pb.category == PC_ALL);
+    turn(EN_PRESET, 3);
+    unsigned all_row = pb.row[PC_ALL];
+    pb_ref_t all_ref;
+    pb_rows(all_row, &all_ref, 1);
+
+    int category_steps = 1;
+    turn(EN_SELECT, 1);
+    if (pb.category == initial) {
+        turn(EN_SELECT, 1);
+        category_steps++;
+    }
+    unsigned category = pb.category;
+    assert(category != initial && pb.count[category] > 4);
+    turn(EN_PRESET, 3);
+    unsigned category_row = pb.row[category];
+    pb_ref_t category_ref;
+    pb_rows(category_row, &category_ref, 1);
+
+    turn(EN_SELECT, -category_steps);
+    assert(pb.category == PC_ALL && pb.row[PC_ALL] == all_row);
+    assert(pb_original.ref.engine == all_ref.engine && pb_original.ref.slot == all_ref.slot);
+    turn(EN_SELECT, category_steps);
+    assert(pb.category == category && pb.row[category] == category_row);
+    assert(pb_original.ref.engine == category_ref.engine && pb_original.ref.slot == category_ref.slot);
+
+    press(B_OCTDN);
+    assert(!pb.open);
+    turn(EN_PRESET, 1);
+    turn(EN_SELECT, -20);
+    turn(EN_SELECT, category_steps);
+    assert(pb.category == category && pb.row[category] == 0);
+    press(B_OCTDN);
+}
+
+static void simultaneous_browser_open(int performance)
+{
+    ui_power_on();
+    if (performance) {
+        gen_enter();
+        gn.visible = 1;
+    }
+    host_enc[panel.enc[EN_PRESET]] += panel.dir[EN_PRESET];
+    host_enc[panel.enc[EN_ALGO]] -= 20 * panel.dir[EN_ALGO];
+    frame();
+    assert(pb.open && song.sel == 0 && pb.track == 0 && pb.category == PC_ALL);
+    press(B_OCTDN);
+    turn(EN_ALGO, 1);
+    assert(!pb.open && song.sel == 1);
+}
+
+static void routing_ownership(void)
+{
+    ui_power_on();
+    unsigned encoder = panel.enc[EN_ALGO];
+    (void)control_begin();
+    assert(control_take(EN_ALGO) == 0);
+    host_enc[encoder] += panel.dir[EN_ALGO];
+    assert(control_take(EN_ALGO) == 0);
+    control_end();
+    (void)control_begin();
+    assert(control_take(EN_ALGO) == 1);
+    control_end();
+
+    uint16_t pending = 0;
+    unsigned page = control_button_bit(B_ENV);
+    control_page_context(&pending, 1, 0);
+    pending = (uint16_t)page;
+    control_page_context(&pending, 2, 0);
+    assert(!control_page_releases(&pending));
+    pending = (uint16_t)page;
+    control_page_context(&pending, 2, 1);
+    assert(!control_page_releases(&pending));
+
+    fm1_in.buttons |= page;
+    control_suspend_buttons();
+    (void)control_begin();
+    assert(!control_button_held(B_ENV));
+    control_end();
+    fm1_in.buttons &= ~page;
+    (void)control_begin();
+    control_end();
+    fm1_in.buttons |= page;
+    (void)control_begin();
+    assert(control_button_held(B_ENV));
+    control_end();
+    fm1_in.buttons &= ~page;
+
+    unsigned oct = 1u << panel.btn[B_OCTUP];
+    fm1_in.buttons |= oct;
+    assert(!oct_taps(oct, 1));
+    fm1_in.buttons &= ~oct;
+    assert(!oct_taps(0, 2));
+    fm1_in.buttons |= oct;
+    assert(!oct_taps(oct, 2));
+    fm1_in.buttons &= ~oct;
+    assert(oct_taps(0, 2) == 2);
+}
+
+static void button_navigation_ownership(void)
+{
+    ui_power_on();
+    btn_down(B_SAVE); frame();
+    go_page(GR_ARPSEQ); frame();
+    btn_up(B_SAVE); frame();
+    assert(!ui.home && cur_page()->graph == GR_ARPSEQ);
+
+    ui_power_on();
+    btn_down(B_FX); frame();
+    go_page(GR_ARPSEQ); frame();
+    btn_up(B_FX); frame();
+    assert(!ui.home && cur_page()->graph == GR_ARPSEQ);
+
+    ui_power_on();
+    btn_down(B_SAVE); frame();
+    ui.confirm = CF_NEW_PROJ; frame();
+    ui.confirm = 0; frame();
+    btn_up(B_SAVE); frame();
+    assert(ui.home);
+}
+
 int main(void)
 {
+    routing_ownership();
+    button_navigation_ownership();
+    simultaneous_browser_open(0);
+    simultaneous_browser_open(1);
+    const unsigned arp_pages[] = {GR_ARPSEQ};
+    for (unsigned i = 0; i < sizeof arp_pages / sizeof arp_pages[0]; i++) {
+        ui_power_on();
+        go_page(arp_pages[i]);
+        frame();
+        unsigned step = arp_ui_step, mode = arp_seq_mode();
+        turn(EN_PRESET, 1);
+        assert(pb.open && arp_ui_step == step && arp_seq_mode() == mode && !arp_seq_ui.open);
+        press(B_OCTDN);
+        assert(!pb.open && cur_page()->graph == arp_pages[i]);
+    }
+
+    footer_fits();
+    category_positions();
     ui_power_on();
     my_steps(TSEL);
     track_t before = *TSEL;
@@ -48,8 +218,21 @@ int main(void)
     assert(!pb.open && song.octave == octave && TSEL->preset == picked.slot);
 
     turn(EN_PRESET, 1);
+    turn(EN_ALGO, -20);
+    assert(pb.open && song.sel == 0 && pb.category == PC_ALL);
+    esnd_revision[0]++;
+    frame();
+    assert(pb.open && song.sel == 0 && pb.track == 0);
+    turn(EN_ALGO, -20);
+    timeout_at(2999);
+    turn(EN_ALGO, 1);
+    assert(pb.open && song.sel == 0 && pb.category != PC_ALL);
+    turn(EN_SELECT, -1);
+    assert(pb.open && song.sel == 0 && pb.category == PC_ALL);
+    press(B_OCTDN);
     turn(EN_ALGO, 1);
     assert(!pb.open && song.sel == 1);
+    track_select(0);
     track_select(NTRK - 1);
     turn(EN_PRESET, 1);
     pb_iter_t it = {0};
@@ -80,6 +263,11 @@ int main(void)
     turn(EN_PRESET, 1);
     turn(EN_SELECT, 1);
     assert(pb.open && gn.visible && song.playing && song.g[G_BPM] == bpm);
+    turn(EN_ALGO, -20);
+    assert(pb.open && song.sel == 0 && pb.category == PC_ALL);
+    turn(EN_ALGO, 1);
+    assert(pb.open && gn.visible && song.playing && song.sel == 0 &&
+           pb.category != PC_ALL && song.g[G_BPM] == bpm);
     unsigned key = 0;
     while (kb_map(TSEL, key) == KB_SILENT && key < 26) key++;
     assert(kb_map(TSEL, key) < 128);

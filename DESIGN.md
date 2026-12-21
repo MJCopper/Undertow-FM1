@@ -773,3 +773,20 @@ audio ISR keeps a 192-byte stack snapshot of parameters the worker can temporari
 the held core's output is discarded and its assigned tracks are silenced/reset with those parameters restored.
 The failed job is never replayed against partially advanced voice state; subsequent blocks run on one core.
 Healthy dual-core output remains identical to the original exhaustive scheduler.
+
+## Panel control routing
+
+The foreground starts one input pass in `ui_controls.c`. Hardware and remote encoder deltas enter through `panel.c`.
+`control_take` reads each role once per pass. A detent that arrives after its role was read remains queued for the
+next pass. Contexts that swallow input can drain remaining roles through `control_drop`.
+
+`ui_control_dispatch.c` hands turns to the preset browser, held layer, or underlying page. A preset browser opened
+in the current pass takes Algorithm and Select for category selection. Algorithm selects tracks when the browser
+is closed. Menu, name entry, and Performance use the same encoder intake. Firmware page and layer handlers still
+own their parameter edits and shortcut actions.
+
+The foreground samples held panel buttons once per pass. Page taps and octave taps keep their press context and
+are cancelled when that context is replaced. Screen wake and project transfers cancel pending panel gestures and
+suppress buttons still held until their release. The keyboard router runs on the
+audio side. It chooses the destination for new presses while the stored key and track state retains responsibility
+for releases across screen changes.

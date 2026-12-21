@@ -41,6 +41,7 @@ fm1_alnk0_irq 1476
 fm1_timer5_irq 46772
 events_block 857
 keyboard_block 1201
+keyboard_audition 37
 ep1_tx 40
 click_render 30
 mod_begin 8293

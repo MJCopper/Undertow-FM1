@@ -596,13 +596,6 @@ static void draw_menu(void)
         cv_blit(0, (uint32_t)top_y);
     }
 }
-static void enc_drop(void)                             /* knob turns nobody takes */
-{
-    uint32_t k;
-    for (k = 0; k < NE; k++)
-        panel_enc(k);
-}
-
 static void menu_close(void)
 {
     settings_save();                                   /* palette / panel table, if changed */
@@ -656,21 +649,21 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             fm1_irq_on();
             ui.force = 1;
 #if UNDERTOW_PEAK_TRACE
-        } else if (ui.menu == 3 && panel_enc(EN_PRESET)) {
+        } else if (ui.menu == 3 && control_take(EN_PRESET)) {
             ui.menu_scroll ^= 1u;
             ui.force = 1;
 #endif
-        } else if (ui.menu == 2 && (s = panel_enc(EN_PRESET)) != 0)
+        } else if (ui.menu == 2 && (s = control_take(EN_PRESET)) != 0)
             ui.menu_scroll = (uint16_t)clamp((int32_t)ui.menu_scroll + clamp(s, -128, 128) * 18, 0, menu_scroll_max());
-        enc_drop();
+        control_drop();
         return;
     }
-    if ((s = panel_enc(EN_PRESET)) != 0)
+    if ((s = control_take(EN_PRESET)) != 0)
         menu_move(s);
-    if ((s = panel_enc(EN_ALGO) + panel_enc(EN_SELECT)) != 0)   /* ((2.7) SELECT too: it turns pages elsewhere) */
+    if ((s = control_take(EN_ALGO) + control_take(EN_SELECT)) != 0)   /* ((2.7) SELECT too: it turns pages elsewhere) */
         menu_tab_go(s);
     for (s = 0, k = 0; k < 4u; k++)                    /* KNOB 1..4, any of them */
-        s += panel_enc(EN_K1 + k);
+        s += control_take(EN_K1 + k);
     if (!menu_act(ui.menu_sel)) {
         /* a step (OCT+ the next value, OCT- the previous); COLOR previews the palette, STYLE is drawn so from the next
          * frame (FX LATCH: the latched effects are off while the menu is up) */
@@ -705,5 +698,5 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             ui.force = 1;
         }
     }
-    enc_drop();                                        /* swallow the rest while the menu is up */
+    control_drop();                                        /* swallow the rest while the menu is up */
 }

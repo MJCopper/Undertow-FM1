@@ -631,7 +631,7 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_ARPSTEP,                 /* (custom) ARP > ARP STEP: the arp's step pattern, a sheet (ui_arp.c) */
        GR_FXDLY, GR_FXREV,         /* (2.5) FX > DELAY, REVERB: the track's send beside the bus's own (page_desc) */
        GR_TFLT,
-       GR_MB };                    /* (custom) GLO > MULTI, MB LOW MID HIGH: the bands, live (ui_pgraph.c graph_mb) */                  /* (custom) FX > FILTER, FILTER 2, FLT MOD: the track FILTER's curve (ui_pgraph.c) */
+       GR_MB, GR_ARPSEQ };          /* (custom) GLO > MULTI, MB LOW MID HIGH: the bands, live (ui_pgraph.c graph_mb) */
 
 typedef struct {
     const char *title;
@@ -709,10 +709,7 @@ static const page_t PAGES[] = {
     {"PRESETS", FAM_SAVE, SC_GLOBAL, GR_BROWSE, {0xFF, 0xFF, 0xFF, 0xFF}},   /* browser: PRESETS knob / KNOB 1 */
     {"USER", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}},       /* user presets: SLOT LOAD ERASE SAVE */
     {"PATTERNS", FAM_SAVE, SC_GLOBAL, GR_BANK, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (Undertow phase 5) the pool: PATTERN LEN USED CLEAR */
-    {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
-    {"ARP 2", FAM_ARP, SC_TRACK, GR_ARP2, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
-    {"ARP STEP", FAM_ARP, SC_TRACK, GR_ARPSTEP, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (custom) the arp's step
-                                                                         * pattern (ui_arp.c) */
+    {"ARP TO SEQUENCER", FAM_ARP, SC_TRACK, GR_ARPSEQ, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"NOTES", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},   /* (Undertow 2.0, D: STEP ROLL CHANCE PLAY as two pages) the roll:
                                                          * PITCH START LENGTH VELOCITY of the selection (a DRUM track:
                                                          * the grid, LANE HIT ACC VELOCITY); PRESETS the step */

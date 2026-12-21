@@ -130,6 +130,8 @@ static __attribute__((noinline)) void launch_swap(track_t *t)
 {
     uint32_t k = trk_index(t), i, n;
     launch_t *q = &launch_q[k];
+    if (arp_preview.active && arp_preview.track == k)
+        arp_preview.active = 0;
     motion_event_t *in = launch_in;
     uint32_t cin = q->motion.count, on = q->motion.on, carry = launch_carry(t, q);
     if (!carry || !(t->seq_hold || seq_k[k]))      /* (the notes going out end; held or tied, too; ((2.0, #44) at a */

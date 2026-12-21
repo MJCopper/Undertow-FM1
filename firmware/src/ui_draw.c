@@ -266,6 +266,8 @@ static void draw_frame(void)
 {
     uint32_t i, ch = card_h(), gy = graph_y(), gh = graph_h();   /* (MENU > LARGE: tall cards, a strip) */
     lcd_fill(0, H_HEAD, 240, Y_LABEL - H_HEAD, T_BG);
+    if (!ui.home && !fr.on && cur_page()->graph == GR_ARPSEQ)
+        return;  /* The ARP panels paint this entire region, including their gutters. */
     lcd_fill(0, Y_LABEL + ch, 240, gy - Y_LABEL - ch, T_BG);
     lcd_fill(0, gy + gh, 240, foot_y() - gy - gh, T_BG);
     lcd_fill(0, Y_LABEL, (uint32_t)CARD_X(0), ch, T_BG);
@@ -1477,11 +1479,11 @@ static void draw_preset_browser(void)
         }
         pb.dirty = 0;
     }
-    cv_begin(240, 12, T_BG);
-    cv_free_text(6, 0, &AF_S, "OCT+ LOAD    OCT- BACK", T_TEXT, T_BG, 147);
-    cv_rect(158, 6, 76, 3, T_SURF);
-    if (progress) cv_rect(158, 6, 76 * progress / 24u, 3, T_ACCENT);
-    cv_blit(0, 228);
+    cv_begin(240, 32, T_BG);
+    cv_free_text(6, 2, &AF_S, "OCT+ LOAD    OCT- BACK", T_TEXT, T_BG, 147);
+    cv_rect(158, 9, 76, 3, T_SURF);
+    if (progress) cv_rect(158, 9, 76 * progress / 24u, 3, T_ACCENT);
+    cv_blit(0, 208);
     last_progress = progress;
 }
 

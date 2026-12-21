@@ -145,7 +145,7 @@ static void gen_draw(void){
  gn_ui.full_at=now;
  if(gn_ui.guide){
   static const char*const map[2][8]={
-   {"F3 INTRO G3 BUILD","A3 DROP B3 OUTRO","C4 RHYTHM D4 MELODY","E4 DYN F4 SPACE","G4 FILL A4 BREAK","B4 LOCK C5 CLR","D5 LEADS E5 DRUM F5 ALL","G5 FORM/ROLES BLACK1-6"},
+   {"F3 INTRO G3 BUILD","A3 DROP B3 OUTRO","C4 RHYTHM D4 MELODY","E4 DYN F4 SPACE","G4 FILL A4 BREAK","B4 LOCK C5 FORM/ROLES","D5 LEADS E5 DRUM F5 ALL","G5 CLR BLACK1-6"},
    {"ALGO TRACK","PRESET SOUND","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM PLAY RUN","ARROWS: PITCH","Original        Added        Skipped"}};
   lcd_fill(0,112,240,16,T_BG);
   for(unsigned half=0;half<2;half++){

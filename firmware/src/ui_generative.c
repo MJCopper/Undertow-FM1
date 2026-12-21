@@ -35,9 +35,6 @@ static __attribute__((noinline,minsize)) void gen_knob(uint32_t col,int32_t step
  }
  gn.dirty=1;
 }
-static void gen_focus(int delta){
- track_select((uint32_t)clamp((int)song.sel+(delta>0?1:-1),0,NTRK-1));
-}
 static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  for(uint32_t j=0;j<11;j++)if(key==GN_BLACK[j]) {
   if(j<NTRK){gn.targets^=(uint8_t)(1u<<j);}else{gen_length(GN_SPAN[j-6]);}gn.dirty=1;return;
@@ -51,11 +48,11 @@ static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  else if(j==8)gen_request(GN_FILL);
  else if(j==9)gen_request(GN_BREAK);
  else if(j==10){gn.locked^=1;if(gn.locked){for(uint32_t k=0;k<NTRK;k++)gn.lock_epoch[k]=gn.pass[k]?gn.pass[k]-1u:0u;}}
- else if(j==11)gen_clear_effects();
+ else if(j==11)gn.page=gn.page==GN_FORM?GN_ROLES:GN_FORM;
  else if(j==12)gn.targets=(uint8_t)((1u<<gn.lead[0])|(1u<<gn.lead[1]));
  else if(j==13){gn.targets=(uint8_t)(1u<<gn.drums);}
  else if(j==14)gn.targets=(1u<<NTRK)-1u;
- else if(j==15)gn.page=gn.page==GN_FORM?GN_ROLES:GN_FORM;
+ else if(j==15)gen_clear_effects();
  gn.dirty=1;
 }
 /* Track taps choose variation targets; a 600 ms hold toggles a latched mute. */
@@ -77,10 +74,10 @@ static __attribute__((noinline,minsize)) void gen_view(unsigned show){
   gn_ui.track_down=gn_ui.track_long=0;uint32_t held=fm1_in.notes;gn_ui.held_keys=held;
   /* Keys pressed in Performance stay silent until released in the normal view. */
   for(unsigned k=0;k<27;k++)if(kb_note[k]==KB_SILENT||!((kb_prev>>k)&1u))gen_silent_keys|=held&(1u<<k);
-  fm1_irq_on();ui.force=1;enc_drop();
+  fm1_irq_on();ui.force=1;control_drop();
 }
 static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
- uint32_t play=1u<<panel.btn[B_PLAY],buttons=fm1_in.buttons;
+ uint32_t play=1u<<panel.btn[B_PLAY],buttons=control_buttons();
  if(!gn.on)gn_ui.nav=0;
  if(BOARD_SMK37||!layer_allowed()||project_transfer_busy) {
   gn_ui.play_at=0;gn_ui.track_down=gn_ui.track_long=0;gn_ui.held_keys|=fm1_in.notes;return 0;
@@ -102,7 +99,7 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  }
  if((pressed&play)&&buttons==play){
   if(gn_ui.nav){gn_ui.enter=1;return 0;}
-  play_press();enc_drop();return 1;
+  play_press();control_drop();return 1;
  }
  if(gn_ui.nav)return 0;
  if(!gn.visible)return 0;
@@ -118,20 +115,20 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  fm1_irq_off();
  gen_track_keys(now);keys&=~0x252au;
  for(uint32_t k=0;k<27;k++)if((keys>>k)&1u)gen_key(k);
- for(uint32_t k=0;k<4;k++){int32_t d=panel_enc(EN_K1+k);if(d)gen_knob(k,d);}
+ for(uint32_t k=0;k<4;k++){int32_t d=control_take(EN_K1+k);if(d)gen_knob(k,d);}
  fm1_irq_on();
- int32_t inspect=panel_enc(EN_ALGO);if(inspect)gen_focus(inspect);
- int32_t preset=panel_enc(EN_PRESET);if(preset)pb_turn(preset);
- int32_t tempo=panel_enc(EN_SELECT);
+ int32_t preset=control_take(EN_PRESET);if(preset)pb_turn(preset);
+ int32_t inspect=control_take(EN_ALGO);if(inspect)algorithm_turn(inspect);
+ int32_t tempo=control_take(EN_SELECT);
  if(tempo&&pb.open)pb_select(tempo);
  else if(tempo){song.g[G_BPM]=(int16_t)clamp(song.g[G_BPM]+accel(EN_SELECT,tempo,200),GP[G_BPM].min,GP[G_BPM].max);gn.dirty=1;}
- enc_drop();return 1;
+ control_drop();return 1;
 }
 /* Commit only after normal input has selected the final page/layer. No intermediate frame. */
 static __attribute__((noinline,minsize)) void gen_finish_input(void){
  if(!(gn_ui.nav|gn_ui.enter))return;
  layer_show();layer_masks();
- if(gn_ui.nav&&(!(fm1_in.buttons&gn_ui.nav)||(ui.layer&&(gn_ui.nav&ly_bit(ui.layer)))||ui.shift||!layer_allowed()||((gn_ui.nav&(1u<<panel.btn[B_SAVE]))&&(ui.save_t0&2u)))){
+ if(gn_ui.nav&&(!(control_buttons()&gn_ui.nav)||(ui.layer&&(gn_ui.nav&ly_bit(ui.layer)))||ui.shift||!layer_allowed()||((gn_ui.nav&(1u<<panel.btn[B_SAVE]))&&(ui.save_t0&2u)))){
   gn_ui.nav=0;gen_view(0);
  }
  if(gn_ui.enter){

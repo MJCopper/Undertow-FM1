@@ -133,23 +133,32 @@ These are set per step on **SEQ › NOTES / FEEL**. Select steps, then turn the 
 
 ## 9. The arpeggiator, live
 
-Set the arp on **ARP / ARP 2**: MODE, RATE (with **4T, 8T, 16T, 32T** triplets), OCTAVE, GATE, SWING and HOLD. The
-**ARP STEP** page adds a step pattern to the arp:
+Press **ARP** to open **ARP TO SEQUENCER** for MODE, RATE (with **4T, 8T, 16T, 32T** triplets), OCTAVE, GATE, SWING and HOLD. The
+**ARP STEP** row on **ARP TO SEQUENCER** adds a step pattern to the arp. PRESETS opens the sound browser on the ARP pages.
 
 - **KNOB 1 STEPS**: the pattern's length, 1–16. It runs against the notes' own cycle, so a 3-step pattern over 4 notes
   makes a polymeter.
-- **KNOB 2 STEP**: the step to edit (PRESETS moves it too).
+- **KNOB 2 STEP**: the step to edit.
 - **KNOB 3 TRANSP**: that step's note moved −24 to +24 semitones.
 - **KNOB 4 STATE**: **ON**, **OFF** (a rest) or **STACC** (a quarter of the gate).
 
 The default is 16 steps, all ON at 0, which plays the arpeggiator as it was. The pattern is kept with the project and
-can also be edited in the web editor (Sound tab, ARP STEP). Many SYNTH presets now bring their own arp and LFO
-settings: one with its arp on switches it on, one without leaves yours alone.
+can also be edited in the web editor (Sound tab, ARP STEP). Loading a sound preserves the track's ARP settings and ARP STEP pattern.
 
-**Keep what the arp plays.** Arm the track (REC) and play: the arp's notes land on the steps, its GATE copied to the
-steps' GATE (an arp faster than the track's DIV writes one note per step). Stopped, arm the track, open SEQ's step
-entry and hold a key: the arp writes one step at a time from the cursor, a rest for each ARP STEP OFF, for as long as
-you hold it.
+**Keep what the arp plays.** Arm the track (REC) and play. Each ARP event records onto a sequencer step, with the track's GATE based on ARP GATE. Faster ARPs advance one sequencer step per event. CHORD records as a group on polyphonic tracks. OFF steps and failed chance rolls record rests. While stopped, arm the selected track and hold keys to write notes, whole chords, and rests from the cursor.
+
+**Generate a sequence.** On a non-drum track, open **ARP › ARP TO SEQUENCER**. Use **SELECT** to move through the four rows. The top row controls generation, the middle two control SPICE and live ARP settings, and the fourth controls ARP STEP. On the top row, turn **KNOB 1 MODE** to choose
+an existing ARP mode or one of nine generative profiles and hear a preview while the sequencer plays. The written
+sequence uses the pattern's stored notes and melodic lane hits. An empty pattern gets a random chord in the current root and scale.
+**KNOB 2 REROLL** makes another variation. Set **KNOB 3 AMOUNT**, then turn **KNOB 4 MUTATE** to shuffle that proportion
+of preview notes. **OCT+** applies the preview as one undoable edit. **OCT−** cancels and sets MODE to OFF. Leaving the page or changing
+the track cancels an unconfirmed preview. The full pattern appears below the settings. Play keys to hear the live arpeggiator and update the writable preview from those pitches. With transport running, the written preview plays when no live ARP notes are held. SPICE adds occasional accents and rests. With HOLD on by default on this page, the preview keeps the keyboard chord until you play another. Switch preview HOLD off to return to the stored pattern on release. The preview HOLD setting is independent of the track’s saved live HOLD setting. RATE spaces generated notes on the track’s sequencer grid. To write distinct notes faster than the current grid, choose a finer sequencer DIV. The current pattern length, automation and locks are preserved.
+
+Standard modes drive the preview here and live ARP on other pages. Generative profiles also arpeggiate live. Live profiles use their note density and chord voicing, while the writer adds longer ties on the sequencer grid. Projects store the live RND mode for a selected generative profile. OFF restores normal keyboard play. The existing-mode writer uses ARP ORDER, OCTAVE, CHANCE and ARP STEP settings.
+Track transpose is not added again to stored notes. With **QNT SEQ+T**, playback applies transpose as usual.
+Each generated event takes one sequencer step. **DIV** sets the timing. Existing per-step chance, conditions, ratchets, flams, slides and nudges in the active range are replaced by the generated timing and triggers. Existing lane hits on melodic tracks remain.
+The sequencer has no independent gate for each step, so ARP GATE and STACC cannot always be reproduced. The nine
+generative profiles are musical approximations, not exact reproductions of another instrument.
 
 ## 10. Big sounds and the master
 

@@ -455,6 +455,8 @@ static void scr_wake_now(void)                         /* main.c: the crash scre
     scrn.idle = fm1_ms;
 }
 /* ui_input, every pass: 1 = the pass is swallowed (the screen dark or waking, or the wake gesture going on) */
+#include "ui_controls.c"
+
 static int scr_input(uint32_t pressed, uint32_t notes)
 {
     uint32_t held = fm1_in.buttons | fm1_in.notes, k;
@@ -465,7 +467,7 @@ static int scr_input(uint32_t pressed, uint32_t notes)
     if (scrn.st == SCR_ON && !scrn.eat)
         return 0;
     for (k = 0; k < NE; k++)                           /* (every knob's turns go) */
-        moved |= panel_enc(k);
+        moved |= control_take(k);
     panel_moved = 0;
     if (moved)
         scrn.eat_t = scrn.idle = fm1_ms;
@@ -544,11 +546,16 @@ typedef struct {
     const char *pj;                              /* PRESETS' job (SHIFT's map) */
 } sheet_t;
 static const sheet_t *sheet_of(uint32_t g);
+static uint32_t sheet_windows(const sheet_t *sh)
+{
+    return sh->nwin;
+}
 /* SELECT on a sheet: its window down (d > 0) or up; 0 at its ends (SELECT goes on to the page there) */
 static int sheet_rows(const sheet_t *sh, int32_t d)
 {
-    int32_t w = (int32_t)(*sh->win % sh->nwin) + (d > 0 ? 1 : -1);
-    if (w < 0 || w >= (int32_t)sh->nwin)
+    uint32_t nwin = sheet_windows(sh);
+    int32_t w = (int32_t)(*sh->win < nwin ? *sh->win : nwin - 1u) + (d > 0 ? 1 : -1);
+    if (w < 0 || w >= (int32_t)nwin)
         return 0;
     *sh->win = (uint8_t)w;
     ui.hot_t = 0;                                       /* (another knob's card: none lit) */
@@ -1465,7 +1472,6 @@ static struct {
     uint8_t song;                /* SONG_* (core.h): off, on, ((2.0, #47) once through) */
     uint8_t scene[PROJ_SCENES];
 } lists __attribute__((section(".pool")));
-static uint8_t trk_pid[NTRK] __attribute__((section(".pool")));   /* (.pool: off the ISR's merged globals) */
 _Static_assert(sizeof lists <= sizeof ((undo_t *)0)->step, "(2.5) an undo copy holds the song's lists (UNDO_LISTS)");
 static uint32_t ent_pat(uint32_t k, uint32_t e)        /* entry e of track k: its pattern id, PAT_NONE: empty (a REST) */
 {
