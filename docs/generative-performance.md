@@ -44,7 +44,7 @@ Select a family with its white key, then turn the four knobs from left to right:
 | --- | --- | --- | --- | --- |
 | RHYTHM | Density −100…100 | Rotate −8…8 steps | Repeat probability (curved) | Timing −8…+8 /64 step |
 | MELODY | Phrase End % | Passing % | +/-1 OCT % (−100…+100) | Echo % |
-| DYNAMICS | Strong-beat accents | Gate −100…+100% (curved) | Velocity variation | Filter motion |
+| DYNAMICS | Strong-beat accents | Gate −100…+100% (curved) | Drive 0…100% | Filter motion |
 | SPACE | Delay send | Delay feedback | Reverb send | Stereo motion |
 | FORM | Cue length | Meter | HOLD LOOP / FOLLOW | Variation every 1…16 passes |
 | ROLES | Lead A track | Lead B track | Drum track | Protect kick/snare |
@@ -57,7 +57,7 @@ On a melodic engine, Melody treats retained drum-lane hits as their played pitch
 
 ### Dynamics
 
-Dynamics shapes targeted sequencer notes. ACCENT and VELOCITY build more strongly toward 100%. Accent adds up to 252 velocity units on quarter-note anchors and subtracts up to 126 on sixteenth-note offbeats before clamping. Velocity adds deterministic variation up to ±120 units at 100% and ±40 at 50%. Both clamp to MIDI velocity 1…127. Velocity also swings rendered lane gain on each hit, reaching silence or nearly twice the level at full depth. The gain changes ramp over a few milliseconds, and protected kick and snare steps keep their gain. Programmed Accent still sets the MIDI velocity.
+Dynamics shapes selected tracks. ACCENT changes sequencer note velocity. DRIVE adds level-compensated diode-style clipping to the track’s audio, including sustained notes and selected drums. The driven signal rolls off harsh upper harmonics. It ramps when adjusted or cleared. Zero bypasses the effect. The orange lane marker shows which tracks have Drive selected.
 
 FILTER follows the transport beat. The cutoff reaches its darkest point on the beat so short note attacks catch the sweep. It reopens gradually over the first three quarters of the beat, then closes into the next beat. Above 30%, filter drive ramps in and the sweep widens. Above 60%, cutoff, resonance and drive change more sharply. At 100%, a fully open cutoff dips to 24 and the sweep can add up to 118 resonance units and 110 drive units before parameter limits. The sweep moves upward from darker authored cutoffs and uses a temporary low-pass on bypassed tracks. The filter smooths cutoff changes across audio blocks. In 4/4, each beat spans four sixteenth steps. In 6/8 it spans three, and 7/8 uses groups of four, four and six. BUILD layers its longer filter move over this motion. DROP eases the beat sweep out and back in.
 

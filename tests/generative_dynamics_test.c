@@ -26,22 +26,9 @@ int main(void){
  gn.value[GN_DYNAMICS][0]=0;gn.cue=GN_DROP;
  bad+=check("DYNAMICS: DROP's automatic Accent retains its original strength",gen_event(t,0)->vel==108);
  gn.cue=GN_MAIN;
- gn.value[GN_DYNAMICS][0]=0;int lo[2]={127,127},hi[2]={0,0};
- for(unsigned i=0;i<2048;i++)for(unsigned n=0;n<2;n++){
-  gn.pass[0]=i+1;gn.value[GN_DYNAMICS][2]=n?100:50;int v=gen_event(t,0)->vel;
-  if(v<lo[n])lo[n]=v;if(v>hi[n])hi[n]=v;
- }
- bad+=check("DYNAMICS: Velocity reaches +/-40 at half and the MIDI limits at full",lo[0]==40&&hi[0]==120&&lo[1]==1&&hi[1]==127);
- int loud=127,quiet=1;t->step[0].vel=127;
- for(unsigned i=0;i<2048;i++){gn.pass[0]=i+1;int v=gen_event(t,0)->vel;if(v<loud)loud=v;}
- t->step[0].vel=1;
- for(unsigned i=0;i<2048;i++){gn.pass[0]=i+1;int v=gen_event(t,0)->vel;if(v>quiet)quiet=v;}
- bad+=check("DYNAMICS: full Velocity varies loud and quiet source notes by up to 120",loud==7&&quiet==121);
- t->step[0].vel=80;
- gn.locked=1;gn.lock_epoch[0]=42;unsigned locked=gen_event(t,0)->vel;int stable=1;
- for(unsigned j=0;j<64;j++){gn.pass[0]++;stable&=gen_event(t,0)->vel==locked;}gn.locked=0;
- bad+=check("DYNAMICS: LOCK keeps repeatable velocity choices",stable);
- bad+=check("DYNAMICS: untargeted notes stay unchanged",gen_event(&trk[1],0)->vel==80);
+ gn.value[GN_DYNAMICS][2]=100;
+ bad+=check("DYNAMICS: Drive preserves sequenced MIDI velocity",
+            gen_event(t,0)->vel==80&&gen_event(&trk[1],0)->vel==80);
  gn.targets=63;gn.value[GN_DYNAMICS][0]=100;trk[5].step[0].hit=3;trk[5].step[0].n=0;
  bad+=check("DYNAMICS: PROTECT retains kick/snare velocity",gen_event(&trk[5],0)->vel==80);
  gn.protect=0;gn.value[GN_DYNAMICS][2]=0;
@@ -69,23 +56,49 @@ int main(void){
  extended&=t->seq_n&&t->seq_off==period;
  seq_tick(t,period);
  bad+=check("DYNAMICS: positive Gate keeps a melodic note through one rest",extended&&!t->seq_n);
- gn.value[GN_DYNAMICS][1]=0;gn.value[GN_DYNAMICS][2]=100;
- int low=32767,high=0,marked=0;
- for(unsigned pass=1;pass<=64;pass++){
-  gn.pass[0]=pass;seq_fire(t,0,period,0);
-  marked|=(gv.cell[0][0].fx&GF_VELOCITY)!=0;
-  for(unsigned block=0;block<4;block++){
-   for(unsigned i=0;i<CTL;i++)level[i]=8192;
-   gen_dynamics_audio(0,level,CTL);
+ gn.value[GN_DYNAMICS][1]=0;
+ for(unsigned i=0;i<CTL;i++)level[i]=8192;
+ gen_drive_reference(0,level,CTL);gen_drive_audio(0,level,CTL,0);
+ bad+=check("DYNAMICS: zero Drive leaves PCM bit-exact",level[0]==8192&&level[CTL-1]==8192);
+ gn.value[GN_DYNAMICS][2]=100;
+ gen_drive_audio(1,level,CTL,0);
+ bad+=check("DYNAMICS: untargeted audio stays clean",level[0]==8192&&level[CTL-1]==8192);
+ gen_drive_reference(0,level,CTL);gen_drive_audio(0,level,CTL,0);
+ bad+=check("DYNAMICS: Drive ramps onto sustained audio",abs(level[0]-8192)<100&&level[CTL-1]!=8192);
+ double harmonic[3]={0},dry_sq=0,wet_sq=0,ninth=0;
+ for(unsigned depth=0;depth<3;depth++){
+  double third_sin=0,third_cos=0,ninth_sin=0,ninth_cos=0;
+  gn.value[GN_DYNAMICS][2]=40+30*depth;
+  for(unsigned block=0;block<32;block++){
+   for(unsigned i=0;i<CTL;i++)
+    level[i]=(int32_t)(8192*sin(6.283185307179586*(block*CTL+i)/64));
+   if(depth==2&&block>=16)for(unsigned i=0;i<CTL;i++)dry_sq+=(double)level[i]*level[i];
+   gen_drive_reference(0,level,CTL);gen_drive_audio(0,level,CTL,0);
+   if(block>=16)for(unsigned i=0;i<CTL;i++){
+    double phase=6.283185307179586*(block*CTL+i)/64;
+    if(depth==2)wet_sq+=(double)level[i]*level[i];
+    third_sin+=level[i]*sin(3*phase);third_cos+=level[i]*cos(3*phase);
+    ninth_sin+=level[i]*sin(9*phase);ninth_cos+=level[i]*cos(9*phase);
+   }
   }
-  if(level[CTL-1]<low)low=level[CTL-1];
-  if(level[CTL-1]>high)high=level[CTL-1];
+  harmonic[depth]=hypot(third_sin,third_cos);
+  ninth=hypot(ninth_sin,ninth_cos);
  }
- bad+=check("DYNAMICS: full Velocity swings the rendered lane from silence to nearly twice gain",
-            low==0&&high>=16380&&marked);
- gn.targets=1u<<5;trk[5].step[0]=(step_t){.time=ST_NOTE,.hit=1,.vel=80};
- seq_fire(&trk[5],0,period,0);
- bad+=check("DYNAMICS: Velocity keeps protected kick and snare at unity gain",gn.velocity_gain[5]==0);
+ printf("Drive RMS ratio %.3f, ninth/third %.3f\n",sqrt(wet_sq/dry_sq),ninth/harmonic[2]);
+ bad+=check("DYNAMICS: full Drive adds third harmonics at comparable RMS",
+            gn.drive_mix[0]==256&&wet_sq>dry_sq*0.75&&wet_sq<dry_sq*1.25&&harmonic[2]>8192*CTL);
+ bad+=check("DYNAMICS: Drive adds harmonics from 40 to 70 to 100 percent",
+            harmonic[1]>harmonic[0]*1.2&&harmonic[2]>harmonic[1]*1.15);
+ bad+=check("DYNAMICS: Drive rolls off the upper harmonics",ninth<harmonic[2]*0.25);
+ gen_clear_effects();
+ for(unsigned j=0;j<8;j++){
+  for(unsigned i=0;i<CTL;i++)level[i]=8192;
+  gen_drive_reference(0,level,CTL);gen_drive_audio(0,level,CTL,0);
+ }
+ bad+=check("DYNAMICS: clearing Drive ramps back to exact bypass",!gn.drive_mix[0]&&level[CTL-1]==8192);
+ gn.targets=1u<<5;gn.value[GN_DYNAMICS][2]=100;
+ gen_drive_reference(5,level,CTL);gen_drive_audio(5,level,CTL,0);
+ bad+=check("DYNAMICS: Drive applies to selected drum audio",gn.drive_mix[5]&&level[CTL-1]!=8192);
  dynamics_fixture();t=&trk[0];gn.value[GN_DYNAMICS][3]=100;
  const unsigned phases[]={0,1,2,3,4};const int cutoffs[]={24,59,93,127,24},resonance[]={118,78,39,0,118},drive[]={110,73,36,0,110};int sweep=1;
  for(unsigned j=0;j<5;j++){
@@ -127,6 +140,5 @@ int main(void){
  dynamics_fixture();project_t before,after;project_capture(&before);gn.targets=63;gn.value[GN_DYNAMICS][0]=100;gn.value[GN_DYNAMICS][2]=100;gn.value[GN_DYNAMICS][3]=100;
  for(unsigned j=0;j<64;j++){gn.step=j;gen_on();for(unsigned k=0;k<NTRK;k++)gen_event(&trk[k],j%16);gen_off();}project_capture(&after);
  bad+=check("DYNAMICS: playing transformations never changes the saved source project",!memcmp(&before,&after,sizeof before));
- printf("Dynamics velocity spans: half %d..%d, full %d..%d\n",lo[0],hi[0],lo[1],hi[1]);
  printf("Generative Dynamics: %s\n",bad?"FAILED":"passed");return !!bad;
 }

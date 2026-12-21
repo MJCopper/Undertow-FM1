@@ -169,9 +169,8 @@ static int switched_drum_rhythm_dynamics(void){
   ok&=gn.event[k].vel==127&&t->seq_off==period/128u&&
       (gv.cell[k][0].fx&(GF_ACCENT|GF_GATE))==(GF_ACCENT|GF_GATE);
   gn.value[GN_DYNAMICS][0]=0;gn.value[GN_DYNAMICS][2]=100;
-  int varied=0;
-  for(unsigned pass=1;pass<=16;pass++){gn.pass[k]=pass;seq_fire(t,0,period,0);varied|=!!(gv.cell[k][0].fx&GF_VELOCITY);}
-  ok&=varied&&!memcmp(&source,&t->step[0],sizeof source);
+  seq_fire(t,0,period,0);
+  ok&=gn.event[k].vel==source.vel&&!memcmp(&source,&t->step[0],sizeof source);
  }
  fresh_graph();gn.cue=GN_MAIN;gn.drums=4;gn.overlay[0].active=1;
  track_t*t=&trk[4];host_preset(t,ENGI_DRUM,0);t->p[P_SLEN]=4;
@@ -232,18 +231,19 @@ static int track_five_effects(void){
   seq_fire(t,0,period,0);
   int dynamics=gn.event[4].vel==127&&gen_gate(t,t->p[P_SGATE])==1&&t->seq_off==period/128u;
   turn(EN_K1,-100);turn(EN_K3,100);
-  int velocity=0;
-  for(unsigned pass=1;pass<=16;pass++){
-   gn.pass[4]=pass;seq_fire(t,0,period,0);velocity|=gn.event[4].vel!=80;
-  }
+  int32_t audio[CTL];
+  for(unsigned i=0;i<CTL;i++)audio[i]=8192;
+  gen_drive_reference(4,audio,CTL);gen_drive_audio(4,audio,CTL,0);
+  seq_fire(t,0,period,0);
+  int driven=audio[CTL-1]!=8192&&gn.event[4].vel==80;
   gn.step=16;t->p[P_FCUT]=127;t->p[P_FTYPE]=0;
   turn(EN_K4,100);gen_on();
-  dynamics&=velocity&&t->p[P_FCUT]==24&&t->p[P_FTYPE]==1;
+  dynamics&=driven&&t->p[P_FCUT]==24&&t->p[P_FTYPE]==1;
   gen_off();
   dynamics&=t->p[P_FCUT]==127&&t->p[P_FTYPE]==0;
   snprintf(label,sizeof label,"T5 %s: dynamics",ENGINES[engine]->name);
   bad+=check(label,dynamics);
-  if(!dynamics)printf("  Accent, Gate, Velocity or Filter failed\n");
+  if(!dynamics)printf("  Accent, Gate, Drive or Filter failed\n");
 
   gen_clear_effects();tap_key(GN_WHITE[7]);
   t->p[P_DLY]=t->p[P_REV]=t->p[P_PAN]=0;song.g[G_DFDBK]=0;
@@ -357,15 +357,15 @@ static int note_effect_markers(void){
  gn.value[GN_DYNAMICS][2]=100;gn.value[GN_DYNAMICS][3]=100;
  unsigned dynamics=0;for(unsigned pass=1;pass<=64;pass++){
   gn.pass[0]=pass;seq_fire(t,0,period,0);dynamics=gv.cell[0][0].fx;
-  if((dynamics&0xf00u)==0xf00u)break;
- }ok&=(dynamics&0xf00u)==0xf00u;
+  if((dynamics&0xb00u)==0xb00u)break;
+ }ok&=(dynamics&0xb00u)==0xb00u;
  gn.page=GN_DYNAMICS;gen_screen_t view;gen_snapshot(&view);
  cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
  int x=gen_step_center(0)-3;
- for(unsigned knob=0;knob<4;knob++)ok&=host_screen[46*240+x+2*knob]==swap16(UI_EFFECT_KNOBS[knob]);
+ for(unsigned knob=0;knob<4;knob++)if(knob!=2)ok&=host_screen[46*240+x+2*knob]==swap16(UI_EFFECT_KNOBS[knob]);
+ ok&=host_screen[47*240+60]==swap16(UI_EFFECT_KNOBS[2]);
  t->step[0].flags=SF_ACCENT;seq_fire(t,0,period,0);
- ok&=!(gv.cell[0][0].fx&GF_ACCENT)&&
-     !!(gv.cell[0][0].fx&GF_VELOCITY)==!!gn.velocity_gain[0];
+ ok&=!(gv.cell[0][0].fx&GF_ACCENT);
  t->step[0].flags=0;t->step[1].time=ST_TIE;seq_fire(t,0,period,0);
  ok&=t->seq_hold&&!(gv.cell[0][0].fx&GF_GATE);
  t->step[1].time=ST_REST;t->step[0].probability=101;seq_fire(t,0,period,0);
@@ -381,7 +381,7 @@ static int note_effect_markers(void){
  track_t*d=&trk[5];host_preset(d,ENGI_DRUM,0);d->p[P_SLEN]=16;
  d->step[0]=(step_t){.time=ST_NOTE,.hit=3,.vel=80};
  gn.value[GN_DYNAMICS][0]=gn.value[GN_DYNAMICS][2]=100;gn.value[GN_RHYTHM][2]=100;
- seq_fire(d,0,period,0);ok&=!(gv.cell[5][0].fx&(GF_ACCENT|GF_VELOCITY|GF_REPEAT));
+ seq_fire(d,0,period,0);ok&=!(gv.cell[5][0].fx&(GF_ACCENT|GF_REPEAT));
  memset(&view,0,sizeof view);view.v.cell[0][0].flags=GV_VALID|GV_TRIGGER|GV_SOURCE;
  x=gen_step_center(0)-3;
  for(unsigned page=0;page<4;page++){

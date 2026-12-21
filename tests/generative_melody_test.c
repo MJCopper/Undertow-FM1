@@ -87,7 +87,7 @@ static int lane_repeat_and_accent(void){
  gn.value[GN_MELODY][2]=100;gn.value[GN_DYNAMICS][0]=100;gn.value[GN_DYNAMICS][2]=100;
  seq_fire(t,0,period,0);
  int ok=t->seq_n==1&&t->seq_notes[0]==54&&t->rat_left==1&&
-        !(gv.cell[0][0].fx&(GF_ACCENT|GF_VELOCITY));
+        !(gv.cell[0][0].fx&GF_ACCENT);
  t->rat_pos=step_samples(t,period,0)/2;seq_ratchet(t,period);
  ok&=t->seq_n==1&&t->seq_notes[0]==54&&t->rat_left==0;
  gn.value[GN_MELODY][2]=0;t->step[1]=(step_t){.time=ST_NOTE,.hit=1u<<3,.vel=80};

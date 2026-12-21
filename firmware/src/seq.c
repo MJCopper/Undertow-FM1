@@ -1685,7 +1685,8 @@ static uint32_t flam_at(const track_t *t, uint32_t period)
 }
 static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t *s, uint32_t period, uint32_t skip)
 {
-    uint32_t sgate=(uint32_t)gen_gate(t,t->p[P_SGATE]);
+    int gate_param = s == &eu_from[t->fire_idx] ? t->p[P_AGATE] : t->p[P_SGATE];
+    uint32_t sgate=(uint32_t)gen_gate(t,gate_param);
     unsigned ornament=s->flags&GEN_ORNAMENT;
     uint32_t i, j, gate = period * (ornament&&sgate>32u?32u:sgate) / 128u;
     uint32_t vel = (s->flags & SF_ACCENT) ? 127u : (s->vel ? s->vel : 96u);
@@ -1813,8 +1814,6 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
         t->slide_glide = (uint8_t)slide_in;
         if (!held)
             seq_release(t);
-        if (gn.on && gn.running && (((1u<<m)-1u)&~(sk|on|xs)))
-            gen_velocity_hit(t,s);
         for (i = 0; i < m; i++)
             if (!(((sk | on | xs) >> i) & 1u))
                 trk_note_on(t, nn[i], vv[i]);

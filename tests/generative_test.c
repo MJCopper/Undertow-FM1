@@ -111,7 +111,7 @@ int main(void) {
  fresh();gen_enter();project_capture(&before);project_restore_runtime(&before);bad+=check("GEN: project restore exits and clears the overlay",!gn.on&&!gn.running&&!song.playing);
  fresh();material();gen_enter();gen_request(GN_INTRO);seq_start();gen_restore();
  int32_t unity[32],original[32];for(uint32_t i=0;i<32;i++)unity[i]=original[i]=(int32_t)i*317-4000;
- gn.gain[0]=32768;gen_audio(0,unity,32);bad+=check("GEN: neutral audio gain is bit-identical",!memcmp(unity,original,sizeof unity));
+ gn.gain[0]=32768;gen_audio(0,unity,32,0);bad+=check("GEN: neutral audio gain is bit-identical",!memcmp(unity,original,sizeof unity));
  fresh();material();gen_enter();gen_request(GN_INTRO);seq_start();gen_key(14);
  bad+=check("GEN: FILL queues for the next bar",gn.overlay[0].pending==1&&!gn.overlay[0].active);
  bars(1);bad+=check("GEN: FILL runs for exactly one bar",gn.overlay[0].active&&gn.bar==gn.overlay[0].start);bars(1);bad+=check("GEN: FILL ends automatically",!gn.overlay[0].active);

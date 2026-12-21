@@ -230,6 +230,8 @@ int main(void)
     ui.page = (uint8_t)i;
     t->p[P_AMODE] = AM_UP;
     arp_seq_ui.seed = 123;
+    int16_t original_gate = t->p[P_SGATE];
+    t->p[P_AGATE] = 24;
     arp_seq_refresh();
     bad += check("preview is selected for playback without modifying the pattern",
                  arp_seq_valid() && arp_preview_steps(t) == eu_from && eu_from[0].note[0] == 60 &&
@@ -238,6 +240,11 @@ int main(void)
     seq_fire(t, 0, div_samples(2), 0);
     bad += check("sequencer fires the preview note rather than the original",
                  t->seq_n && t->seq_notes[0] == 60);
+    uint32_t short_gate = t->seq_off;
+    t->p[P_AGATE] = 100;
+    seq_fire(t, 0, div_samples(2), 0);
+    bad += check("ARP GATE changes the running preview while keeping the original sequence gate",
+                 t->seq_off > short_gate && t->p[P_SGATE] == original_gate);
     seq_release(t);
     gn.on = gn.running = 1;
     seq_fire(t, 0, div_samples(2), 0);
@@ -254,10 +261,10 @@ int main(void)
     {
         int16_t v = 0;
         bad += check("applying preview writes notes and preserves locks",
-                     !memcmp(a, t->step, sizeof a) && motion_lock_get(t, 3, P_REV, &v) && v == 50);
+                     !memcmp(a, t->step, sizeof a) && t->p[P_SGATE] == 100 && motion_lock_get(t, 3, P_REV, &v) && v == 50);
     }
     undo_step(0);
-    bad += check("applying is one undoable edit", !memcmp(source, t->step, sizeof source));
+    bad += check("applying is one undoable edit", !memcmp(source, t->step, sizeof source) && t->p[P_SGATE] == original_gate);
     arp_seq_refresh();
     arp_preview.active = 0;
     arp_seq_close(1);

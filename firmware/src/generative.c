@@ -10,7 +10,7 @@ static const char *const GN_CUE[GN_NCUE]={"READY","MAIN","INTRO","BUILD","DROP",
 static const char *const GN_PAGE[GN_NPAGE]={"RHYTHM","MELODY","DYNAMICS","SPACE","FORM","ROLES"};
 static const char *const GN_LABEL[GN_NPAGE][4]={
  {"DENSITY %","ROTATE STEPS","REPEAT %","TIME /64"},{"PHRASE END %","PASSING %","+/-1 OCT %","ECHO %"},
- {"ACCENT %","GATE %","VELOCITY %","FILTER %"},{"THROW %","BUS FB %","REVERB %","STEREO %"},
+ {"ACCENT %","GATE %","DRIVE %","FILTER %"},{"THROW %","BUS FB %","REVERB %","STEREO %"},
  {"LENGTH","METER","SONG","VAR EVERY"},{"LEAD A","LEAD B","DRUMS","PROTECT"}};
 /* Shared limits keep encoder travel and graphical scales consistent. */
 static const uint8_t GN_MAX[4][4]={{100,8,100,8},{100,100,100,100},{100,100,100,100},{100,100,100,100}};
@@ -29,7 +29,8 @@ typedef struct {
  step_t event[NTRK];uint8_t event_valid[NTRK];
  uint8_t lane_pitch[NTRK][NLANE],lane_pitch_mask[NTRK];
  int32_t gain[NTRK],dynamics_gain[NTRK]; /* Dynamics stores its gain relative to unity. */
- int16_t velocity_gain[NTRK];
+ int16_t drive_mix[NTRK];
+ uint32_t drive_peak[NTRK];
  uint8_t long_gate;
  int16_t saved[NTRK][GN_MIX_PARAMS],put[NTRK][GN_MIX_PARAMS],feedback;
  uint8_t applied,tail_clear,muted;
@@ -38,6 +39,7 @@ typedef struct {
  uint32_t time_ms; /* Start tick while running/armed; elapsed milliseconds in READY. */
 } gen_t;
 static gen_t gn;
+static int16_t gen_drive_tone[NTRK][3][2] __attribute__((section(".pool")));
 static uint32_t gen_silent_keys;
 /* Explicit mixer edits can release a performance latch; automation never does. */
 static void gen_unmute(unsigned k){gn.muted&=(uint8_t)~(1u<<k);gn.dirty=1;}
@@ -48,7 +50,7 @@ _Static_assert(__builtin_offsetof(gen_t,break_fade)==__builtin_offsetof(gen_t,fa
 enum { GV_SOURCE=1,GV_TRIGGER=2,GV_MISS=4,GV_TIE=8,GV_REPEAT=16,GV_ORNAMENT=32,GV_VALID=64,GV_LATE=128 };
 enum { GF_DENSITY=1u<<0, GF_ROTATE=1u<<1, GF_REPEAT=1u<<2, GF_TIMING=1u<<3,
        GF_PHRASE=1u<<4, GF_PASSING=1u<<5, GF_OCTAVE=1u<<6, GF_ECHO=1u<<7,
-       GF_ACCENT=1u<<8, GF_GATE=1u<<9, GF_VELOCITY=1u<<10, GF_FILTER=1u<<11,
+       GF_ACCENT=1u<<8, GF_GATE=1u<<9, GF_FILTER=1u<<11,
        GF_THROW=1u<<12, GF_FEEDBACK=1u<<13, GF_REVERB=1u<<14, GF_STEREO=1u<<15 };
 typedef struct {uint8_t flags,pitch;uint16_t fx;} gen_cell_t;
 static struct {gen_cell_t cell[NTRK][16];uint8_t page[NTRK],cursor[NTRK],focus;volatile uint8_t dirty;} gv;
@@ -68,7 +70,7 @@ static __attribute__((noinline,minsize)) uint32_t gen_random(uint32_t k,uint32_t
 /* G5 clears the four effect banks, never performance/session state. */
 static __attribute__((noinline)) void gen_clear_effects(void) {
  memset(gn.value,0,sizeof gn.value);memset(gn.event_valid,0,sizeof gn.event_valid);
- memset(gn.velocity_gain,0,sizeof gn.velocity_gain);gn.long_gate=0;gn.dirty=1;
+ gn.long_gate=0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) uint32_t gen_elapsed_ms(const gen_t*g){
  return g->running||g->armed?fm1_ms-g->time_ms:g->time_ms;
@@ -86,14 +88,14 @@ static __attribute__((noinline,minsize)) void gen_stopped(void) {
 }
 static void gen_exit(void) {gen_restore();gn.on=gn.visible=gn.running=gn.armed=0;}
 static __attribute__((noinline,minsize)) void gen_enter(void) {
- memset(&gn,0,sizeof gn);gen_silent_keys=0;gen_vis_reset();gn.on=gn.visible=1;gn.span=gn.active_span=8;gn.interval=4;gn.targets=3;gn.lead[1]=1;gn.drums=5;gn.protect=1;gn.seed=0x534b4946u;
+ memset(&gn,0,sizeof gn);memset(gen_drive_tone,0,sizeof gen_drive_tone);gen_silent_keys=0;gen_vis_reset();gn.on=gn.visible=1;gn.span=gn.active_span=8;gn.interval=4;gn.targets=3;gn.lead[1]=1;gn.drums=5;gn.protect=1;gn.seed=0x534b4946u;
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=32768;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) void gen_started(void) {
  if(!gn.on)return;
  unsigned direct=gn.armed==2;gen_vis_reset();gn.running=1;gn.armed=0;gn.samples=gn.step=gn.bar=gn.start=0;gn.cue=direct?GN_MAIN:GN_INTRO;gn.active_span=gn.span; /* STOP/entry already cleared queued actions. */
  memset(gn.event_valid,0,sizeof gn.event_valid);memset(gn.pass,0,sizeof gn.pass);
- memset(gn.velocity_gain,0,sizeof gn.velocity_gain);gn.long_gate=0;
+ memset(gn.drive_mix,0,sizeof gn.drive_mix);gn.long_gate=0;
  for(uint32_t k=0;k<NTRK;k++)gn.gain[k]=direct?32768:0;gn.dirty=1;
 }
 static __attribute__((noinline,minsize)) void gen_request(uint32_t cue) {
@@ -176,7 +178,6 @@ static __attribute__((noinline,minsize)) void gen_zero(int32_t*b,uint32_t n){mem
 static __attribute__((noinline,minsize)) void gen_dynamics_audio(unsigned k,int32_t*b,unsigned n){
  int32_t target=0,gain=gn.dynamics_gain[k];
  if(gn.running&&((gn.targets>>k)&1u)){
-  if(gn.value[GN_DYNAMICS][2])target=gn.velocity_gain[k];
   int gate=gn.value[GN_DYNAMICS][1];
   if(gate< -30&&!trk[k].seq_n){
    int32_t closed=(-gate-30)*32768/70;
@@ -190,8 +191,57 @@ static __attribute__((noinline,minsize)) void gen_dynamics_audio(unsigned k,int3
  }
  gn.dynamics_gain[k]=gain;
 }
+/* Share a slowly falling reference across the mono and side sums. The
+ * saturator works relative to the track level, so quiet patches also clip. */
+static __attribute__((noinline,minsize)) void gen_drive_reference(unsigned k,const int32_t *b,unsigned n){
+ if(!gn.drive_mix[k]&&!(gn.running&&((gn.targets>>k)&1u)&&gn.value[GN_DYNAMICS][2]))return;
+ uint32_t peak=256;
+ for(unsigned i=0;i<n;i++){
+  int32_t x=clamp(b[i],-131072,131072);
+  uint32_t magnitude=(uint32_t)(x<0?-x:x);
+  if(magnitude>peak)peak=magnitude;
+ }
+ uint32_t old=gn.drive_peak[k],fall=old-(old>>5);
+ gn.drive_peak[k]=peak>fall?peak:fall;
+}
+/* The wet ceiling falls as the waveform flattens, compensating for its
+ * rising RMS. Drive and wet mix both ramp from their previous block. */
+static __attribute__((noinline,minsize)) void gen_drive_audio(unsigned k,int32_t *b,unsigned n,unsigned channel){
+ int mix=gn.drive_mix[k];
+ int target=gn.running&&((gn.targets>>k)&1u)?gn.value[GN_DYNAMICS][2]*256/100:0;
+ if(!mix&&!target){
+  gen_drive_tone[k][channel][0]=gen_drive_tone[k][channel][1]=0;
+  return;
+ }
+ /* Store the filter history at quarter scale to fit the track buffer pool. */
+ int16_t *tone=gen_drive_tone[k][channel];
+ int32_t first=mix||!n?0:clamp(b[0],-131068,131068);
+ int32_t low=mix?4*(int32_t)tone[0]:first, smooth=mix?4*(int32_t)tone[1]:first;
+ int32_t peak=(int32_t)gn.drive_peak[k];
+ if(!peak)peak=256;
+ int32_t norm=8388608/peak;
+ for(unsigned i=0;i<n;i++){
+  mix+=clamp(target-mix,-2,2);
+  if(!mix)break;
+  int32_t x=b[i],input=(clamp(x,-2*peak,2*peak)*norm)>>8;
+  /* The upper half adds a harder push and progressively more edge. */
+  int32_t edge=mix>128?mix-128:0;
+  int32_t push=256+(mix*mix>>5)+edge*16;
+  int32_t shaped=softclip((input*push)>>8);
+  int32_t wet=((shaped>>3)*peak)>>12;
+  wet=wet*(252-(mix*42>>8))>>8;
+  low+=(wet-low)/4;
+  smooth+=(low-smooth)/3;
+  int32_t coarse=smooth+((low-smooth)*edge>>8);
+  b[i]=(int32_t)(((int64_t)x*(256-mix)+(int64_t)coarse*mix)>>8);
+ }
+ tone[0]=mix?(int16_t)(low/4):0;
+ tone[1]=mix?(int16_t)(smooth/4):0;
+ gn.drive_mix[k]=(int16_t)mix;
+}
 /* No per-sample cost at neutral unity. Each part owns its ramp, including core 1. */
-static __attribute__((noinline)) void gen_audio(uint32_t k,int32_t *b,uint32_t n) {
+static __attribute__((noinline)) void gen_audio(uint32_t k,int32_t *b,uint32_t n,unsigned channel) {
+ gen_drive_audio(k,b,n,channel);
  gen_dynamics_audio(k,b,n);
  int32_t target=gen_gain(k)*32768/127,g=gn.gain[k];
  target=target*(FS-gn.fade[k])/FS;
@@ -279,20 +329,6 @@ static __attribute__((noinline,minsize)) int gen_selected(const track_t *t) {ret
 static inline int gen_authored_accent(const step_t *s, int kit)
 {
  return (s->flags&SF_ACCENT)||(s->hit&&(kit||!s->n)&&!(s->hit&~s->acc));
-}
-/* Share the Velocity roll with the note MIDI velocity, with a post-voice gain
- * swing so the effect also reaches patches whose envelopes obscure velocity. */
-static __attribute__((noinline,minsize)) void gen_velocity_hit(track_t*t,const step_t*s){
- unsigned k=(unsigned)(t-trk);
- int amount=gn.value[GN_DYNAMICS][2];
- gn.velocity_gain[k]=0;
- int kit=drum_engine(t->engine);
- if(amount&&gen_selected(t)&&!gen_authored_accent(s,kit)&&!(k==gn.drums&&gn.protect&&kit&&(s->hit&3u))){
-  int roll=(int)((gen_random(k,t->fire_idx)>>16)%81u)-40;
-  int gain=roll*(amount+gen_amount(amount,100))*8;
-  gn.velocity_gain[k]=(int16_t)clamp(gain,-32768,32767);
-  if(gain)gn.event_fx[k]|=GF_VELOCITY;
- }
 }
 static __attribute__((noinline,minsize)) int gen_gate(const track_t*t,int gate){
  if(gen_selected(t)){
@@ -412,22 +448,15 @@ static __attribute__((noinline,minsize)) unsigned gen_note_effects(step_t*s,unsi
  unsigned fx=0;
  int automatic=(selected&&gn.cue==GN_DROP?40:0)+(gn.cue==GN_BUILD?gen_progress()/2:0);
  int manual=selected?gn.value[GN_DYNAMICS][0]:0,accent=clamp(manual+automatic,0,100);
- int velocity=(int)((h>>16)%81u)-40;
  if(accent){int old=s->vel?s->vel:96;s->vel=(uint8_t)gen_accent_velocity(old,accent,manual,idx);
   if(manual&&s->vel!=gen_accent_velocity(old,clamp(automatic,0,100),0,idx))fx|=GF_ACCENT;}
- int variation=selected?gn.value[GN_DYNAMICS][2]:0;
- if(variation){
-  variation+=2*gen_amount(variation,100);
-  int old=s->vel?s->vel:96;s->vel=(uint8_t)clamp(old+velocity*variation/100,1,127);
-  if(s->vel!=old)fx|=GF_VELOCITY;
- }
  int repeats=selected?gen_amount(gn.value[GN_RHYTHM][2],10):0;
  if(fill)repeats=900;
  if((int)((h>>8)%1000u)<repeats&&!(drum&&gn.protect&&(s->hit&3u))){
   unsigned before=step_ratchet(s);step_set_ratchet(s,2u+(h>>24)%3u);
   if(!fill&&selected&&gn.value[GN_RHYTHM][2]&&before!=step_ratchet(s))fx|=GF_REPEAT;
  }
- if(gen_authored_accent(s,kit))fx&=~(GF_ACCENT|GF_VELOCITY);
+ if(gen_authored_accent(s,kit))fx&=~(GF_ACCENT);
  return fx;
 }
 static __attribute__((noinline,minsize)) unsigned gen_thin(step_t*s,const step_t*source,unsigned idx,uint32_t h,int drum,int thin,int density,int manual_density){
@@ -490,7 +519,7 @@ static __attribute__((noinline,minsize)) const step_t *gen_event(track_t *t,uint
  if(s->time==ST_NOTE)fx|=gen_note_effects(s,idx,h,selected,kit,drum,fill);
  if(drum&&gn.protect) {
   const step_t *base=&steps[idx];s->hit=(uint8_t)((s->hit&~3u)|(base->hit&3u));
-  if(base->hit&3u){s->time=ST_NOTE;s->vel=base->vel;s->acc=(uint8_t)((s->acc&~3u)|(base->acc&3u));step_set_ratchet(s,step_ratchet(base));s->flags=(uint8_t)((s->flags&~SF_ACCENT)|(base->flags&SF_ACCENT));fx&=~(GF_ACCENT|GF_VELOCITY|GF_REPEAT);}
+  if(base->hit&3u){s->time=ST_NOTE;s->vel=base->vel;s->acc=(uint8_t)((s->acc&~3u)|(base->acc&3u));step_set_ratchet(s,step_ratchet(base));s->flags=(uint8_t)((s->flags&~SF_ACCENT)|(base->flags&SF_ACCENT));fx&=~(GF_ACCENT|GF_REPEAT);}
  }
  if(fill)gen_fill_phrase(s,idx);
  gn.event_fx[k]=(uint16_t)fx;

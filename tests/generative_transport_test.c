@@ -40,7 +40,7 @@ int main(void){
  bad+=check("TRANSPORT: STOP still releases notes and cancels queued/transient actions",cleared);
  uint16_t fades[NTRK];memcpy(fades,gn.fade,sizeof fades);gen_key(GN_WHITE[0]);events_block(CTL);
  bad+=check("TRANSPORT: INTRO restart retains all controls and mute fade positions",controls_ok()&&gn.running&&gn.cue==GN_INTRO&&!memcmp(fades,gn.fade,sizeof fades));
- gn.cue=GN_MAIN;int32_t audio[CTL];for(unsigned i=0;i<CTL;i++)audio[i]=10000;gen_audio(0,audio,CTL);int silent=1;for(unsigned i=0;i<CTL;i++)silent&=!audio[i];
+ gn.cue=GN_MAIN;int32_t audio[CTL];for(unsigned i=0;i<CTL;i++)audio[i]=10000;gen_audio(0,audio,CTL,0);int silent=1;for(unsigned i=0;i<CTL;i++)silent&=!audio[i];
  bad+=check("TRANSPORT: a latched fully muted track stays silent on restart",silent);
  gen_request(GN_INTRO);transport_bars(1);int intro=controls_ok()&&gn.cue==GN_INTRO;transport_bars(gn.span);
  bad+=check("TRANSPORT: queued INTRO and its completion preserve settings",intro&&controls_ok()&&gn.cue==GN_MAIN);
@@ -63,7 +63,7 @@ int main(void){
   bad+=check("TRANSPORT: INTRO during OUTRO tail starts at intro levels without a MAIN burst",
              tail&&intro&&gains&&song.playing&&gn.running&&gn.cue==GN_INTRO&&!gn.finish);
   int32_t lead[CTL],drums[CTL];for(unsigned i=0;i<CTL;i++)lead[i]=drums[i]=10000;
-  gn.gain[1]=gn.gain[5]=0;gen_audio(1,lead,CTL);gen_audio(5,drums,CTL);
+  gn.gain[1]=gn.gain[5]=0;gen_audio(1,lead,CTL,0);gen_audio(5,drums,CTL,0);
   int lead_silent=1;for(unsigned i=0;i<CTL;i++)lead_silent&=lead[i]==0;
   bad+=check("TRANSPORT: restarted INTRO mutes the lead while bringing in drums",
              lead_silent&&drums[CTL-1]>0);

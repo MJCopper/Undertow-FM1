@@ -278,6 +278,10 @@ static void arp_seq_close(int apply)
     if (apply && arp_seq_valid()) {
         tl_undo_take(t, "ARP WRITE");
         arp_seq_apply_steps(t);
+        t->p[P_SGATE] = t->p[P_AGATE];
+        unsigned track = trk_index(t);
+        if (motion_base_valid >> track & 1u)
+            motion_base[track][P_SGATE] = t->p[P_SGATE];
         undo.after = track_sig(t);
         ui_message("ARP APPLIED");
     } else {
@@ -466,7 +470,7 @@ static uint32_t arp_seq_sig(void)
     return arp_step_sig() ^ steps_sig(TSEL) ^ arp_seq_ui.seed ^
            (arp_seq_ui.amount << 8) ^ (arp_seq_mode() << 16) ^
            (arp_seq_ui.row << 24) ^ (arp_seq_ui.open << 28) ^
-           ((uint32_t)TSEL->p[P_SGATE] << 8) ^ (song.playing ? TSEL->seq_idx + 1u : 0u);
+           ((uint32_t)TSEL->p[arp_seq_ui.open ? P_AGATE : P_SGATE] << 8) ^ (song.playing ? TSEL->seq_idx + 1u : 0u);
 }
 static void arp_seq_cards(void) {}
 static void graph_arp_seq(const track_t *t, uint16_t c)
@@ -557,11 +561,12 @@ static void graph_arp_seq(const track_t *t, uint16_t c)
             pg_text(7, y + 4, N_NOTE[note % 12u], T_DIM);
         y -= spacing;
     }
+    int32_t gate = t->p[steps == eu_from ? P_AGATE : P_SGATE];
     for (unsigned i = 0; i < len; i++) {
         const step_t *s = &steps[i];
         int32_t x = left + i * span / len;
         int32_t cell = (int32_t)(left + (i + 1u) * span / len) - x;
-        int32_t width = 1 + (cell - 2) * t->p[P_SGATE] / 127;
+        int32_t width = 1 + (cell - 2) * gate / 127;
         uint16_t color = i == current || !(i & 3u) ? T_TEXT : c;
         if (s->time == ST_NOTE && s->n) {
             for (unsigned j = 0; j < s->n && j < 4u; j++)
