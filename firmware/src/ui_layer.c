@@ -1425,7 +1425,7 @@ typedef struct {
 } smap_t;
 static void shift_map(smap_t *m)
 {
-    uint32_t g = ui.home ? GR_NONE : cur_page()->graph, sel = !ui.home && (step_page(g) || g == GR_FEEL),
+    uint32_t g = ui.home ? GR_NONE : cur_page()->graph, sel = !ui.home && step_page(g),
              drum = drum_track(TSEL);
     static const char SND[] = "SOUND";              /* (PRESETS' job on most pages: not this page's own) */
     const sheet_t *sh = sheet_of(g);

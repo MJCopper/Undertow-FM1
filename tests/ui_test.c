@@ -1076,12 +1076,14 @@ static int test_clock_wait(void)
 static int test_grid_rows(void)
 {
     static uint16_t ref[240 * 240];
-    uint32_t ok, at = graph_y() * 240u, sz = 240u * graph_h() * sizeof *ref;
+    uint32_t ok, at, sz;
     ui_power_on();
     set_engine_of(&trk[0], ENGI_DRUM);
     trk[0].engine = trk[0].eng_req;
     open_family(FAM_SEQ);
     frame();
+    at = graph_y() * 240u;
+    sz = 240u * graph_h() * sizeof *ref;
     memcpy(ref, host_screen, sizeof ref);
     ok = cur_page()->graph == GR_ROLL && grid_on();
     go_page(GR_FEEL); frame();
@@ -2131,15 +2133,15 @@ static int test_product_ux(void)
     bad += check("MIXER K3 edits reverb, never sequence length", TSEL->p[P_SLEN] == len && TSEL->p[P_REV] == send + 1);
     frames(320);                                       /* (taps further apart than a double tap: #83) */
     press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "DELAY");
-    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "REVERB");
-    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "CHORUS");
+    turn(EN_SELECT, 2); frames(320); ok &= str_eq(cur_page()->title, "REVERB");
+    turn(EN_SELECT, 1); frames(320); ok &= str_eq(cur_page()->title, "CHORUS");
     press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "GLOBAL");
     press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "MULTI");    /* ((custom) the master's 3 bands */
     turn(EN_SELECT,1); frames(320); ok &= str_eq(cur_page()->title, "MB LOW");
     turn(EN_SELECT,1); frames(320); ok &= str_eq(cur_page()->title, "MB MID");
     turn(EN_SELECT,1); frames(320); ok &= str_eq(cur_page()->title, "MB HIGH");
     press(B_GLO); ok &= cur_page()->graph == GR_TRK;
-    bad += check("(U3) GLO cycles MIXER > DELAY > REVERB > CHORUS > GLOBAL > ((custom) MULTI > MB LOW MID HIGH) > MIXER", ok);
+    bad += check("(U3) GLO cycles MIXER > BUS FX > GLOBAL > MULTI; SELECT moves between rows", ok);
     go_home(); hold(B_SEQ);
     bad += check("(U2) long SEQ anywhere: the SEQ TOOLS map (a peek), no page", ui.home && !ui.layer);
     ui_power_on(); open_family(FAM_EDIT);
@@ -3374,7 +3376,7 @@ static int test_bughunt_ui(void)
                  ok && !ui.confirm && !up_used(1));
     turn(EN_K1 + 2, 1); press(B_OCTUP);
     bad += check("  an empty slot: no dialog, EMPTY SLOT", !ui.confirm && msg_is("EMPTY SLOT"));
-    {   /* 4: FEEL is not NOTES: no grid, no key entry, no EDIT clear (its knobs only) */
+    {   /* STEP shares the grid and selection on both rows. */
         uint32_t before;
         step_t s0;
         ui_power_on();
@@ -3382,8 +3384,8 @@ static int test_bughunt_ui(void)
         go_page(GR_FEEL); frame();
         before = lane_steps(TSEL, ui.lane);
         tap_key(white(2));
-        bad += check("FEEL on a DRUM track: no grid keys (LEDs), a white key toggles no hit",
-                     drum_track(TSEL) && !grid_on() && !keys_mode() && lane_steps(TSEL, ui.lane) == before);
+        bad += check("STEP Feel row: a white key toggles a drum hit",
+                     drum_track(TSEL) && grid_on() && keys_mode() && lane_steps(TSEL, ui.lane) != before);
         ui_power_on(); go_page(GR_FEEL); frame();
         my_steps(TSEL);
         s0 = TSEL->step[0];
@@ -3540,7 +3542,7 @@ static int pr_columns_match(const track_t *t, uint32_t *nbars)
             if (n >= 0 && rr >= 0 && rr < PR_ROWS) want |= 1u << rr;
         }
         for (r = 0; r < PR_ROWS; r++)
-            if (pr_is_bar((uint32_t)(PR_X0 + (int32_t)i * PR_CW + 6), Y_GRAPH + (uint32_t)graph_pad() + PR_Y0 + r * PR_RH + 2u))
+            if (pr_is_bar((uint32_t)(PR_X0 + (int32_t)i * PR_CW + 6), graph_y() + (uint32_t)graph_pad() + PR_Y0 + r * PR_RH + 2u))
                 got |= 1u << r;   /* ((U2) BLOCKS: the panel's pad) */
         if (got != want) {
             printf("ui:   roll column %u: rows %05x drawn, %05x wanted\n", base + i, got, want);
@@ -3690,7 +3692,7 @@ static int test_piano_roll(void)
     key_down(7); frames(200);                                         /* a key held: its row lit on the strip */
     {
         int32_t r = (int32_t)proll.lo + PR_ROWS - 1 - (int32_t)kb_chord[7][0];
-        uint16_t c = r >= 0 && r < PR_ROWS ? swap16(host_screen[(Y_GRAPH + (uint32_t)graph_pad() + PR_Y0 + (uint32_t)r * PR_RH + 1u) * 240u + PR_KX + 7]) : 0;
+        uint16_t c = r >= 0 && r < PR_ROWS ? swap16(host_screen[(graph_y() + (uint32_t)graph_pad() + PR_Y0 + (uint32_t)r * PR_RH + 1u) * 240u + PR_KX + 7]) : 0;
         bad += check("  a key held: its row on the keyboard strip is the accent", kb_chn[7] && c == T_ACCENT);
     }
     key_up(7); frames(100);
@@ -4034,7 +4036,7 @@ static int test_cursor_step_leds(void)
     bad += check("#89 stopped again: the cursor step's keys", !song.playing && key_leds(0) == 1u << 14);
     go_page(GR_FEEL);
     frame();
-    bad += check("#89 FEEL (same cursor): no step keys", key_leds(0) == 0u);
+    bad += check("#89 STEP Feel row keeps the same note LEDs", key_leds(0) == 1u << 14);
     set_engine_of(t, ENGI_DRUM);
     t->engine = t->eng_req;
     t->step[0] = (step_t){.hit = 1u << DV_KICK, .time = ST_NOTE};
@@ -5239,16 +5241,14 @@ static int test_seq_tools(void)
     ui_power_on();
     go_page(GR_ROLL); frame();
     press(B_SEQ); frames(320);
-    ok = cur_page()->graph == GR_FEEL && msg_is("HOLD [SEQ]: SHORTCUTS");   /* ((2.0) by task: NOTES FEEL PATTERN */
-    press(B_SEQ); frames(320);                                          /* AUTOMATION SONG) */
-    ok &= cur_page()->graph == GR_STEPS;
+    ok = cur_page()->graph == GR_STEPS && msg_is("HOLD [SEQ]: SHORTCUTS");
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && str_eq(cur_page()->title, "AUTOMATION");
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_SONG;
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_ROLL;
-    bad += check("  a tap on NOTES: the next SEQ page ((2.0) FEEL PATTERN AUTOMATION SONG NOTES; the hint first)", ok);
+    bad += check("  SEQ taps cycle STEP, PATTERN, AUTOMATION and SONG", ok);
 
     /* the whole sequence: REVERSE (a note's ties stay after it), SHIFT, CLEAR, locks, LEN, silent keys, undo */
     ui_power_on();
@@ -5591,10 +5591,9 @@ static int test_layer_lock(void)
     press(B_GLO); frames(400);
     ok = str_eq(cur_page()->title, "DELAY") && !ui.lock;
     press(B_GLO); frames(400);
-    ok &= str_eq(cur_page()->title, "REVERB") && !ui.lock && !ui.layer;
-    press(B_GLO); frames(400); press(B_GLO); frames(400);   /* (CHORUS, GLOBAL, (custom) MULTI, MB LOW MID HIGH; */
-    press(B_GLO); frames(400);
-    press(B_GLO);                                       /* MIXER) */
+    ok &= str_eq(cur_page()->title, "GLOBAL") && !ui.lock && !ui.layer;
+    press(B_GLO); frames(400);                         /* MULTI */
+    press(B_GLO);                                      /* MIXER */
     btn_down(B_GLO); frames(500);
     ok &= ui.layer == LAYER_GLO && !ui.lock;
     btn_up(B_GLO); frame();
@@ -6851,7 +6850,7 @@ static int test_notes_sel(void)
     t->step[4] = (step_t){{53, 57, 60, 64}, 4, ST_NOTE, 0, 90};    /* Fmaj7 on 5 */
     go_page(GR_ROLL); frame();
     shift_turn(4);
-    ok = sel_lo() == 0u && sel_hi() == 4u && str_eq(page_head(), "NOTES 1-5") && !ui.menu && !ui.home &&
+    ok = sel_lo() == 0u && sel_hi() == 4u && str_eq(page_head(), "STEP 1-5") && !ui.menu && !ui.home &&
          cur_page()->graph == GR_ROLL;
     bad += check("(2.0) SHIFT + PRESETS: steps 1-5 selected (the header says so); a SHIFT combo: no HOME, no MENU", ok);
     turn(EN_K1, 1);
@@ -6912,7 +6911,7 @@ static int test_notes_sel(void)
     turn(EN_K4, 1);
     turn(EN_K1, -50);
     ok = (t->step[0].flags & SF_ACCENT) && (t->step[4].flags & SF_ACCENT) && step_chance(&t->step[0]) == 50u &&
-         step_chance(&t->step[4]) == 50u && nsel.view == 0u;
+         step_chance(&t->step[4]) == 50u;
     bad += check("  FEEL: TYPE ACC and CHANCE 50 % on every selected step", ok);
     go_page(GR_ROLL); frame();
     cursor_set(10);
@@ -6923,9 +6922,9 @@ static int test_notes_sel(void)
     song.rec = 0;
     ok = t->step[10].note[0] == 60u && t->step[11].time == ST_TIE && t->step[12].time == ST_TIE && ui.cursor == 13u;
     bad += check("  (#31) REC on, a key held: PRESETS its LENGTH (two ties); let go, the cursor past it", ok);
-    ok = str_eq(page_head(), "NOTES 14");
+    ok = str_eq(page_head(), "STEP 14");
     turn(EN_PRESET, -1);
-    ok &= ui.cursor == 10u && str_eq(page_head(), "NOTES 11") && sel_first(t) == 10u;
+    ok &= ui.cursor == 10u && str_eq(page_head(), "STEP 11") && sel_first(t) == 10u;
     turn(EN_PRESET, 1);
     ok &= ui.cursor == 13u && step_empty(&t->step[13]);
     turn(EN_K1, 1);
@@ -7191,8 +7190,8 @@ static int test_drum_lane_copy(void)
     ok &= msg_is("COPIED ALL LANES");
     go_page(GR_FEEL); frame();
     shift_press(B_OCTDN);
-    ok &= clip.lane == CLIP_ALL && msg_is("COPIED 15 STEPS");   /* (the same steps 1-16 selected) */
-    bad += check("  a lane with nothing there: NO BELL TO COPY, again every lane; FEEL (no LANE card) every lane", ok);
+    ok &= clip.lane == CLIP_ALL && msg_is("NO BELL TO COPY");
+    bad += check("  a lane with nothing there: NO BELL TO COPY, again every lane; both STEP rows use the same lane", ok);
     return bad;
 }
 
@@ -7708,15 +7707,15 @@ static int test_u4(void)
         TSEL->engine = TSEL->eng_req;
         go_page(GR_FMOP); frame();
         page_pos(ti);
-        ok = str_eq(ti, "3/5");
+        ok = str_eq(ti, "3/6");
         go_page(GR_FMALL); frame();
         page_pos(ti);
-        ok &= str_eq(ti, "4/5");
+        ok &= str_eq(ti, "4/6");
         set_engine_of(TSEL, ENGI_DRUM); TSEL->p[P_E0] = DK_DXP;
         TSEL->engine = TSEL->eng_req;
         go_page(GR_DXSND); frame();
         page_pos(ti);
-        bad += check("#7 the sheets show where they are: FM6 OPERATOR 3/5, ALL OPS 4/5, DRUM-X SOUND 3/4 ((2.0) LANE MIX "
+        bad += check("#7 the sheets show where they are: FM6 OPERATOR 3/6, ALL OPS 4/6, DRUM-X SOUND 3/4 ((2.0) LANE MIX "
                      "after it)", ok && str_eq(ti, "3/4"));
     }
     ui_power_on();                                      /* F7: no silent dead ends */
@@ -7860,8 +7859,8 @@ static int test_u3(void)
     ok &= mod_dead(TSEL, 0) && !mod_dead(TSEL, 1) && mod_dead(TSEL, 2) && !mod_dead(TSEL, 3) && mod_dead(TSEL, 4) &&
           !mod_dead(TSEL, 5);                          /* the two to CUT live on DRUM: its FILTER) */
     go_title("NOTES"); frame();
-    press(B_SEQ); frames(320);
-    ok &= cur_page()->graph == GR_FEEL;                 /* ((2.0) NOTES: a drum track's grid) */
+    turn(EN_SELECT, 1); frames(320);
+    ok &= cur_page()->graph == GR_FEEL && grid_on();
     bad += check("U3 N5: DRUM: ENV is FLT ENV (custom), no SCL (its button says so), MOD's LFO to PIT SHAPE and ENV's PIT SHP dimmed, the CUT ones live (LFO "
                  "AMP not), NOTES then FEEL", ok);
     ui_power_on();                                      /* N3: a page the track no longer has */
@@ -7880,10 +7879,10 @@ static int test_u3(void)
     ui_power_on();                                      /* N6: GLO's count */
     press(B_GLO); frame();
     page_title(ti);
-    ok = str_eq(ti, "MIXER 1/6");                       /* ((custom) MULTI MB LOW MID HIGH: 9) */
+    ok = str_eq(ti, "MIXER 1/4");                       /* ((custom) MULTI MB LOW MID HIGH: 9) */
     press(B_GLO); frame();
     page_title(ti);
-    bad += check("U3 N6: GLO's pages counted as one: MIXER 1/6, DELAY 2/6", ok && str_eq(ti, "DELAY 2/6"));
+    bad += check("U3 N6: GLO's pages counted as one: MIXER 1/4, BUS FX 2/4", ok && str_eq(ti, "BUS FX 2/4"));
     ui_power_on();                                      /* R8: the unit's TUNE */
     song.g[G_TUNE] = 7;
     project_save(1);

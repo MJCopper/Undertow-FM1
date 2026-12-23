@@ -37,7 +37,7 @@ int main(int argc,char **argv)
                 ui.ml.on = 1;
                 ui.ml.pick = 0;
                 if (d) {
-                    unsigned id=cur_page()->id[k];
+                    unsigned id = (unsigned)(v - (cur_page()->scope == SC_GLOBAL ? song.g : TSEL->p));
                     assert(v==(cur_page()->scope==SC_GLOBAL ? song.g : TSEL->p)+id);
                     for (int j=0;j<3;j++) {
                         *v = d->min+(d->max-d->min)*j/2;
@@ -108,6 +108,38 @@ int main(int argc,char **argv)
     assert(!synth_editor_open() && !page_editor(cur_page()));
     open_family(FAM_EDIT);
     assert(cur_page()->graph == GR_FMOP || cur_page()->id[0] == P_E4);
+
+    go_page(GR_FMENV);
+    fm_env_row = 0;
+    frame();
+    unsigned rate = 5u * FP_OP + FP_R1;
+    uint8_t old = fm6_patch[song.sel][rate];
+    turn(EN_K1, old < 99u ? 1 : -1);
+    assert(fm6_patch[song.sel][rate] != old);
+    turn(EN_SELECT, 7);
+    assert(fm_env_row == 7u);
+    unsigned output = FP_OL; /* Last operator is stored first in the patch. */
+    old = fm6_patch[song.sel][output];
+    turn(EN_K2, old < 99u ? 1 : -1);
+    assert(fm6_patch[song.sel][output] != old);
+    turn(EN_SELECT, 1);
+    assert(cur_page()->graph != GR_FMENV);
+    turn(EN_SELECT, -1);
+    assert(cur_page()->graph == GR_FMENV && fm_env_row == 7u);
+
+    set_engine_of(TSEL, ENGI_DRUM);
+    TSEL->engine = TSEL->eng_req;
+    go_page(GR_LANES);
+    frame();
+    turn(EN_K1, 2);
+    unsigned lane = page_lane();
+    turn(EN_SELECT, 1);
+    assert(cur_page()->graph == GR_LMIX && page_lane() == lane);
+    int16_t pan = TSEL->p[P_LPAN0 + lane];
+    turn(EN_K3, pan < 63 ? 1 : -1);
+    assert(TSEL->p[P_LPAN0 + lane] != pan);
+    turn(EN_SELECT, -1);
+    assert(cur_page()->graph == GR_LANES && page_lane() == lane);
 
     go_page(GR_TFLT); turn(EN_SELECT,1);
     unsigned filter=ui.page;

@@ -34,7 +34,11 @@ Some screens need a layout of their own. Performance keeps the cue, bar, and ela
 | Filter drive and blend | FX → FILTER, second row. Drum modulation depths use K3 and K4. The second SYNTH filter is EDIT → FILTER B. |
 | Insert mix | FX → INSERT, second row K1 |
 | Delay and reverb sends | FX → DELAY or REVERB, first row K1 for this track. MASTER rows change the same settings as GLO for all tracks. |
-| Delay mode | Last row K1 in either DELAY editor |
+| Delay mode | FX → DELAY, last row K1. On GLO → BUS FX, turn SELECT from Delay Time to Delay Mode. |
+| Shared effects | GLO → BUS FX. SELECT moves through Delay Time, Delay Mode, Reverb and Chorus. |
+| Step editing | SEQ → STEP. SELECT moves between note or drum-hit controls and Chance, Ratchet, Nudge and Type. Both rows use the same selection and graph. |
+| Drum lanes | EDIT → KIT LANES. SELECT switches between Sound and Mix. K1 picks the lane for both. DRUM-X has a separate SOUND editor and uses the Mix row. |
+| FM6 editing | EDIT → OPERATOR or ALL OPS. SELECT scrolls the settings rows, PRESETS picks the operator. The OP ENV page shows the envelope rates for all six operators and two rows of output levels. Edit the individual envelope rates and levels together under OPERATOR. |
 | Voice allocation, detune, spread and stack | EDIT → VOICE, second row |
 | Scale, chord and follow | SCL, rows 1–3. The graphic follows the selected row. |
 | Direction and retrigger velocity | SEQ → PATTERN, second row K1 and K2. The small bars show the velocity ramp. |

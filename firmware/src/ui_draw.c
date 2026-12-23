@@ -435,6 +435,10 @@ static void panel_cell(int k, int y, int active, const char *label, const char *
     knob_cell(CARD_X(k), y, (unsigned)k, active, label, value, dim ? T_DIM : T_TEXT);
 }
 
+static unsigned step_cell_row;
+static int step_cell_active;
+static char step_cell_key[2][4][48];
+
 static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint32_t vr,
                         int32_t ratio, uint32_t icon)
 {
@@ -464,6 +468,21 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     key[n++] = (char)('A' + hot + (mot << 1) + (kind << 2));
     key[n++] = (char)('A' + (ratio < 0 ? 0 : ratio / 32));
     key[n] = 0;
+    if (step_cell_row) {
+        unsigned row = step_cell_row - 1u;
+        char *cached = step_cell_key[row][c];
+        key[n++] = step_cell_active ? 'Y' : 'N';
+        key[n] = 0;
+        if (!ui.force && str_eq(key, cached)) return;
+        str_cpy(cached, key, sizeof step_cell_key[0][0]);
+        cv_begin(COL_W, CARD_H, T_BG);
+        if (*label || *val) {
+            knob_cell(0, 0, c, step_cell_active, label, value, fg);
+            if (mot) cv_rect(51, 1, 3, 3, T_THEME);
+        }
+        cv_blit(CARD_X(c), Y_LABEL + row * CARD_H);
+        return;
+    }
     if (!ui.force && str_eq(key, ui.col[c]))
         return;
     str_cpy(ui.col[c], key, sizeof ui.col[c]);
@@ -583,7 +602,7 @@ static void draw_foot(void)
     const char *ename = e->name;
     int32_t x, ly = foot_line_y();                     /* (BLOCKS: the one line) */
     int tiles = !ui.home && !grid_on() &&              /* ((Undertow 2.0) NOTES, FEEL, PATTERN: their hints; (issue #3) not */
-                (pg->graph == GR_ROLL || pg->graph == GR_FEEL);
+                (step_page(pg->graph));
     int hints = act_cols() || ((grid_on() || tiles) && !ui_hints_off);   /* (the line says them, not the
                                                        * sound; (Undertow U4) MENU > HINTS OFF: the sound) */
     uint32_t ret = mom_down() && mom_held(0) ? 1u + ret_mode() : 0u;   /* ((2.0, D 2A) MOMENTARY: how its values */
@@ -634,7 +653,7 @@ static void draw_foot(void)
     if (grid_on())
         sig += 0x51EDu + (uint32_t)black_held(GK_ACC) * 977u;
     if (tiles)                                         /* (Undertow U1) the REC hint comes and goes with the arming; */
-        sig += ((song.rec >> song.sel) & 1u) * 4421u + (uint32_t)(pg->graph == GR_ROLL && sel_note(t)) * 7351u +   /* (2.5) */
+        sig += ((song.rec >> song.sel) & 1u) * 4421u + (uint32_t)(step_page(pg->graph) && sel_note(t)) * 7351u +   /* (2.5) */
                nsel.a1 * 131u;                                             /* the delete hint with a note there */
     if (ui.ml.on) {                                    /* ((1.3) MIDI LEARN's line) */
         char ln[24];
@@ -727,10 +746,10 @@ static void draw_foot(void)
                                                         * they write); PATTERN's PRESETS */
         {
             x = cv_key_hint(8, ly - KC_TY, KC_PRESETS, "STEP", 1, T_BG) + 10;   /* (the SMK-37's K4: gfx.c kc_name) */
-            if (pg->graph == GR_ROLL && sel_note(t))   /* ((2.5, the user's 4A) a note there: how it goes, for */
+            if (step_page(pg->graph) && sel_note(t))   /* ((2.5, the user's 4A) a note there: how it goes, for */
                 cv_free_hint(x, ly, (song.rec >> song.sel) & 1u ? "[EDIT] DELETE" : "SHIFT + [EDIT] DELETE", T_MID,
                              T_BG, foot_hint_r(ti) - x);   /* KEYS'; armed: EDIT alone, the cursor's step) */
-            else if (pg->graph == GR_ROLL)
+            else if (step_page(pg->graph))
                 cv_key_hint(x, ly - KC_TY, KC_KEYS, (song.rec >> song.sel) & 1u ? "WRITE" : "PICK", 1, T_BG);
         }
     }
@@ -801,6 +820,115 @@ static void fr_columns(void)
                 fr.nst > 1u ? (int32_t)fr.start * 1000 / (int32_t)(fr.nst - 1u) : -1, ICON_PHASE);
     draw_column(3, "TEMPO", fr.set ? "SET" : "KEEP", "", song.g[G_CLOCK] ? VR_DIM : VR_LIVE, fr.set ? 1000 : 0, ICON_TEMPO);
 }
+static void step_columns(unsigned graph, int active)
+{
+    unsigned c;
+    char val[12];
+    const char *unit;
+    if (active && lock_held()) {   /* a step held: what KNOB 1..4 lock (ui_input.c lock_turn) */
+        uint64_t held = lock_held();
+        uint32_t st = 0;
+        while (!((held >> st) & 1u))
+            st++;                                       /* (the first step held: its values) */
+        for (c = 0; c < 4u; c++) {
+            uint32_t id = lock_id(c);
+            const param_desc_t *d;
+            int16_t v;
+            int on;
+            if (id == 0xFFu) {
+                draw_column(c, "", "", "", VR_THEME, -1, ICON_AUTO);
+                continue;
+            }
+            d = track_desc(TSEL, id);
+            on = motion_lock_get(TSEL, st, id, &v);
+            if (!on)
+                v = motion_base_value(TSEL, id);      /* not locked: the sound's own, DIM */
+            param_format(d, v, val, &unit);
+            card_span_of(d);
+            draw_column(c, d->label, val, unit, on ? VR_LIVE : VR_DIM, RATIO(d, enum_rank(d, v)), param_icon(d, v));
+        }
+        return;
+    }
+    if (graph == GR_FEEL) {                /* (Undertow 2.0) FEEL: CHANCE RATCHET NUDGE TYPE of the selection's
+                                                        * first step (none: the cursor's; DIM there, or a value at rest) */
+        static const char *const FL[4] = {"CHANCE", "RATCHET", "NUDGE", "TYPE"};
+        static const uint16_t FI[4] = {ICON_PROB, ICON_X_REPEAT, ICON_TIME, ICON_AUTO};
+        uint32_t f = sel_first(TSEL);
+        const step_t *cs = &TSEL->step[f < NSTEP ? f : ui.cursor];
+        for (c = 0; c < 4u; c++) {
+            int32_t v = feel_get(cs, c);
+            const char *u = feel_text(val, cs, c);
+            if (c == 0u && !step_starts(cs)) {        /* (no note there: no chance to speak of) */
+                str_cpy(val, "--", sizeof val);
+                u = "";
+            }
+            draw_column(c, FL[c], val, u, f < NSTEP && (c == 0u || v != (c == 1u ? 1 : 0)) ? VR_LIVE : VR_DIM, -1, FI[c]);
+        }
+        return;
+    }
+    if (drum_track(TSEL)) {   /* the grid ((2.0) PRESETS the cursor): LANE, the cursor's
+                                                         * HIT ACC, the selection's VELOCITY */
+        const step_t *st = &TSEL->step[ui.cursor];
+        uint32_t b = 1u << ui.lane, on = (step_lanes(st) & b) != 0u, ac = (step_accents(st) & b) != 0u;
+        uint32_t f = sel_first(TSEL);
+        draw_column(0, "LANE", drum_lane_name(TSEL, ui.lane), "", VR_LIVE, -1, ICON_AUTO);
+        draw_column(1, "HIT", on ? "ON" : "--", "", on ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        draw_column(2, "ACC", ac ? "ON" : "--", "", ac ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        fmt_int(val, f < NSTEP ? (int32_t)step_vel(&TSEL->step[f]) : 0);
+        draw_column(3, "VELOCITY", f < NSTEP ? val : "--", "", f < NSTEP ? VR_LIVE : VR_DIM,
+                    f < NSTEP ? (int32_t)step_vel(&TSEL->step[f]) * 1000 / 127 : -1, ICON_AUTO);
+        return;
+    }
+    {               /* (Undertow 2.0) NOTES: PITCH START LENGTH VELOCITY of the selection's
+                                                        * first step (PITCH its lowest note selected, "+" the others
+                                                        * selected); nothing selected: DIM "--" ("TIE": the cursor on
+                                                        * one; the header has the cursor's step) */
+        const track_t *t = TSEL;
+        uint32_t f = sel_first(t), i, k, cnt = 0, lo = 128u;
+        char u[8], sl[8];
+        int32_t c;
+        for (i = sel_lo(); f < NSTEP && i <= sel_hi(); i++)
+            for (k = 0; sel_step(t, i) && k < t->step[i].n; k++)
+                if (sel_voice(i, k) && !step_tied(&t->step[i], k)) {   /* ((2.0) a note going on: the one before's) */
+                    cnt++;
+                    if (i == f && t->step[i].note[k] < lo)
+                        lo = t->step[i].note[k];
+                }
+        u[0] = 0;
+        str_cpy(val, "--", sizeof val);
+        if (lo < 128u)
+            note_name(val, lo);
+        if (cnt > 1u) {
+            u[0] = '+';
+            fmt_int(u + 1, (int32_t)cnt - 1);
+        }
+        draw_column(0, "PITCH", val, u, f < NSTEP ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        str_cpy(val, "--", sizeof val);
+        sl[0] = 0;
+        if (f < NSTEP) {                              /* ((2.0, #44) a chain's counted on: 69 /128) */
+            uint32_t all, off = step_off(&all, 1);
+            fmt_int(val, (int32_t)(off + f) + 1);
+            fmt_kn(sl, -1, (int32_t)all);
+        }
+        draw_column(1, "START", val, sl, f < NSTEP ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        unit = "";
+        c = f < NSTEP ? len_get(t, f) : 0;
+        if (c >= LEN_STEPS - 1) {                     /* ((2.0) 100 % is 1 STEP: the default, the next 2 STEPS) */
+            fmt_int(val, c - LEN_STEPS + 2);
+            unit = c >= LEN_STEPS ? "STEPS" : "STEP";
+        } else if (c) {
+            param_format(track_desc(t, P_SGATE), (int16_t)c, val, &unit);
+        } else {
+            str_cpy(val, t->step[ui.cursor].time == ST_TIE ? "TIE" : "--", sizeof val);
+        }
+        draw_column(2, "LENGTH", val, unit, f < NSTEP ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        fmt_int(val, f < NSTEP ? (int32_t)step_vel(&t->step[f]) : 0);
+        draw_column(3, "VELOCITY", f < NSTEP ? val : "--", "", f < NSTEP ? VR_LIVE : VR_DIM,
+                    f < NSTEP ? (int32_t)step_vel(&t->step[f]) * 1000 / 127 : -1, ICON_AUTO);
+        return;
+    }
+}
+
 /* Ordinary sheets use the same binding as edit_param, including conditional slots.
  * Cache rows independently so a running LFO does not repaint the whole grid. */
 static void editor_columns(void)
@@ -809,17 +937,28 @@ static void editor_columns(void)
     unsigned editor = page_editor(cur_page());
     unsigned rows = ui.shift ? 1 : 2 + editor_extra() / CARD_H;
     unsigned i = ui.shift ? ui.page : editor_first(ui.page);
+    if (!ui.shift && editor == ED_BUS)
+        i = page_editor(&PAGES[ui.page + 1u]) == editor ? ui.page : ui.page - 1u;
+    if (editor == ED_KIT) lane_follow(page_lane_p());
     for (unsigned r = 0; r < rows; r++, i++) {
         if (editor == ED_SYNTH)
             while (i < NPAGES && page_editor(&PAGES[i]) != editor) i++;
         if (i == NPAGES) break;
         unsigned active = i == ui.page;
         const page_t *pg = &PAGES[i];
+        if (editor == ED_STEP) {
+            step_cell_row = r + 1u;
+            step_cell_active = active;
+            step_columns(pg->graph, active);
+            step_cell_row = 0;
+            continue;
+        }
         int visible = page_visible(i);
         unsigned dead = 0, mot = 0;
         int16_t *v[4];
         const param_desc_t *d[4];
         unsigned sig = (active && ui.hot_t ? (ui.hot_col+1)*65537 : 0) + i * 31 + active + visible * 2 + song.sel * 7919;
+        if (editor == ED_KIT) sig = sig * 31 + page_lane();
         for (unsigned k = 0; k < 4; k++) {
             d[k] = visible ? page_desc(pg, k, &v[k]) : 0;
             if (d[k] && pg->scope != SC_GLOBAL) {
@@ -834,12 +973,21 @@ static void editor_columns(void)
         sig ^= dead | mot<<8;
         if (!ui.force && sig == previous[r]) continue;
         previous[r] = sig;
-        cv_begin(240, 24, 0);
+        cv_begin(240, CARD_H, T_BG);
+        if (editor == ED_KIT && visible)
+            panel_cell(0, 0, active, pg->graph == GR_LANES ? "SOUND" : "MIX",
+                       drum_lane_name(TSEL, page_lane()), 0);
         for (unsigned k = 0; k < 4; k++) {
             if (!d[k]) continue;
             char b[24];
             val_unit(b, d[k], *v[k]);
             const char *label = d[k]->label;
+            if (!k && editor == ED_BUS) {
+                if (pg->graph == GR_DELAY) label = pg->id[0] == G_DTIME ? "DLY TIME" : "DLY MODE";
+                if (pg->graph == GR_REVERB) label = "REV TYPE";
+                if (pg->graph == GR_CHORUS) label = "CHOR RATE";
+            }
+            if (editor == ED_KIT && k == 1) label = "LEVEL";
             if (!k && pg->editor == ED_MB && r)
                 label = r == 1 ? "LOW AMT" : r == 2 ? "MID AMT" : "HI AMT";
             if (!k && pg->editor == ED_ENV) label = r ? "MOD ATK" : drum_engine(TSEL->eng_req) ? "FLT ATK" : "AMP ATK";
@@ -867,7 +1015,7 @@ static void draw_columns(void)
     char val[12];
     const char *unit;
     (void)motion_mask(song.sel, card_mot_mask);
-    if (!ui.home && !fr.on && !ui.layer && page_editor(cur_page())) { editor_columns(); return; }       /* (PLAY OFF: no scan) */
+    if (!ui.home && !fr.on && !ui.layer && page_editor(cur_page())) { editor_columns(); return; }
     if (fr.on) {
         fr_columns();
         return;
@@ -880,23 +1028,6 @@ static void draw_columns(void)
             card_mot_of(vp);
             card_span_of(d);
             draw_column(c, d->label, val, unit, VR_LIVE, RATIO(d, enum_rank(d, *vp)), param_icon(d, *vp));
-        }
-        return;
-    }
-    if (cur_page()->graph == GR_FEEL) {                /* (Undertow 2.0) FEEL: CHANCE RATCHET NUDGE TYPE of the selection's
-                                                        * first step (none: the cursor's; DIM there, or a value at rest) */
-        static const char *const FL[4] = {"CHANCE", "RATCHET", "NUDGE", "TYPE"};
-        static const uint16_t FI[4] = {ICON_PROB, ICON_X_REPEAT, ICON_TIME, ICON_AUTO};
-        uint32_t f = sel_first(TSEL);
-        const step_t *cs = &TSEL->step[f < NSTEP ? f : ui.cursor];
-        for (c = 0; c < 4u; c++) {
-            int32_t v = feel_get(cs, c);
-            const char *u = feel_text(val, cs, c);
-            if (c == 0u && !step_starts(cs)) {        /* (no note there: no chance to speak of) */
-                str_cpy(val, "--", sizeof val);
-                u = "";
-            }
-            draw_column(c, FL[c], val, u, f < NSTEP && (c == 0u || v != (c == 1u ? 1 : 0)) ? VR_LIVE : VR_DIM, -1, FI[c]);
         }
         return;
     }
@@ -1074,91 +1205,7 @@ static void draw_columns(void)
                     mod_src_icon(MS_OFF));
         return;
     }
-    if (step_page(cur_page()->graph) && lock_held()) {   /* a step held: what KNOB 1..4 lock (ui_input.c lock_turn) */
-        uint64_t held = lock_held();
-        uint32_t st = 0;
-        while (!((held >> st) & 1u))
-            st++;                                       /* (the first step held: its values) */
-        for (c = 0; c < 4u; c++) {
-            uint32_t id = lock_id(c);
-            const param_desc_t *d;
-            int16_t v;
-            int on;
-            if (id == 0xFFu) {
-                draw_column(c, "", "", "", VR_THEME, -1, ICON_AUTO);
-                continue;
-            }
-            d = track_desc(TSEL, id);
-            on = motion_lock_get(TSEL, st, id, &v);
-            if (!on)
-                v = motion_base_value(TSEL, id);      /* not locked: the sound's own, DIM */
-            param_format(d, v, val, &unit);
-            card_span_of(d);
-            draw_column(c, d->label, val, unit, on ? VR_LIVE : VR_DIM, RATIO(d, enum_rank(d, v)), param_icon(d, v));
-        }
-        return;
-    }
-    if (cur_page()->scope == SC_STEP && drum_track(TSEL)) {   /* the grid ((2.0) PRESETS the cursor): LANE, the cursor's
-                                                         * HIT ACC, the selection's VELOCITY */
-        const step_t *st = &TSEL->step[ui.cursor];
-        uint32_t b = 1u << ui.lane, on = (step_lanes(st) & b) != 0u, ac = (step_accents(st) & b) != 0u;
-        uint32_t f = sel_first(TSEL);
-        draw_column(0, "LANE", drum_lane_name(TSEL, ui.lane), "", VR_LIVE, -1, ICON_AUTO);
-        draw_column(1, "HIT", on ? "ON" : "--", "", on ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
-        draw_column(2, "ACC", ac ? "ON" : "--", "", ac ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
-        fmt_int(val, f < NSTEP ? (int32_t)step_vel(&TSEL->step[f]) : 0);
-        draw_column(3, "VELOCITY", f < NSTEP ? val : "--", "", f < NSTEP ? VR_LIVE : VR_DIM,
-                    f < NSTEP ? (int32_t)step_vel(&TSEL->step[f]) * 1000 / 127 : -1, ICON_AUTO);
-        return;
-    }
-    if (cur_page()->scope == SC_STEP) {               /* (Undertow 2.0) NOTES: PITCH START LENGTH VELOCITY of the selection's
-                                                        * first step (PITCH its lowest note selected, "+" the others
-                                                        * selected); nothing selected: DIM "--" ("TIE": the cursor on
-                                                        * one; the header has the cursor's step) */
-        const track_t *t = TSEL;
-        uint32_t f = sel_first(t), i, k, cnt = 0, lo = 128u;
-        char u[8], sl[8];
-        int32_t c;
-        for (i = sel_lo(); f < NSTEP && i <= sel_hi(); i++)
-            for (k = 0; sel_step(t, i) && k < t->step[i].n; k++)
-                if (sel_voice(i, k) && !step_tied(&t->step[i], k)) {   /* ((2.0) a note going on: the one before's) */
-                    cnt++;
-                    if (i == f && t->step[i].note[k] < lo)
-                        lo = t->step[i].note[k];
-                }
-        u[0] = 0;
-        str_cpy(val, "--", sizeof val);
-        if (lo < 128u)
-            note_name(val, lo);
-        if (cnt > 1u) {
-            u[0] = '+';
-            fmt_int(u + 1, (int32_t)cnt - 1);
-        }
-        draw_column(0, "PITCH", val, u, f < NSTEP ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
-        str_cpy(val, "--", sizeof val);
-        sl[0] = 0;
-        if (f < NSTEP) {                              /* ((2.0, #44) a chain's counted on: 69 /128) */
-            uint32_t all, off = step_off(&all, 1);
-            fmt_int(val, (int32_t)(off + f) + 1);
-            fmt_kn(sl, -1, (int32_t)all);
-        }
-        draw_column(1, "START", val, sl, f < NSTEP ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
-        unit = "";
-        c = f < NSTEP ? len_get(t, f) : 0;
-        if (c >= LEN_STEPS - 1) {                     /* ((2.0) 100 % is 1 STEP: the default, the next 2 STEPS) */
-            fmt_int(val, c - LEN_STEPS + 2);
-            unit = c >= LEN_STEPS ? "STEPS" : "STEP";
-        } else if (c) {
-            param_format(track_desc(t, P_SGATE), (int16_t)c, val, &unit);
-        } else {
-            str_cpy(val, t->step[ui.cursor].time == ST_TIE ? "TIE" : "--", sizeof val);
-        }
-        draw_column(2, "LENGTH", val, unit, f < NSTEP ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
-        fmt_int(val, f < NSTEP ? (int32_t)step_vel(&t->step[f]) : 0);
-        draw_column(3, "VELOCITY", f < NSTEP ? val : "--", "", f < NSTEP ? VR_LIVE : VR_DIM,
-                    f < NSTEP ? (int32_t)step_vel(&t->step[f]) * 1000 / 127 : -1, ICON_AUTO);
-        return;
-    }
+
     for (c = 0; c < 4u; c++) {
         int16_t *vp;
         const param_desc_t *d = page_desc(cur_page(), c, &vp);

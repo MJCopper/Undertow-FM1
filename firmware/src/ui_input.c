@@ -793,13 +793,12 @@ static void feel_set(step_t *s, uint32_t k, int32_t v)
         s->flags = (uint8_t)((s->flags & ~(SF_ACCENT | SF_SLIDE)) | (v & 1 ? SF_ACCENT : 0u) | (v & 2 ? SF_SLIDE : 0u));
     }
 }
-/* FEEL's KNOB k: every selected step to the first one's value turned (the tiles show this knob's values after) */
+/* Apply the edited value to each selected step. */
 static void feel_turn(track_t *t, uint32_t k, int32_t steps)
 {
     static const int8_t LO[4] = {0, 1, NUDGE_MIN, 0}, HI[4] = {100 + TC_COUNT - 1, 5, NUDGE_MAX, 3};
     uint32_t i, f = sel_first(t);
     int32_t v;
-    nsel.view = (uint8_t)k;
     if (f == NSTEP)
         return;
     v = feel_get(&t->step[f], k) + (k == 0u ? accel(EN_K1, steps, 110) : k == 2u ? accel(EN_K3, steps, 63) :
@@ -1654,7 +1653,7 @@ static void arp_entry(void)
 static int sel_shift(int32_t s)
 {
     uint32_t g = cur_page()->graph, len = (uint32_t)TSEL->p[P_SLEN], i;
-    if (ui.home || ui.menu || ui.confirm || !song.seq_mode || !(step_page(g) || g == GR_FEEL))
+    if (ui.home || ui.menu || ui.confirm || !song.seq_mode || !step_page(g))
         return 0;
     if (!nsel.a1)
         nsel.a1 = (uint8_t)(ui.cursor + 1u);
@@ -1707,7 +1706,7 @@ static void presets_turn(int32_t s)
     const sheet_t *sheet = sheet_of(g);
     if (ui.home) {
         pb_turn(s);
-    } else if (step_page(g) || g == GR_FEEL) {
+    } else if (step_page(g)) {
         if (roll_on() && ui.entry_open) {
             entry_len(s);
         } else {
@@ -2026,7 +2025,7 @@ static void ui_input(void)
 #endif
     rec_own = ui.lock == LAYER_REC;                     /* (its press closes the REC layer: no arming) */
     if (shift_held() && ((pressed >> panel.btn[B_EDIT]) & 1u) && !ui.menu && !ui.confirm && !name_on() &&
-        song.seq_mode && !ui.home && (step_page(cur_page()->graph) || cur_page()->graph == GR_FEEL ||
+        song.seq_mode && !ui.home && (step_page(cur_page()->graph) ||
                                       cur_page()->graph == GR_SONG)) {
         pressed &= ~(control_button_bit(B_EDIT));          /* ((2.0) SHIFT + EDIT on NOTES, FEEL: the selection deleted, */
         shift_mark();                                   /* not EDIT's layer locked: EDIT held + HOME still locks it) */
@@ -2281,7 +2280,7 @@ static void ui_input(void)
     lock_keys();                                        /* (a grid key on a hit let go: the hit goes) */
     if (song.grid) {
         grid_keys(notes);
-    } else if (song.seq_mode && step_page(cur_page()->graph)) {   /* NOTES (not FEEL: its knobs only) */
+    } else if (song.seq_mode && step_page(cur_page()->graph)) {   /* STEP: audition and edit on either row. */
         static uint32_t wr_hint_ms;                     /* (Undertow U1) "REC: WRITE STEPS" said last (0: never) */
         int armed = (song.rec >> song.sel) & 1u;
         if (live_rec_sel() || !armed) {                 /* armed and playing: the keys record live, not
@@ -2329,6 +2328,8 @@ static const sheet_t SHEETS[] = {
      "OPERATOR"},
     {GR_FMALL, ENGI_FM6, FM_NWIN, &fm_ui[2], fm_all_knob, fm_all_cards, fm_sig, graph_fm_all, fm_all_title, fm_op_turn,
      "OPERATOR"},
+    {GR_FMENV, ENGI_FM6, FM_ENV_ROWS, &fm_env_row, fm_env_knob, fm_env_cards, fm_env_sig, graph_fm_env,
+     fm_env_title, 0, "OPERATOR"},
     {GR_ARPSEQ, 0xFFu, 4u, &arp_seq_ui.row, arp_seq_knob, arp_seq_cards, arp_seq_sig, graph_arp_seq, arp_seq_title,
      0, "SOUND"},
 };

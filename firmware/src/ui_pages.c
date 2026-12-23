@@ -27,7 +27,7 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_ARPSTEP,                 /* (custom) ARP > ARP STEP: the arp's step pattern, a sheet (ui_arp.c) */
        GR_FXDLY, GR_FXREV,         /* (2.5) FX > DELAY, REVERB: the track's send beside the bus's own (page_desc) */
        GR_TFLT,
-       GR_MB, GR_ARPSEQ };          /* (custom) GLO > MULTI, MB LOW MID HIGH: the bands, live (ui_pgraph.c graph_mb) */
+       GR_FMENV, GR_MB, GR_ARPSEQ };          /* (custom) GLO > MULTI, MB LOW MID HIGH: the bands, live (ui_pgraph.c graph_mb) */
 
 typedef struct {
     const char *title;
@@ -35,8 +35,8 @@ typedef struct {
     uint8_t id[4];               /* param ids; 0xFF = empty slot */
     uint8_t editor;   /* Adjacent rows with the same nonzero identity share a display. */
 } page_t;
-enum { ED_NONE, ED_ENV, ED_LFO, ED_FILTER, ED_INSERT, ED_DELAY, ED_SEND_DLY,
-       ED_SEND_REV, ED_HARMONY, ED_VOICE, ED_MB, ED_PATTERN, ED_SYNTH, ED_COUNT };
+enum { ED_NONE, ED_ENV, ED_LFO, ED_FILTER, ED_INSERT, ED_SEND_DLY,
+       ED_SEND_REV, ED_HARMONY, ED_VOICE, ED_MB, ED_PATTERN, ED_SYNTH, ED_BUS, ED_STEP, ED_KIT, ED_COUNT };
 #define DELAY_ROWS(f,e) {"DELAY", f, SC_GLOBAL, GR_DELAY, {G_DTIME,G_DFDBK,G_DCOLOR,G_DMIX}, e}, \
                         {"DELAY", f, SC_GLOBAL, GR_DELAY, {G_DMODE,255,255,255}, e}
 #define REVERB_ROW(f,e) {"REVERB", f, SC_GLOBAL, GR_REVERB, {G_RTYPE,G_RSIZE,G_RDAMP,255}, e}
@@ -82,24 +82,17 @@ static const page_t PAGES[] = {
                                                                          * Prophet-5's POLY MOD, OSC B's LOW */
     {"FILTER B", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYF2, P_SYF2O, P_SYBST, P_SYPNCH}, ED_SYNTH},   /* (custom) SYNTH only: the
                                                                          * Virus's second filter, saturation, punch */
-    {"LANES", FAM_EDIT, SC_TRACK, GR_LANES, {0xFF, 0xFF, 0xFF, 0xFF}},   /* DRUM only: LANE, its LEVEL TUNE DECAY
-                                                                         * (page_desc) */
-    {"SOUND", FAM_EDIT, SC_TRACK, GR_DXSND, {0xFF, 0xFF, 0xFF, 0xFF}},     /* (Undertow phase 7, 8) DRUM-X only: a sound of the
-                                                                         * project's kit on one sheet (ui_dx.c) */
-    {"LANE MIX", FAM_EDIT, SC_TRACK, GR_LMIX, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (2.0, #36) DRUM and DRUM-X: LANE, its LEVEL
-                                                                         * and PAN (page_desc) */
-    {"OP1 ENV", FAM_EDIT, SC_TRACK, GR_ADSR, {P_FM1_ATK, P_FM1_DEC, P_FM1_SUS, P_FM1_REL}},
-    {"OP2 ENV", FAM_EDIT, SC_TRACK, GR_ADSR, {P_FM2_ATK, P_FM2_DEC, P_FM2_SUS, P_FM2_REL}},
-    {"OP3 ENV", FAM_EDIT, SC_TRACK, GR_ADSR, {P_FM3_ATK, P_FM3_DEC, P_FM3_SUS, P_FM3_REL}},
-    {"OP4 ENV", FAM_EDIT, SC_TRACK, GR_ADSR, {P_FM4_ATK, P_FM4_DEC, P_FM4_SUS, P_FM4_REL}},
-    {"OP LEVEL", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_LEVEL, P_FM2_LEVEL, P_FM3_LEVEL, P_FM4_LEVEL}},
+    {"SOUND", FAM_EDIT, SC_TRACK, GR_DXSND, {255,255,255,255}},
+    {"LANES", FAM_EDIT, SC_TRACK, GR_LANES, {255,255,255,255}, ED_KIT},
+    {"LANE MIX", FAM_EDIT, SC_TRACK, GR_LMIX, {255,255,255,255}, ED_KIT},
+    {"OP ENV", FAM_EDIT, SC_TRACK, GR_FMENV, {255,255,255,255}},
     {"VOICE", FAM_EDIT, SC_TRACK, GR_VOICE, {P_VOICE, P_GLIDE, P_GLMODE, P_PRIO}, ED_VOICE},
     {"VOICE", FAM_EDIT, SC_TRACK, GR_VOICE2, {P_ALLOC, P_DETUNE, P_SPRD, P_USTK}, ED_VOICE},   /* ((U3, R4) PAN MUTE: MIXER's;
                                                                                      * (1.3) SPREAD) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},   /* GLO button; LEVEL PAN REV MUTE */
-    DELAY_ROWS(FAM_GLO, ED_DELAY),
-    REVERB_ROW(FAM_GLO, ED_NONE),
-    {"CHORUS", FAM_GLO, SC_GLOBAL, GR_CHORUS, {G_CRATE, G_CDEPTH, G_CMODE, G_CFDBK}},   /* ((phase 9) MODE, FEEDBACK) */
+    DELAY_ROWS(FAM_GLO, ED_BUS),
+    REVERB_ROW(FAM_GLO, ED_BUS),
+    {"CHORUS", FAM_GLO, SC_GLOBAL, GR_CHORUS, {G_CRATE, G_CDEPTH, G_CMODE, G_CFDBK}, ED_BUS},   /* ((phase 9) MODE, FEEDBACK) */
     {"GLOBAL", FAM_GLO, SC_GLOBAL, GR_GLOBAL, {G_BPM, G_SWING, 0xFF, 0xFF}},   /* ((U3, R8) CLK TUNE: the MENU's) */
     {"MULTI", FAM_GLO, SC_GLOBAL, GR_MB, {G_MBMIX, G_MBXLO, G_MBXHI, G_MBUP}, ED_MB},   /* (custom) the master's 3 bands: fx.c;
                                                                                   * after GLOBAL, its place kept) */
@@ -110,10 +103,10 @@ static const page_t PAGES[] = {
     {"USER SOUNDS", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}},       /* user presets: SLOT LOAD ERASE SAVE */
     {"PATTERNS", FAM_SAVE, SC_GLOBAL, GR_BANK, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (Undertow phase 5) the pool: PATTERN LEN USED CLEAR */
     {"ARP", FAM_ARP, SC_TRACK, GR_ARPSEQ, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"NOTES", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},   /* (Undertow 2.0, D: STEP ROLL CHANCE PLAY as two pages) the roll:
+    {"NOTES", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}, ED_STEP},   /* (Undertow 2.0, D: STEP ROLL CHANCE PLAY as two pages) the roll:
                                                          * PITCH START LENGTH VELOCITY of the selection (a DRUM track:
                                                          * the grid, LANE HIT ACC VELOCITY); PRESETS the step */
-    {"FEEL", FAM_SEQ, SC_STEP, GR_FEEL, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"FEEL", FAM_SEQ, SC_STEP, GR_FEEL, {255,255,255,255}, ED_STEP},
     {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SSWING, P_SGATE}, ED_PATTERN},
     {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_DIR,P_RTVEL,255,255}, ED_PATTERN},
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},   /* 1.1.5's AUTO LIST: the locks and events */

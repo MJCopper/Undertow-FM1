@@ -30,7 +30,7 @@ static int project_name(uint32_t slot, char *b);
 static int project_rename(uint32_t slot, const char *name);
 static int project_erase(uint32_t slot);   /* (1.2.1, #6) SAVE > PROJECT: DELETE, NEW (project.c) */
 static void project_new(void);
-static int step_page(uint32_t g) { return g == GR_ROLL; }   /* (Undertow 2.0) NOTES: the keys write (REC) or pick there */
+static int step_page(uint32_t g) { return g == GR_ROLL || g == GR_FEEL; }   /* (Undertow 2.0) NOTES: the keys write (REC) or pick there */
 #define BANK_SLOTS 16u                         /* Undertow: the pattern bank (bank.c): A..P a track */
 static int bank_used(uint32_t k, uint32_t s);
 static int ent_on(uint32_t k, uint32_t e);
@@ -565,7 +565,9 @@ static int sheet_rows(const sheet_t *sh, int32_t d)
 
 static unsigned page_editor(const page_t *pg)
 {
-    return pg->editor == ED_SYNTH && TSEL->eng_req % NENGINES != ENGI_SYNTH ? ED_NONE : pg->editor;
+    if (pg->editor == ED_SYNTH && TSEL->eng_req % NENGINES != ENGI_SYNTH) return ED_NONE;
+    if (pg->editor == ED_KIT && trk_dx(TSEL)) return ED_NONE;
+    return pg->editor;
 }
 
 enum { SYNTH_EDIT_ROWS = 7 };
@@ -607,7 +609,9 @@ static unsigned editor_extra(void)
 static unsigned editor_graph_gap(void)
 {
     unsigned e = page_editor(cur_page());
-    return !ui.home && !ui.layer && !ui.shift && e && (e != ED_SYNTH || synth_editor_open())
+    uint32_t graph = cur_page()->graph;
+    int fm = graph == GR_FMOP || graph == GR_FMALL || graph == GR_FMENV;
+    return !ui.home && !ui.layer && (fm || (!ui.shift && e && (e != ED_SYNTH || synth_editor_open())))
            ? (Y_LABEL + 2 * CARD_H - Y_GRAPH) : 0u;
 }
 static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH + editor_graph_gap() + editor_extra(); }
@@ -663,7 +667,7 @@ static void lane_follow(uint8_t *lane)
  * OPS' window (.pool: off the audio ISR's merged globals) */
 static uint8_t fm_ui[3] __attribute__((section(".pool")));
 
-/* FM operator pages belong to DIGITAL; they never appear on other instruments (without 0: never). SLICES:
+/* FM operator sheets belong to FM6. SLICES:
  * a SLICE track's (ui_slice.c); (Undertow U3, R6) LANES a DRUM track's (its lane levels; DRUM-X's sheet has them);
  * (phase 7, 8) SOUND, the sheet, a DRUM-X track's (ui_dx.c). (Undertow U3, N5) a page that changes nothing on the track's
  * engine is not there: on the hits (engine_t.oneshot, DRUM and DRUM-X) ENV, ENV DEST, VOICE, VOICE 2 and SCL (its scale
@@ -701,8 +705,7 @@ static int page_visible(uint32_t i)
     if (PAGES[i].graph == GR_SLICES)
         return 0;
 #endif
-    return !(PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK &&
-             PAGES[i].id[0] <= P_FM4_LEVEL) || (0 && TSEL->eng_req % NENGINES == ENGI_DIGITAL);
+    return 1;
 }
 
 /* every frame: song.g -> the bytes when they changed (the MENU, the editor), saved a second after the last change (the
@@ -884,6 +887,10 @@ static void page_entered(void)
     const page_t *pg = cur_page();
     unsigned editor = page_editor(pg);
     if (!ui.home && editor) ui.editor_row[editor] = ui.page;
+    if (!ui.home && editor == ED_KIT) {
+        dx_ui_seen = last_note;
+        dx_ui_hits = last_hits;
+    }
     if (!ui.home && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD LOCK on the SEQ cursor's step */
         ev_enter();
     if (!ui.home && lock_page_ok(ui.page))
@@ -916,7 +923,7 @@ static int step_tie(const step_t *st)
  * down / up. KNOB 1 LANE, 2 HIT, 3 ACC, 4 VELOCITY edit the selected steps ((2.0) PRESETS the cursor). A sound load
  * never converts the steps: the grid shows a step's notes on their lanes (eng_drum.c step_lanes) and an edit makes
  * the lane its own (grid_own). Live recording on a DRUM track writes hits (seq.c rec_note) */
-static int grid_on(void) { return !ui.home && !ui.menu && !ui.confirm && step_page(cur_page()->graph) && drum_track(TSEL); }   /* (NOTES only: FEEL is SC_STEP too) */
+static int grid_on(void) { return !ui.home && !ui.menu && !ui.confirm && step_page(cur_page()->graph) && drum_track(TSEL); }
 
 /* black key place p (seq.c key_place) held, 0 = not */
 static int black_held(uint32_t p)
@@ -1011,7 +1018,7 @@ static void follow_hold(void)
 static void follow_poll(void)                          /* ui_input, every pass */
 {
     uint32_t len = (uint32_t)TSEL->p[P_SLEN], want, g = cur_page()->graph;
-    if (!song.playing || ui.home || ui.menu || ui.confirm || drum_track(TSEL) || !(step_page(g) || g == GR_FEEL)) {
+    if (!song.playing || ui.home || ui.menu || ui.confirm || drum_track(TSEL) || !step_page(g)) {
         follow.hold = 0;
         return;
     }
@@ -1039,7 +1046,6 @@ static void follow_poll(void)                          /* ui_input, every pass *
  * drops it (cursor_set). In the pool: the main loop's */
 static struct {
     uint8_t a1;                  /* the range's other end + 1; 0: none (the cursor's step alone) */
-    uint8_t view;                /* FEEL's tiles: the values of its knob turned last (0 CHANCE .. 3 TYPE) */
     uint8_t picked;              /* some note picked (vp) */
     uint8_t vp[NSTEP];           /* step i's notes picked: bit k its note[k] (they go along when they move) */
 } nsel __attribute__((section(".pool")));
@@ -1292,6 +1298,8 @@ static const char *page_head(void)
         return sh->title();
     if (pg->id[0] == P_ATK && pg->graph == GR_ADSR && drum_engine(TSEL->eng_req % NENGINES))
         return "FLT ENV";                               /* ((custom) DRUM: ENV is the track FILTER's (fx.c trk_fenv)) */
+    if (page_editor(pg) == ED_BUS) return "BUS FX";
+    if (pg->editor == ED_KIT) return "KIT LANES";
     if (pg->scope == SC_GLOBAL && pg->fam != FAM_SAVE) {
         str_cpy(hb, "MASTER ", sizeof hb);
         str_cpy(hb + 7, pg->title, sizeof hb - 7);
@@ -1300,10 +1308,10 @@ static const char *page_head(void)
     if (pg->scope == SC_ENGINE)                         /* ((Undertow U4, L5) EDIT: the engine's own name (OSC, KIT), the
                                                          * footer only where it is (n/m); the footer said it before) */
         return ENGINES[TSEL->eng_req % NENGINES]->page_title[pg->id[0] != P_E0];
-    if (!(step_page(pg->graph) || pg->graph == GR_FEEL))
+    if (!step_page(pg->graph))
         return pg->title;
     off = step_off(&all, 1);                            /* ((2.0, #44) a chain's steps counted on: NOTES 69) */
-    str_cpy(hb, pg->title, sizeof hb);
+    str_cpy(hb, "STEP", sizeof hb);
     str_cpy(hb + str_len(hb), " ", 2);
     fmt_int(hb + str_len(hb), (int32_t)(sel_lo() + off) + 1);
     if (nsel.a1) {

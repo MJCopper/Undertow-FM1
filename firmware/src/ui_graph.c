@@ -489,61 +489,6 @@ static void pr_bars(const step_t *st, int32_t x, int32_t w, uint16_t c, int acc_
             pr_split(x, y + 1, w, PR_RH - 2, c, hits);
     }
 }
-/* (Undertow 2.0) SEQ > FEEL (STEP's tiles before, the B mockup's): the 16 steps of the cursor's bar as tiles, two rows of
- * eight (the keyboard's two halves), each over its number. A note: a tile of the track's colour, in INK low in it its
- * value of FEEL's knob turned last (nsel.view: CHANCE first; OFF, a REST, half lit); a TIE: the tile half way to the
- * empty one's; empty: SURF (FLAT, LINE: RAISE); the step edited: white, a range framed (SHIFT + PRESETS). A chance under
- * 100 % or a condition: a 4 px INK block in its corner (the mockup's), a lock: one at its top right. The number under
- * it: MID, the step playing's in REC's colour. BLOCKS: on the black ground, as the mockup; the block centred up and
- * down in the panel. A drum track: the grid (graph_grid), as on NOTES */
-#define TL_W 27                                       /* a tile 27 x 33, 29 apart from x 4: 4 .. 233 */
-#define TL_H 33
-#define TL_P 58                                       /* the rows 58 apart: a tile, its number, the gap */
-#define TL_NY 15                                      /* a note's name: its capitals rows 18 .. 27 of the tile */
-static void graph_tiles(const track_t *t, uint16_t c)
-{
-    uint32_t i, len = (uint32_t)t->p[P_SLEN], base = ui.bank * 16u;
-    uint64_t locks = motion_lock_steps(trk_index(t));
-    int32_t top = ((int32_t)cv_h - (TL_P + TL_H + 3 + AF_S_CAP_H)) / 2;
-    uint16_t empty = T_SURF, g = T_BG;
-    cv_rect(0, 0, 240, (int32_t)cv_h, T_BG);
-    cv_bg = T_BG;
-    for (i = 0; i < 16u && base + i < len; i++) {
-        uint32_t si = base + i, cur = si == ui.cursor && !nsel.a1;
-        const step_t *st = &t->step[si];
-        int32_t x = 4 + 29 * (int32_t)(i % 8u), y = top + TL_P * (int32_t)(i / 8u);
-        int on = step_starts(st) && st->n, tie = step_tie(st);
-        uint16_t fill = cur ? T_TEXT : on ? (st->time == ST_REST ? ux_mix(c, empty, 70) : c) : tie ? ux_mix(c, empty, 50) :
-                        empty;
-        char nb[8];
-        if (UI_NEON_ART && (on || cur))                   /* ((Undertow N5) NEON: a note a lit tube, the edited one white) */
-            ne_tube(x, y, TL_W, TL_H, fill, g);
-        else
-        cv_rrect(x, y, TL_W, TL_H, 3, fill, g);
-        if (UI_CRYPT_ART && (on || cur))                  /* ((Undertow S1) CRYPT: a plaque, its border engraved; the edited
-                                                       * one's gold) */
-            cv_frame(x + 2, y + 2, TL_W - 4, TL_H - 4, cur ? CR_GOLD : ux_mix(fill, T_INK, 45));
-        if (on) {
-            (void)feel_text(nb, st, nsel.view);
-            GFX_HOOK_ALIGN(x, 0, x + TL_W, 0, AL_H, "step tile note centred");
-            cv_text_in(x, y + TL_NY, TL_W, &AF_S, nb, T_INK, fill);
-            if (step_chance(st) < 100u || st->cond)
-                cv_rect(x + 2, y + 2, 4, 4, T_INK);
-        }
-        if ((locks >> si) & 1u)
-            cv_rect(x + TL_W - 6, y + 2, 4, 4, on || cur ? T_INK : T_MID);
-        fmt_int(nb, (int32_t)si + 1);
-        GFX_HOOK_ALIGN(x, 0, x + TL_W, 0, AL_H, "step tile number centred");
-        cv_text_in(x, y + TL_H + 3 - AF_S_CAP_Y, TL_W, &AF_S, nb, song.playing && si == t->seq_idx ? T_REC : T_MID, g);
-    }
-    for (i = 0; nsel.a1 && i < 2u; i++) {              /* (2.0) a range: framed, a row at a time */
-        int32_t a = (int32_t)sel_lo() - (int32_t)(base + 8u * i), b = (int32_t)sel_hi() - (int32_t)(base + 8u * i);
-        a = a < 0 ? 0 : a;
-        b = b > 7 ? 7 : b;
-        if (a <= b)
-            cv_frame(2 + 29 * a, top + TL_P * (int32_t)i - 2, 29 * (b - a) + TL_W + 4, TL_H + 4, T_TEXT);
-    }
-}
 static void graph_roll(const track_t *t, uint16_t c)
 {
     uint32_t i, k, len = (uint32_t)t->p[P_SLEN], base = ui.bank * 16u, ncol, mask = scale_mask(t), held = pr_held();
@@ -601,6 +546,8 @@ static void graph_roll(const track_t *t, uint16_t c)
             cv_rect(x + 6, PR_Y0, 1, ybot - PR_Y0, UI_CRYPT_ART ? CR_GOLD : T_ACCENT);
         if ((locks >> si) & 1u)                       /* a parameter lock: a mark under the step */
             cv_rect(x + 3, ybot + 3, 7, 2, T_ACCENT);
+        if (step_starts(&t->step[si]) && (step_chance(&t->step[si]) < 100u || t->step[si].cond))
+            cv_rect(x + 4, PR_Y0 - 5, 5, 2, T_MID);
     }
     for (i = 0; i < ncol; i++) {                      /* the notes */
         uint32_t si = base + i, s = pr_src(t, si, len), nx = (si + 1u) % len;
@@ -1489,12 +1436,12 @@ static void page_title(char *ti)
             if (page_order(i) <= page_order(ui.page))
                 k++;
         }
-    str_cpy(ti, pt ? pt : grid_on() ? "GRID" : pg->title, 12);
+    str_cpy(ti, pt ? pt : pg->editor == ED_BUS ? "BUS FX" : step_page(pg->graph) ? "STEP" : pg->title, 12);
     if (n > 1) {
         str_cpy(ti + str_len(ti), " ", 4);
         fmt_kn(ti + str_len(ti), (int32_t)k, (int32_t)n);
     }
-    if (pg->graph == GR_ROLL && !drum_track(t)) {  /* the piano roll: its tinted rows' scale ("C MIN") */
+    if (step_page(pg->graph) && !drum_track(t)) {  /* the piano roll: its tinted rows' scale ("C MIN") */
         str_cpy(ti, N_NOTE[(uint32_t)t->p[P_ROOT] % 12u], 4);
         str_cpy(ti + str_len(ti), " ", 4);
         str_cpy(ti + str_len(ti), N_SCALE[clamp(t->p[P_SCALE], 0, (int32_t)(sizeof N_SCALE / sizeof N_SCALE[0]) - 1)], 8);
@@ -1618,11 +1565,10 @@ static uint32_t graph_signature(void)
 #if UNDERTOW_SLICE
     if (pg->graph == GR_SLICES && slice_page_ok()) h ^= slice_sig();
 #endif
-    if (pg->graph == GR_FEEL || step_page(pg->graph)) {   /* (Undertow 2.0) the selection: its range, its picks; FEEL's
-                                                      * tiles' knob */
+    if (step_page(pg->graph)) {   /* The selected step range and notes. */
         for (i = sel_lo(); nsel.picked && i <= sel_hi(); i++)
             h = (h ^ nsel.vp[i] << (i & 15u)) * 16777619u;
-        h ^= (sel_lo() * 64u + sel_hi() + 1u) * 2246822519u + nsel.view * 104729u;
+        h ^= (sel_lo() * 64u + sel_hi() + 1u) * 2246822519u;
     }
     if (pg->graph == GR_ADSR)                        /* (Undertow) the point (curve) of the knob
                                                       * just turned */
@@ -1656,7 +1602,7 @@ static uint32_t graph_signature(void)
     if (pg->scope == SC_ENGINE && t->eng_req % NENGINES == ENGI_FM6)   /* the patch (PAT's algorithm, levels, FB) */
         h ^= (fm6_pgen[(t - trk) % NTRK] + 1u) * 2246822519u;
     if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) h ^= sample_wave.pos * 13u + sample_wave.key;
-    if (pg->graph == GR_STEPS || step_page(pg->graph) || pg->graph == GR_FEEL) {
+    if (pg->graph == GR_STEPS || step_page(pg->graph)) {
         uint32_t ph = song.playing ? t->seq_idx : 0xFFFFu;
         if (pg->graph != GR_STEPS && ph / 16u != ui.bank)
             ph = 0xFFFFu;                            /* the roll shows the cursor's bank only */
@@ -2652,13 +2598,7 @@ static void draw_graph(void)
         case GR_STEPS:
             graph_steps(t, c);
             break;
-        case GR_FEEL:                                /* (Undertow 2.0) FEEL: the tiles, each step's value (a drum track: */
-            cv_oy = drum_track(t) ? pad : 0;         /* the grid (#10); the tiles centre themselves) */
-            if (drum_track(t))
-                graph_grid(t, c);
-            else
-                graph_tiles(t, c);
-            break;
+        case GR_FEEL:
         case GR_ROLL:                                /* (Undertow 2.0) NOTES: the roll (a drum track: the grid) */
             cv_oy = pad;
             if (drum_track(t))
@@ -2704,6 +2644,7 @@ static void draw_graph(void)
             graph_bank();
             break;
         case GR_DXSND:                               /* (Undertow phase 7, 8; FM6 LAB) a sheet, from the panel's top */
+        case GR_FMENV:
         case GR_FMOP:
         case GR_FMALL:
             cv_oy = 0;

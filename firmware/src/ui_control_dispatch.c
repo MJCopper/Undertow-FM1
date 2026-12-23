@@ -122,7 +122,8 @@ static void control_page_turns(uint32_t lay, uint32_t glo, uint32_t kq, int32_t 
             continue;
         }
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
-            ((pg->graph == GR_USER || pg->graph == GR_BANK || pg->graph == GR_MOD) && k == 0u)
+            ((pg->graph == GR_USER || pg->graph == GR_BANK || pg->graph == GR_MOD ||
+              pg->graph == GR_LANES || pg->graph == GR_LMIX) && k == 0u)
             || (pg->graph == GR_SLICES && k < 2u) || pg->graph == GR_SONG || sheet_of(pg->graph)) {   /* (not an empty
                                                          * column; (Undertow) SONG's four; a sheet's four) */
             ui.hot_col = (uint8_t)k;
@@ -228,7 +229,7 @@ static void control_page_buttons(uint32_t pressed, uint32_t lay, int rec_own, ui
                 break;
 
             if (shift_held() && song.seq_mode && !ui.home &&   /* ((2.0) SHIFT + OCT- / OCT+ on NOTES, FEEL: COPY, */
-                (step_page(cur_page()->graph) || cur_page()->graph == GR_FEEL)) {   /* PASTE (a SHIFT combo) */
+                step_page(cur_page()->graph)) {   /* PASTE (a SHIFT combo) */
                 shift_mark();
                 *home_long = 0;
                 if (b == B_OCTDN)

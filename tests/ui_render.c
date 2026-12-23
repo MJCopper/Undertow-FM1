@@ -1285,7 +1285,7 @@ static void setup(int s)
         str_cpy(take_box.line, "2 OF 8 UNDONE", sizeof take_box.line);
         undo_n = 8; undo_back = 2;
         break;
-    case S_CHANCE_FLAM: go_page(GR_FEEL); my_steps(TSEL); step_set_rflam(&TSEL->step[0], 5); nsel.view = 1; ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_CHANCE_FLAM: go_page(GR_FEEL); my_steps(TSEL); step_set_rflam(&TSEL->step[0], 5); ui.hot_col = 1; ui.hot_t = 30; break;
     case S_POOL:                                    /* (Undertow phase 5) SAVE > PATTERNS, the pool view, as the mockup:
                                                      * 23 picked (nothing uses it), CLEAR just turned; its dialog */
     case S_CONFIRM_POOL:
@@ -1623,7 +1623,7 @@ static void setup(int s)
         go_page(GR_FEEL); TSEL->p[P_DIR] = 2; ui.cursor = 2;
         for (uint32_t k = 0; k < 8u; k += 2u) TSEL->step[k] = (step_t){{(uint8_t)(60u + k * 2u)}, 1, ST_NOTE, 0, 100};
         TSEL->step[2].nudge = 12; TSEL->step[4].nudge = -20; TSEL->step[6].nudge = NUDGE_MAX;
-        nsel.view = 2; ui.hot_col = 2; ui.hot_t = 30; break;
+        ui.hot_col = 2; ui.hot_t = 30; break;
     case S_TAKE_PARTIAL:                            /* .. its longest: the log ran over, the automation full */
         take_box.trk = 3; take_box.gen++; take_box.kind = 0; ui.take_t = TB_FRAMES;
         str_cpy(take_box.title, "TAKE PARTIAL", sizeof take_box.title);

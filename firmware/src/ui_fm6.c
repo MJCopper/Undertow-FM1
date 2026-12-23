@@ -23,6 +23,8 @@ enum { FMW_ALGO, FMW_PITCH1, FMW_PITCH2, FMW_LFO, FMW_DEPTH };      /* ALL OPS' 
 enum { FMF_NUM, FMF_RATIO, FMF_FINE, FMF_DET, FMF_CURVE, FMF_NOTE, FMF_ALG, FMF_FB, FMF_TRNSP, FMF_PITCH, FMF_WAVE,
        FMF_HZ, FMF_ONOFF };
 #define FM_NWIN 5u
+#define FM_ENV_ROWS 8u
+static uint8_t fm_env_row;
 typedef struct {
     const char *label;           /* 0: an empty card */
     uint8_t off, fmt;            /* OPERATOR: the byte in the operator (0..20); ALL OPS: in the patch */
@@ -172,16 +174,14 @@ static int32_t fm_val(const fm_field_t *f, uint32_t i, const uint8_t *p, const t
 }
 
 /* KNOB k (0..3) turned s on sheet pg (0 OPERATOR, 1 ALL OPS) */
-static void fm_knob(uint32_t pg, uint32_t k, int32_t s)
+static void fm_edit_field(uint32_t k, int32_t s, const fm_field_t *f, uint32_t i)
 {
     track_t *t = TSEL;
-    uint32_t tr = fm_tr(), w = fm_ui[1 + pg] % FM_NWIN, i, mx;
-    const fm_field_t *f = &FM_F[pg & 1u][w][k & 3u];
+    uint32_t tr = fm_tr(), mx;
     uint8_t v[FP_SIZE + 1u];
     int32_t d = s > 0 ? 1 : -1, x;
     if (!f->label || t->eng_req % NENGINES != ENGI_FM6)
         return;
-    i = fm_at(pg, f);
     mx = fm6_max(i);
     memcpy(v, fm6_patch[tr], sizeof v);
     switch (f->fmt) {
@@ -207,29 +207,73 @@ static void fm_knob(uint32_t pg, uint32_t k, int32_t s)
     fm6_set_patch(tr, v);
     fm6_adopt(tr);
 }
-static void fm_op_knob(uint32_t k, int32_t s) { fm_knob(0, k, s); }
-static void fm_all_knob(uint32_t k, int32_t s) { fm_knob(1, k, s); }
-
-/* the four cards: the window's */
-static void fm_cards_of(uint32_t pg)
+static void fm_row_field(unsigned page, unsigned row, unsigned k, fm_field_t *field, uint32_t *index)
 {
-    const uint8_t *p = fm6_patch[fm_tr()];
-    uint32_t w = fm_ui[1 + pg] % FM_NWIN, k;
-    for (k = 0; k < 4u; k++) {
-        const fm_field_t *f = &FM_F[pg & 1u][w][k];
-        char val[12];
-        const char *unit;
-        int32_t g;
-        if (!f->label) {
-            draw_column(k, "", "", "", VR_THEME, -1, ICON_NONE);
-            continue;
-        }
-        g = fm_val(f, fm_at(pg, f), p, TSEL, val, &unit);
-        draw_column(k, f->label, val, unit, VR_LIVE, g, ICON_NONE);
+    if (page < 2u) {
+        *field = FM_F[page][row][k];
+        *index = fm_at(page, field);
+        return;
+    }
+    static const char *const rates[] = {"RATE 1", "RATE 2", "RATE 3", "RATE 4"};
+    static const char *const outputs[] = {"OP1 OUT", "OP2 OUT", "OP3 OUT", "OP4 OUT", "OP5 OUT", "OP6 OUT"};
+    unsigned op = row < 6u ? row : (row - 6u) * 4u + k;
+    *field = (fm_field_t){0, 0, FMF_NUM};
+    *index = 0;
+    if (op < 6u) {
+        field->label = row < 6u ? rates[k] : outputs[op];
+        *index = (5u - op) * FP_OP + (row < 6u ? FP_R1 + k : FP_OL);
     }
 }
-static void fm_op_cards(void) { fm_cards_of(0); }
-static void fm_all_cards(void) { fm_cards_of(1); }
+
+static void fm_row_knob(unsigned page, unsigned row, uint32_t k, int32_t s)
+{
+    fm_field_t field;
+    uint32_t index;
+    fm_row_field(page, row, k, &field, &index);
+    fm_edit_field(k, s, &field, index);
+}
+static void fm_op_knob(uint32_t k, int32_t s) { fm_row_knob(0, fm_ui[1], k, s); }
+static void fm_all_knob(uint32_t k, int32_t s) { fm_row_knob(1, fm_ui[2], k, s); }
+static void fm_env_knob(uint32_t k, int32_t s) { fm_row_knob(2, fm_env_row, k, s); }
+
+/* Keep two rows above the graph, with the active row marked in white. */
+static void fm_cards_of(unsigned page, unsigned row, unsigned count)
+{
+    static uint32_t previous;
+    const uint8_t *patch = fm6_patch[fm_tr()];
+    unsigned first = row + 1u == count ? row - 1u : row;
+    uint32_t signature = fm6_pgen[fm_tr()] * 16777619u + song.sel * 31u + fm_ui[0] * 251u +
+                         page * 1543u + row * 12289u + (ui.hot_t ? ui.hot_col + 1u : 0u);
+    if (!ui.force && signature == previous) return;
+    previous = signature;
+    for (unsigned r = first; r < first + 2u; r++) {
+        cv_begin(240, CARD_H, T_BG);
+        for (unsigned k = 0; k < 4u; k++) {
+            fm_field_t field;
+            uint32_t index;
+            char value[24], label[10];
+            const char *unit;
+            fm_row_field(page, r, k, &field, &index);
+            if (!field.label) continue;
+            fm_val(&field, index, patch, TSEL, value, &unit);
+            if (*unit) {
+                unsigned end = str_len(value);
+                value[end++] = ' ';
+                str_cpy(value + end, unit, sizeof value - end);
+            }
+            if (page == 2u && r < 6u && k == 0u) {
+                str_cpy(label, "OP1 RATE1", sizeof label);
+                label[2] += r;
+                field.label = label;
+            }
+            panel_cell(k, 0, r == row, field.label, value, 0);
+        }
+        cv_blit(0, Y_LABEL + (r - first) * CARD_H);
+    }
+}
+static void fm_op_cards(void) { fm_cards_of(0, fm_ui[1], FM_NWIN); }
+static void fm_all_cards(void) { fm_cards_of(1, fm_ui[2], FM_NWIN); }
+static void fm_env_cards(void) { fm_cards_of(2, fm_env_row, FM_ENV_ROWS); }
 
 static void fm_op_turn(int32_t s) { fm_ui[0] = (uint8_t)clamp((int32_t)(fm_ui[0] % 6u) + s, 0, 5); }
 static const char *fm_op_title(void)                 /* the header's: "OPERATOR 3" */
@@ -241,6 +285,13 @@ static const char *fm_op_title(void)                 /* the header's: "OPERATOR 
     return t;
 }
 static const char *fm_all_title(void) { return "ALL OPS"; }
+static const char *fm_env_title(void)
+{
+    static char title[] = "OP1 ENVELOPE";
+    if (fm_env_row >= 6u) return "OP OUTPUT";
+    title[2] = (char)('1' + fm_env_row);
+    return title;
+}
 /* what the cards and the panel show besides the track's values (ui_graph.c graph_signature hashes those) */
 static uint32_t fm_sig(void)
 {
@@ -586,9 +637,9 @@ static void fm_caption(const fm_sim_t *s, const uint16_t *sh)
 }
 /* the operator tabs: OP1 .. OP6 outlined, the one picked in TEXT; under each its line's colour (a carrier's: the
  * ramp: it shows the heat); TONE: the ratio beside the number */
-static void fm_tabs(const fm_sim_t *s, const uint16_t *sh, int ratios)
+static void fm_tabs(const fm_sim_t *s, const uint16_t *sh, unsigned sel, int ratios)
 {
-    uint32_t k, sel = fm_ui[0] % 6u;
+    uint32_t k;
     for (k = 0; k < 6u; k++) {
         int32_t x = 8 + (int32_t)k * 38;
         const uint8_t *op = fm6_patch[fm_tr()] + (5u - k) * FP_OP;
@@ -663,11 +714,11 @@ static int32_t fm_loud(const fm_sim_t *s, int32_t x)
     return lv;
 }
 /* D: the envelopes, the carriers shaded by their heat, the picked operator's handles */
-static void fm_lines(const fm_sim_t *s, const uint16_t *sh, uint32_t w)
+static void fm_lines(const fm_sim_t *s, const uint16_t *sh, unsigned sel, unsigned hot_stage)
 {
     uint8_t shade[FM_XW];
     uint16_t glow[12];
-    uint32_t k, sel = fm_ui[0] % 6u, pass, best = 0, bk = 0;
+    uint32_t k, pass, best = 0, bk = 0;
     int32_t x, bx = 0;
     char b[24];
     for (k = 0; k < 6u; k++)                            /* where it bites most (the carrier, the column) */
@@ -727,7 +778,7 @@ static void fm_lines(const fm_sim_t *s, const uint16_t *sh, uint32_t w)
         if (!(s->car >> sel & 1u))
             for (j = 0; j < l.n; j++)
                 l.v[j] += s->modlvl;
-        fm_handles(&l, fm_hot_stage(w), fm_lvy);
+        fm_handles(&l, hot_stage, fm_lvy);
     }
     if (best) {                                         /* where it bites most: a mark under it, the caption */
         int32_t r, lo = 0, hi = s->n;                   /* (the block at that column: the axis rises) */
@@ -959,36 +1010,53 @@ static void fm_lfo(const fm_sim_t *s, uint16_t c)
 }
 
 /* the scroll bar: where the knobs are among the windows */
-static void fm_scroll(uint32_t w)
+static void fm_scroll(uint32_t w, uint32_t rows)
 {
-    int32_t h = 132 / (int32_t)FM_NWIN;
+    int32_t h = 132 / (int32_t)rows;
     cv_rect(236, 4, 2, 132, T_RAISE);
     cv_rect(236, 4 + (int32_t)w * h, 2, h, T_MID);
 }
+static fm_sim_t fm_graph_sim __attribute__((section(".pool")));
+
 static void fm_draw(uint32_t pg, const track_t *t, uint16_t c)
 {
-    static fm_sim_t s __attribute__((section(".pool")));   /* (1.2 KB: off the stack and the ISR's globals) */
     uint16_t sh[12];
     uint32_t w = fm_ui[1 + pg] % FM_NWIN;
     fm_ramp(sh);
     if (pg && w == FMW_ALGO) {
         fm_algo(t, c);
     } else if (!pg && (w == FMW_KEYS || w == FMW_MORE)) {
-        fm_ops(&s, t);
-        fm_tabs(&s, sh, 0);
+        fm_ops(&fm_graph_sim, t);
+        fm_tabs(&fm_graph_sim, sh, fm_ui[0] % 6u, 0);
         fm_keys(c);
     } else {
-        fm_sim(&s, t);
+        fm_sim(&fm_graph_sim, t);
         if (pg && (w == FMW_LFO || w == FMW_DEPTH))
-            fm_lfo(&s, c);
+            fm_lfo(&fm_graph_sim, c);
         else if (pg)
-            fm_pitch(&s, c, w);
+            fm_pitch(&fm_graph_sim, c, w);
         else {
-            fm_tabs(&s, sh, w == FMW_TONE);
-            fm_lines(&s, sh, w);
+            fm_tabs(&fm_graph_sim, sh, fm_ui[0] % 6u, w == FMW_TONE);
+            fm_lines(&fm_graph_sim, sh, fm_ui[0] % 6u, fm_hot_stage(w));
         }
     }
-    fm_scroll(w);
+    fm_scroll(w, FM_NWIN);
 }
 static void graph_fm_op(const track_t *t, uint16_t c) { fm_draw(0, t, c); }
 static void graph_fm_all(const track_t *t, uint16_t c) { fm_draw(1, t, c); }
+
+static uint32_t fm_env_sig(void) { return fm_sig() ^ (fm_env_row + 1u) * 101111u; }
+
+static void graph_fm_env(const track_t *t, uint16_t c)
+{
+    if (fm_env_row >= 6u) {
+        fm_algo(t, c);
+    } else {
+        uint16_t ramp[12];
+        fm_ramp(ramp);
+        fm_sim(&fm_graph_sim, t);
+        fm_tabs(&fm_graph_sim, ramp, fm_env_row, 0);
+        fm_lines(&fm_graph_sim, ramp, fm_env_row, ui.hot_t ? ui.hot_col : 0xFFu);
+    }
+    fm_scroll(fm_env_row, FM_ENV_ROWS);
+}
