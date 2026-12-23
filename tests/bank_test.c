@@ -68,6 +68,7 @@ static void fl_plain_window_init(void) {}
 #include "../firmware/src/storage.c"
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/ui_project_actions.c"
 #include "../firmware/src/bank.c"
 
 static int check(const char *what, int ok)
@@ -92,6 +93,7 @@ static void fresh(void)                           /* a new unit: flash erased, t
     flash_ok = 1;
     fail_after = -1;
     erase_fail = 0;
+    up_boot();
     bank_boot();
     lists_clear();
     motion_lost = 0;
@@ -103,6 +105,7 @@ static void power_cycle(void) {
     /* A modern bank is recovered through its saved project namespace. */
     int local=ps_local;
     if(local){project_capture(&proj_scratch);proj_pack2(&proj_wire,&proj_scratch,PROJ_SKF);ps_attach(proj_wire.raw,ps_active);st_save(proj_object(19),&proj_wire,PROJ_STORE5);}
+    up_boot();
     bank_boot();
     if(local){st_load(proj_object(19),&proj_wire,sizeof proj_wire);ps_select(proj_wire.raw);}
 }    /* (the RAM gone: the pool read from flash again) */

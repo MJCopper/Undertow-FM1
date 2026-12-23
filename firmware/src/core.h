@@ -53,7 +53,7 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #define AUDIO_RAM                /* (Undertow) audio code run from RAM on the unit (undertow.c); host builds: nothing */
 #define AUDIO_FAR(fn) fn         /* .. a call between it and XIP code: on the unit through a pointer; here direct */
 #endif
-/* Built-in SAMPLE remains available. User samples are only retained on SMK-37. */
+/* Built-in SAMPLE remains available. FM-1 release builds disable user samples and reclaim their bank for patterns. */
 #undef UNDERTOW_SAMPLER
 #undef UNDERTOW_SLICE
 #undef UNDERTOW_USER_KITS
@@ -62,7 +62,12 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #ifndef BOARD_SMK37
 #define BOARD_SMK37 0
 #endif
-#define UNDERTOW_USER_SAMPLES BOARD_SMK37
+#ifndef UNDERTOW_USER_SAMPLES
+#define UNDERTOW_USER_SAMPLES 1
+#endif
+#ifndef UNDERTOW_ONDEMAND_FM6
+#define UNDERTOW_ONDEMAND_FM6 0
+#endif
 #define UNDERTOW_USER_KITS UNDERTOW_USER_SAMPLES
 #define NENGINES 17u             /* (custom) SYNTH (15), FMINI (16) appended */
 #define NENGINES_UNDERTOW 15u             /* (Undertow) DRUM-X (14) after SLICE (13): the other engines keep their numbers */
@@ -375,35 +380,39 @@ typedef struct {                 /* per-voice control-rate modulation, computed 
     int32_t fine;                /* the residual below 1/16 semitone in inc: unison detune, TUNE, bend, (Undertow 1.3.2) the LFO's vibrato (1/4096) */
 } vmod_t;
 
+typedef struct { uint8_t id; int8_t v; } preset_more_t;
+#define PRESET_MORE_N 4u
+_Static_assert(sizeof(preset_more_t) == 2u, "preset override compatibility");
 typedef struct {
     const char *name;
     int8_t e[8];                 /* P_E0..P_E7 (signed: an interval below the note; every value fits) */
     uint8_t env[4];              /* ATK DEC SUS REL */
     int8_t fenv;                 /* ENV -> FILTER amount (-64..63) */
-    uint8_t mono;                /* 1 = MONO (bass / lead), 0 = POLY */
+    uint8_t mono : 1;            /* 1 = MONO (bass / lead), 0 = POLY */
+    uint8_t tag : 7;             /* legacy type and optional browser category */
     /* the rest of the patch; each value is stored + 1, 0 = the default */
     uint8_t fx[4];               /* DIST, CHORUS, DELAY, REVERB sends (a sound load never touches the steps; the
                                   * arp is the track's too: a preset does not set it) */
-    struct { uint8_t id; int8_t v; } more[4];   /* (Undertow) up to four more of the sound's values, {P_* id, value}: the
-                                  * LFO, GLIDE, ENV -> PITCH (sound parameters only, never param_kept's: editor_test); id 0 ends */
-    uint8_t tag;                 /* (Undertow phase 9) its type, PT_*: PRESETS' LIST shows one (ui.c preset_in_list) */
-} preset_t;
+    const preset_more_t *more;   /* optional sound values, terminated by id 0 */
+} __attribute__((packed, aligned(2))) preset_t; /* the optional pointer can be halfword-aligned */
+_Static_assert(__builtin_offsetof(preset_t, more) % 2u == 0u, "preset override pointer alignment");
 /* Additional sound values (e.g. SYNTH's LFO), {P_* id, value}, up to PEXT_N
  * (id 0 ends), for preset pi. Track-owned parameters, including ARP, are never loaded. */
 #define PEXT_N 10u
 typedef struct { uint8_t pi; struct { uint8_t id; int8_t v; } kv[PEXT_N]; } preset_ext_t;
 #define FX(d, c, dl, r) .fx = {(d) + 1, (c) + 1, (dl) + 1, (r) + 1}
-#define MORE(...) .more = {__VA_ARGS__}
+#define MORE(...) .more = (const preset_more_t[]){__VA_ARGS__, {0, 0}}
 #define TAG(t) .tag = (t)
 enum { PT_NONE, PT_BASS, PT_LEAD, PT_PAD, PT_KEYS, PT_PLUCK, PT_DRUM, PT_FX, PT_N };   /* (stored: the LIST setting) */
 
 /* Browser categories extend the legacy tag without changing preset IDs or saved filters. */
 enum { PC_ALL, PC_BASS, PC_LEAD, PC_PAD, PC_KEYS, PC_PLUCK, PC_DRUM, PC_FX,
        PC_WIND, PC_MALLET, PC_LOOP, PC_FAVORITE, PC_USER, PC_N };
-#define CATEGORY(legacy, category) .tag = (legacy) | ((category) << 4)
+_Static_assert(PT_N <= 8 && PC_N <= 16, "preset category bit packing");
+#define CATEGORY(legacy, category) .tag = (legacy) | ((category) << 3)
 static inline unsigned preset_category(const preset_t *p)
 {
-    return p->tag >> 4 ? p->tag >> 4 : p->tag & 15u;
+    return p->tag >> 3 ? p->tag >> 3 : p->tag & 7u;
 }
 
 struct track;

@@ -74,6 +74,7 @@ static void fl_plain_window_init(void) {}
 #include "../firmware/src/storage.c"
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/ui_project_actions.c"
 #include "../firmware/src/bank.c"                 /* (Undertow phase 5: the patterns a project names; kept before saves) */
 
 enum { ED_UI_STATE = 34, ED_UI_SET, ED_UI_PALETTES, ED_FAV_GET, ED_FAV_SET, ED_COLORS };   /* ((Undertow #27) 39) */
@@ -138,6 +139,7 @@ static void reset(void)
     fail_after = -1;
     up_gen = erases = 0;
     irq_start_race = irq_races = 0;
+    up_boot();
     bank_boot();                                  /* (Undertow phase 5: the pattern pool, empty; the lists empty) */
     lists_clear();
     motion_lost = 0;
@@ -399,10 +401,10 @@ int main(void)
     r.ver = UP_VER_SID;                       /* ((2.1) version 6, as SAVE and UP_PUT write: P_COUNT is past what a */
     r.np = (uint8_t)SID_COUNT;                /* record by count holds) */
     memcpy(r.name, "First", 6);
-    erase_error = 1;
+    fail_after = 0;
     bank = up_bank[1];
     ok = up_put(17, &r) == 2;
-    erase_error = 0;
+    fail_after = -1;
     bad += check("failed first preset save restores empty bank", ok && !memcmp(&up_bank[1], &bank, sizeof bank));
     bad += check("preset initial save", up_put(3, &r) == 0 && up_used(3));
     bank = up_bank[0];
@@ -411,10 +413,10 @@ int main(void)
     fail_after = 1;
     ok = up_put(3, &r) == 2;
     fail_after = -1;
-    bad += check("failed preset save rolls back bank and generation", ok && up_gen == before &&
+    bad += check("failed preset save reloads the committed bank", ok && up_gen == before + 1 &&
                   !memcmp(&up_bank[0], &bank, sizeof bank));
     favorite_set(NENGINES, 3, 1);
-    fail_after = 1;
+    fail_after = 0;
     ok = up_put(3, 0) == 2;
     fail_after = -1;
     bad += check("failed preset erasure retains both the sound and its favorite", ok && up_used(3) &&
@@ -423,10 +425,11 @@ int main(void)
     up_boot();
     bad += check("failed preset save keeps old flash", !memcmp(&up_bank[0], &bank, sizeof bank));
     trk[0].user = 4;
-    erase_error = 1;
+    before = up_gen;
+    fail_after = 0;
     ok = up_put(3, 0) == 2;
-    erase_error = 0;
-    bad += check("failed preset erase keeps record and loaded label", ok && trk[0].user == 4u && up_gen == before &&
+    fail_after = -1;
+    bad += check("failed preset erase keeps record and loaded label", ok && trk[0].user == 4u && up_gen == before + 1 &&
                   !memcmp(&up_bank[0], &bank, sizeof bank));
     bad += check("successful preset erase clears loaded label", up_put(3, 0) == 0 && !up_used(3) && !trk[0].user);
     before = erases;

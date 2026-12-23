@@ -742,7 +742,7 @@ IDs and custom-colour format. Every palette uses the standard BLOCKS layout, Bar
 icons. CRYPT's pixel faces, textures and sprites, NEON's glass, skyline and chrome widgets, and QUARK's decorative
 particles and frames are not compiled into the FM-1. Parameter graphs and musical readouts remain functional.
 The UNDERTOW startup mark remains, rendered consistently in every palette. The SMK-37 retains its themed artwork.
-`UNDERTOW_THEME_ART` selects decorative renderers at build time (FM-1 default 0, SMK default 1).
+Current firmware uses the Undertow palette on both boards.
 
 ## Uploaded practice lessons (FM-1)
 

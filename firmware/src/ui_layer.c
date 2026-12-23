@@ -122,6 +122,7 @@ static int layer_set_open(void)                 /* (FX LATCH: FX is one too, OCT
     return layer_open() && (LAYERS[layer_open()].kind == LK_SET || (layer_open() == LAYER_FX && perf_latch_on));
 }
 static uint32_t layer_held(void) { return ui.ly && ly_down(ui.ly) && layer_allowed(); }
+static void layer_cancel_gesture(void) { if (ui.ly_t0) ui.ly_t0 |= LY_DEAD; }
 
 /* each pass, before the keys: what the ISR (seq.c keyboard_block) gives to a layer. Armed: its button; none
  * armed: any layer button not already down (one pressed meanwhile is armed below; one held over from before
@@ -698,10 +699,10 @@ static int layer_play(void)
     if (lists.song)
         song_top();
     else if (song.playing)
-        transport_req = 3;
+        transport_request(TRANSPORT_RESTART);
     else {
         chain_top();                                  /* ((2.0, #44) a chain from its first part) */
-        transport_req = 1;
+        transport_request(TRANSPORT_START);
     }
     return 1;
 }
@@ -1428,8 +1429,7 @@ static void shift_map(smap_t *m)
              drum = drum_track(TSEL);
     static const char SND[] = "SOUND";              /* (PRESETS' job on most pages: not this page's own) */
     const sheet_t *sh = sheet_of(g);
-    const char *pj = ui.home || g == GR_BROWSE ? SND : sel ? "STEP" : g == GR_STEPS ? "DIR" : g == GR_DELAY || g == GR_FXDLY ? "MODE" :
-                     g == GR_INS ? "MIX" :            /* ((2.5) INSERT 2's page before) */
+    const char *pj = ui.home ? SND : sel ? "STEP" :
                      g == GR_USER || g == GR_SLOTS ? "SLOT" : g == GR_BANK ? "PATTERN" : g == GR_EVENTS ? "ROW" :
                      g == GR_SONG ? "ENTRY" : sh ? sh->pj : g == GR_SLICES ? "SLICE" : SND;
     static const smap_t ALL[9] = {{"BUTTONS", "PAGES", 0}, {"HOLD ONE", "ITS LAYER", 0}, {"HOLD SAVE", "UNDO", 0},
@@ -1438,7 +1438,9 @@ static void shift_map(smap_t *m)
                                                      * NOTES, FEEL: the selection's, ui_input.c sel_shift, sel_copy) */
     uint32_t i;
     m[0] = (smap_t){"PRESETS", pj, (uint8_t)(pj != SND)};
-    if (!BOARD_SMK37 && ui.home)
+    if (!ui.home && cur_page()->editor)
+        m[1] = (smap_t){"SELECT", "ROWS", 1};
+    else if (!BOARD_SMK37 && ui.home)
         m[1] = (smap_t){"SELECT", "HOME VIEW", 1};
     else if (!(ui_prefs & PREF_BPM_LOCK) && !sh)
         m[1] = (smap_t){"SELECT", "TEMPO", 1};
@@ -1449,7 +1451,8 @@ static void shift_map(smap_t *m)
     m[2] = (smap_t){"ALGO", "TRACK", 0};
     m[3] = (smap_t){"KEYS", drum ? "DRUMS" : "NOTES", 0};
     m[4] = !ui.home && act_cols() ? (smap_t){"OCT+", "DO IT", 1} : (smap_t){"OCT- +", "OCTAVE", 0};
-    m[5] = (smap_t){"PLAY", song.playing ? "STOP" : "START", 0};   /* (what it would do now) */
+    m[5] = (smap_t){"PLAY", "PERF", 0};
+    if (!ui.home && cur_page()->fam == FAM_SAVE) m[5] = (smap_t){"+ PRESETS", "SOUNDS", 1};   /* (what it would do now) */
     if (step_page(g) && !drum) {                     /* ((2.0) NOTES: the keys pick, with REC write) */
         m[3] = (smap_t){"KEYS", "PICK", 1};
         m[4] = (smap_t){"KEYS + REC", "WRITE", 1};

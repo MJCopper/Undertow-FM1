@@ -8,10 +8,12 @@ export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 OUT=build/host
 mkdir -p "$OUT"
 CC="${CC:-cc} -O1 -w -Ibuild/gen -Ifirmware/src -I$OUT"
+python3 tools/check_layers.py
+python3 tests/layers_test.py
 python3 tests/runtime_report_test.py
 python3 tools/bundle_editor.py --check
 "${PYTHON:-python3}" tests/branding_assets_test.py
-for test in storage shared_reset upreset preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol ui preset_browser audio dsp_precision fmini_cache engine_optimization stereo sample mb synth fmini midi_control midi_out ties arp_rec arp_seq; do
+for test in scheduler scheduler_ui storage shared_reset upreset user_journal preset_poly settings input text_ref midi_uart persistence backup web_sample_store project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol flt_pole feat13 ui ui_rows preset_browser audio dsp_precision fmini_cache engine_optimization stereo sample mb synth fmini midi_control midi_out ties arp_rec arp_seq; do
     echo "== $test"
     $CC -o "$OUT/${test}_test" "tests/${test}_test.c" -lm
     "$OUT/${test}_test"
@@ -19,11 +21,14 @@ done
 echo "== engine workloads and Neon Tides loop regression"
 $CC -o "$OUT/engine_workload_profile" tests/engine_workload_profile.c -lm
 node tests/engine_workload_profile.mjs "$OUT/engine_workload_profile"
+echo "== SMK-37 storage owner"
+$CC -Ifirmware/hal -DBOARD_SMK37=1 -o "$OUT/smk_owner_test" tests/smk_owner_test.c
+"$OUT/smk_owner_test"
 echo "== SMK-37 sample path"
 $CC -DBOARD_SMK37=1 -DTEST_SMK_SAMPLES_ONLY=1 '-DSMK_DATA_FAMILY="TEST"' -o "$OUT/smk_samples_test" tests/editor_test.c -lm
 "$OUT/smk_samples_test"
 echo "== threaded dual-core smoke"
-$CC -pthread -DVOICES_2CORE=8 -o "$OUT/dualcore_test" tests/dualcore_test.c -lm
+$CC -pthread -DUNDERTOW_ADAPTIVE=1 -DVOICES_2CORE=8 -o "$OUT/dualcore_test" tests/dualcore_test.c -lm
 SCENE='mix: PHYS FM6' "$OUT/dualcore_test"
 SCENE='mix: SYNTH FMINI' "$OUT/dualcore_test"
 $CC -pthread -DC1_TEST_FIXED_BUDGET=1 -o "$OUT/dualcore_sixteen" tests/dualcore_test.c -lm
@@ -53,6 +58,16 @@ echo "== portable project files"
 $CC -o "$OUT/project_file_test" tests/project_file_test.c -lm
 "$OUT/project_file_test" "$OUT/project-file-fixture.json"
 node web/test_project.mjs "$OUT/project-file-fixture.json"
+echo "== v1.2 projects on sample-free FM-1"
+$CC -DUNDERTOW_USER_SAMPLES=0 -DUNDERTOW_ONDEMAND_FM6=1 -DUNDERTOW_VERSION='"v1.5"' -o "$OUT/project_file_no_samples_test" tests/project_file_test.c -lm
+"$OUT/project_file_no_samples_test" "$OUT/project-file-no-samples.json"
+node web/test_project_import.mjs "$OUT/project-file-no-samples.json"
+echo "== FM-1 storage with reclaimed user-sample range"
+$CC -DUNDERTOW_USER_SAMPLES=0 -o "$OUT/project_owned_no_samples_test" tests/project_owned_test.c -lm
+"$OUT/project_owned_no_samples_test"
+echo "== FM-1 on-demand FM6 patch storage"
+$CC -DUNDERTOW_USER_SAMPLES=0 -DUNDERTOW_ONDEMAND_FM6=1 -o "$OUT/project_owned_on_demand_test" tests/project_owned_test.c -lm
+"$OUT/project_owned_on_demand_test"
 # 44.1-kHz ring/load/drift simulations.
 echo "== USB product names"
 $CC -DT_CDC=0 -DT_UAC=1 -DT_LAYOUT=0 -DT_ON=0 -o "$OUT/usb_string_test" tests/usb_string_test.c

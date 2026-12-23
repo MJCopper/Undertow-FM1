@@ -84,14 +84,14 @@ static int head_mark_short(char *b)
 /* the title at the header's right: SHIFT's map; (2.5) a FREE TAKE's picker; HOME: the project's name (pn); the page's */
 static const char *head_title(const char *pn)
 {
-    return gn.on ? "PERF" : ui.shift ? "SHIFT" : fr.on ? "FREE TAKE" : ui.home ? pn : page_head();
+    return ui.shift ? "SHIFT" : fr.on ? "FREE TAKE" : ui.home ? (gn.on ? "PERF" : pn) : page_head();
 }
 static void draw_head_blocks(void)
 {
     const track_t *t = TSEL;
     uint32_t rec = (song.rec >> song.sel) & 1u ? 2u : song.rec != 0u, id, sig;
     int msg = ui.msg_t || ui.layer;
-    int arp_hint = ui.hot_t && !ui.home && !ui.shift && !fr.on && cur_page()->graph == GR_ARPSEQ;
+    int arp_hint = arp_preview.active && !ui_hints_off && ui.hot_t && !ui.home && !ui.shift && !fr.on && cur_page()->graph == GR_ARPSEQ;
     char pos[12] = "1.1", b[8], pn[16], mk[16];      /* (stopped: PLAY starts from the top) */
     uint32_t s_k, s_at, s_n = lists.song && song.playing ? song_at(&s_k, &s_at) : 0u;   /* ((2.5, 2B) the song strip) */
     int32_t x, lx;
@@ -175,7 +175,7 @@ static void draw_head_blocks(void)
         char h[32];                                     /* the octave or the song row before it while they matter */
         draw_battery(HEAD_BAT_X);
         if (arp_hint)
-            text_fit(h, sizeof h, "OCT- CANCEL  OCT+ APPLY", &AF_S, r - lx - 5);
+            text_fit(h, sizeof h, "OCT- OFF  + APPLY", &AF_S, r - lx - 5);
         else
             str_cpy(h, head_title(pn), 16);      /* ((U5) SHIFT's map) */
         x = r;
@@ -183,7 +183,9 @@ static void draw_head_blocks(void)
             GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
             x = cv_text_r(r, HEAD_SY, &AF_S, h, T_MID, T_BG) - 8;
         }
-        if ((id = project_mark()) != 0u) {            /* ((Undertow U3, A2) the project: its letter in a box before the
+        if (gn.on && !ui.home && x-lx >= 26)
+            x = cv_text_r(x, HEAD_SY, &AF_S, "PERF", T_ACCENT, T_BG) - 4;
+        if ((id = project_mark()) != 0u && x-lx >= 22) {            /* ((Undertow U3, A2) the project: its letter in a box before the
                                                         * title, a dot on its corner while it changed since saved or
                                                         * loaded) */
             char pl[2] = {(char)(id & 0xFFu), 0};
@@ -268,7 +270,7 @@ static void draw_column_blocks(uint32_t c, const char *label, const char *val, c
         const aafont_t *lf = kind == LK_LABEL && text_w(&AF_M, label) <= room ? &AF_M : &AF_S;
         int32_t ly = lf == &AF_M ? 0 : BK_LY, cy = ly + (lf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y);
         int32_t ch = lf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H, lx = BK_L, lw = room;
-        uint16_t lc = hot ? T_INK : T_MID;
+        uint16_t lc = hot ? T_INK : !ui.home && sheet_of(cur_page()->graph) ? UI_EFFECT_KNOBS[c&3] : T_MID;
         if (icon - ICON_TRK < NTRK) {                 /* the track's cushion before the label (DIM: the track silent) */
             GFX_HOOK_ALIGN(0, cy, 0, cy + ch, AL_V, "card icon on its label's line");
             lx += cv_icon_in(BK_L, cy, 0, ch, ICON_CELL, icon, vc == T_DIM ? T_DIM : T_ACCENT, fill) + ICON_GAP;

@@ -5,6 +5,8 @@ static int worker_on, fault_mode, runs;
 static int worker_run(void (*fn)(uint32_t), uint32_t arg);
 static int worker_wait(void) { worker_on = 0; return -1; } /* worker is held first */
 #define UNDERTOW_CPU2 1
+#define UNDERTOW_ADAPTIVE 1
+#define FM1_TICKS_PER_US 24u
 #define C1_ON() worker_on
 #define C1_RUN(fn,arg) worker_run(fn,arg)
 #define C1_WAIT() worker_wait()
@@ -30,30 +32,23 @@ static int worker_run(void (*fn)(uint32_t), uint32_t arg)
     }
     fn(arg); return 1; /* completed, but completion acknowledgement lost */
 }
-static uint32_t reference_split(void)
+static int split_score(unsigned mask)
 {
-    uint32_t all=0,best=0;
-    for(uint32_t k=0;k<NPART;k++)all+=part_cost[k];
-    uint32_t lo=all;
-    for(uint32_t m=1;m<(1u<<NPART);m++) {
-        uint32_t a=0;
-        for(uint32_t k=0;k<NPART;k++)if(m>>k&1)a+=part_cost[k];
-        uint32_t primary=all-a+C1_PRIMARY_BIAS;
-        uint32_t cost=(a>primary?a:primary)+C1_HAND;
-        if(cost<lo){lo=cost;best=m;}
+    int w=0,p=0;
+    for (unsigned k=0;k<NPART;k++) {
+        if (mask >> k & 1u) w+=part_cost[k];
+        else p+=part_cost[k];
     }
-    return best;
+    if (w<=(int)C1_HAND || p<=(int)C1_HAND) return 10000000;
+    p+=SCHED_BIAS;
+    return (p>w?p:w)+(int)C1_HAND;
 }
-static uint32_t split_score(uint32_t mask)
+static unsigned reference_split(void)
 {
-    uint32_t worker = 0, primary = C1_PRIMARY_BIAS;
-    for (uint32_t k = 0; k < NPART; k++) {
-        if (mask >> k & 1u)
-            worker += part_cost[k];
-        else
-            primary += part_cost[k];
-    }
-    return mask ? (worker > primary ? worker : primary) + C1_HAND : primary - C1_PRIMARY_BIAS;
+    unsigned best=0;
+    for(unsigned m=1;m<(1u<<NPART);m++)
+        if(split_score(m)<split_score(best))best=m;
+    return best;
 }
 
 int main(void)
@@ -64,6 +59,7 @@ int main(void)
             rng=rng*1664525u+1013904223u;
             part_cost[k]=(uint16_t)(i<64 ? (i>>k&1)*100 : rng%6001);
         }
+        SCHED_BIAS = (int)(rng%961u)-320;
         uint32_t expected=reference_split();
         uint32_t worker=0;
         for (uint32_t k=0;k<NPART;k++)

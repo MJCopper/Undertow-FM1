@@ -1025,6 +1025,10 @@ static int32_t wet[CTL];                                 /* (the dry mix and the
  * cost per voice (ENG_VCOST: host instructions per sample per voice, Undertow's measures; DRUM-X as DRUM's), and its
  * DIST / SLICER while it sounds or its tail runs. ENGINES[] order. An estimate: it only steers the split, the sound does
  * not depend on it */
+#include "scheduler.h"
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+static unsigned sched_sample_block;
+#endif
 static uint16_t part_cost[NPART];                       /* the last block's, per track */
 static const uint16_t ENG_VCOST[NENGINES] = {163, 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134, 181, 129, 120,
                                              240, 200};   /* ((custom) SYNTH: an estimate, ADD and a filter per voice;
@@ -1064,9 +1068,14 @@ static __attribute__((noinline,minsize)) uint16_t part_estimate(const track_t*t,
   }
   extra = grains * 28u + reverse * 20u;
  }
- return (uint16_t)(extra+voices*voice_cost+active*(60u+
+ unsigned raw = (extra+voices*voice_cost+active*(60u+
   (t->p[P_ITYPE]?32u:0u)+(t->p[P_FTYPE]&&t->engine!=ENGI_SYNTH?24u:0u)+
   (t->spread_on||t->lpan_on?16u:0u)));
+#if UNDERTOW_ADAPTIVE
+ return sched_cost((unsigned)(t-trk), engine | ((unsigned)t->preset<<8) | ((unsigned)t->user<<16), raw);
+#else
+ return raw;
+#endif
 }
 
 /* Refresh new-note work before splitting, rather than one render block late. */
@@ -1568,19 +1577,8 @@ static void opt_track(const track_t *t, uint32_t elapsed, uint32_t rendered)
 #endif
 
 static void mix_part(track_t *t, uint32_t n SM_DECL);
-/* Fade all of a part's sums from the same ramp position. Otherwise SPREAD
- * and lane PAN retain an unfaded side signal after the mono sum has faded. */
-static __attribute__((noinline)) void gen_part_audio(track_t*t,int32_t*b,uint32_t n){
- uint32_t k=(uint32_t)(t-trk);int32_t from=gn.gain[k],dynamics=gn.dynamics_gain[k],drive=gn.drive_mix[k];
- gen_drive_reference(k,b,n);
- gn.break_fade[k]=(uint16_t)clamp((int)gn.break_fade[k]+(gn.running&&gn.overlay[1].active&&((gn.targets>>k)&1u)?2*(int)n:-2*(int)n),0,FS);
- gn.fade[k]=(uint16_t)clamp((int)gn.fade[k]+(((gn.muted>>k)&1u)?(int)n:-(int)n),0,FS);
- if(t->spread_on||t->lpan_on){
-  gen_audio(k,SPREAD_BUF(t),n,1);gn.gain[k]=from;gn.dynamics_gain[k]=dynamics;gn.drive_mix[k]=(int16_t)drive;
-  if(t->lpan_on){gen_audio(k,LPAN_BUF(t),n,2);gn.gain[k]=from;gn.dynamics_gain[k]=dynamics;gn.drive_mix[k]=(int16_t)drive;}
- }
- gen_audio(k,b,n,0);
-}
+#include "performance_mix.c"
+
 #define MIX_PART AUDIO_FAR(mix_part)
 #if UNDERTOW_CPU2
 static __attribute__((noinline)) AUDIO_RAM void mix_part(track_t *t, uint32_t n SM_DECL)   /* (either core runs it: out of
@@ -1593,6 +1591,10 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     uint32_t i;
 #if UNDERTOW_CPU2
     uint32_t nr;
+#endif
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+    unsigned sample = dblock == sched_sample_block;
+    uint32_t started = sample ? fm1_ticks() : 0;
 #endif
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
     t->lpan_on = drum_engine(t->engine) && lanes_panned(t);   /* ((2.0, #36) a kit with a lane panned: mix_spread) */
@@ -1622,15 +1624,11 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         if (t->ins_run && !t->p[P_ITYPE])
             ins_rest(t);                                /* ((1.3) TYPE OFF while silent: no fade-out left for the next
                                                          * note) */
-        if (MOD(t).on)
-            mod_end(t);
-        return;
+        goto part_done;
     }
     if (t->spread_on | t->lpan_on) {                   /* ((1.3) SPREAD: its own mix, mix_spread; (2.0) a kit panned) */
         mix_spread(t, b, n SM_ARG(sm));
-        if (MOD(t).on)
-            mod_end(t);
-        return;
+        goto part_done;
     }
     {
         int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
@@ -1675,6 +1673,9 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
 part_done:
     if (MOD(t).on)
         mod_end(t);                                     /* the stored values back */
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+    if (sample) sched_track[t-trk].ticks = fm1_ticks() - started;
+#endif
 }
 
 /* ---- (Undertow 1.3, as Undertow 1.6.1, after Jangada's, github.com/zednaked/jangada, GPL-3.0) the second core
@@ -1717,8 +1718,8 @@ static AUDIO_RAM void c1_parts(uint32_t arg)            /* arg: the tracks (bit 
 /* which tracks go to the second core: the split of the last block's costs that leaves the busier core the least; none
  * when that saves less than handing them over costs (C1_HAND) */
 #define C1_HAND 40u
-#ifndef C1_PRIMARY_BIAS
-#define C1_PRIMARY_BIAS 160u /* Initial allowance in cost-model units, pending device calibration. */
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+static unsigned sched_parallel, sched_mask, sched_longest;
 #endif
 static __attribute__((noinline)) uint32_t mix_split(void)
 {
@@ -1726,27 +1727,37 @@ static __attribute__((noinline)) uint32_t mix_split(void)
     static uint32_t cached;
     static uint8_t valid;
     uint32_t all = 0, changed = !valid;
+#if UNDERTOW_ADAPTIVE
+    static int previous_bias;
+    changed |= previous_bias != SCHED_BIAS;
+    previous_bias = SCHED_BIAS;
+#endif
     for (uint32_t i = 0; i < NPART; i++) {
         changed |= previous[i] != part_cost[i];
         previous[i] = part_cost[i]; all += part_cost[i];
     }
     if (!changed) return cached;
-    uint32_t best = 0, lo = all, last = 0, a = 0;
+    uint32_t best = 0, last = 0, a = 0;
+    /* A split must save real work on both sides before bias is considered.
+     * Score the signed target in cost units, including the handoff. */
+    int lo = 0x7fffffff, target = (int)all + SCHED_BIAS;
     /* Score both orientations. Gray order updates the worker sum in one step. */
     for (uint32_t i = 1; i < (1u << NPART); i++) {
         uint32_t m = i ^ (i >> 1), bit = m ^ last, cost = part_cost[__builtin_ctz(bit)];
         a = m & bit ? a + cost : a - cost;
         last = m;
-        uint32_t primary = all - a + C1_PRIMARY_BIAS;
-        uint32_t w = (a > primary ? a : primary) + C1_HAND;
+        if (a <= C1_HAND || all-a <= C1_HAND) continue;
+        int primary = target - (int)a;
+        int w = ((int)a > primary ? (int)a : primary) + (int)C1_HAND;
         if (w < lo || (w == lo && best && m < best)) { lo = w; best = m; }
     }
     if (valid && cached && best) {
         uint32_t worker = 0;
         for (uint32_t i = 0; i < NPART; i++)
             if (cached >> i & 1u) worker += part_cost[i];
-        uint32_t primary = all - worker + C1_PRIMARY_BIAS;
-        if (worker && (worker > primary ? worker : primary) + C1_HAND <= lo + 16u)
+        int primary = target - (int)worker;
+        if (worker > C1_HAND && all-worker > C1_HAND &&
+            ((int)worker > primary ? (int)worker : primary) + (int)C1_HAND <= lo + 16)
             best = cached;
     }
     valid = 1; cached = best;
@@ -1929,38 +1940,7 @@ static __attribute__((noinline)) void mb_block(int32_t *l, int32_t *r, int32_t *
         mb.g[b] = gn[b];
 }
 
-/* The tail runs with the transport clock alive but no sequencer/arp events.
- * Require two seconds of quiet (longer than any delay tap). A non-decaying
- * feedback patch fades over seconds 6..8, then clears DSP memory in 32 small
- * blocks while rendering is suspended. Never clear a whole delay in one ISR. */
-static void gen_clear_slice(void *buf,uint32_t bytes,uint32_t part){
- uint32_t a=bytes*part/32u,b=bytes*(part+1u)/32u;memset((uint8_t*)buf+a,0,b-a);
-}
-static __attribute__((noinline)) void gen_tail_audio(int32_t*out,uint32_t n){
- if(gn.tail_clear){
-  uint32_t part=gn.tail_clear-1u;
-  memset(out,0,2u*n*sizeof *out);memset(dac_lo,0,2u*n);
-  gen_clear_slice(dly_buf,sizeof dly_buf,part);gen_clear_slice(cho_buf,sizeof cho_buf,part);
-  gen_clear_slice(rev_comb,sizeof rev_comb,part);gen_clear_slice(&rev_u,sizeof rev_u,part);
-  gen_clear_slice(tflt_line,sizeof tflt_line,part);gen_clear_slice(&hl,sizeof hl,part);
-  gen_clear_slice(tflt,sizeof tflt,part);gen_clear_slice(ins,sizeof ins,part);
-  if(++gn.tail_clear>32u){
-   /* Scalar stores preserve the compiler's independent FX field allocation. */
-   fx.dly_w=fx.cho_w=fx.cho_ph=0;fx.dly_lp=fx.cho_y=0;
-   for(unsigned j=0;j<4;j++){fx.comb_i[j]=0;fx.comb_lp[j]=0;fx.ph_s[j]=0;}fx.ap_i[0]=fx.ap_i[1]=0;
-   fx.sp_w=0;fx.sp_lp=fx.sp_hp=fx.sp_he=fx.sp_size=0;fx.sp_ph=0;
-   fx.dclr=0;fx.dly_lpr=fx.dpl=fx.dpr=fx.dmp=fx.dsp=0;
-   fx.dmode=(uint8_t)song.g[G_DMODE];fx.rtype=(uint8_t)song.g[G_RTYPE];gn.finish=1;
-  }return;
- }
- int quiet=1;uint32_t gain=gn.tail_samples>FS*6u?(uint32_t)clamp((int)((FS*8u-gn.tail_samples)*32768u/(FS*2u)),0,32768):32768u;
- for(uint32_t i=0;i<2*n;i++){
-  int64_t v=(int64_t)out[i]*128+dac_lo[i];v=v*gain>>15;out[i]=(int32_t)(v>>7);dac_lo[i]=(uint8_t)(v&127);
-  if(out[i]>8||out[i]<-8)quiet=0;
- }
- gn.tail_samples+=n;gn.tail_quiet=quiet?gn.tail_quiet+n:0;
- if(gn.tail_quiet>=FS*2u||gn.tail_samples>=FS*8u){gn.tail_clear=1;gn.dirty=1;}
-}
+#include "performance_tail.c"
 
 #if UNDERTOW_PEAK_TRACE
 /* Primary-core sums for the current DMA half. Interrupt time can overlap stages. */
@@ -1996,24 +1976,35 @@ static void mix_block(int32_t *out, uint32_t n)
             if (!C1_RUN(c1_parts, m | n << 8)) m = 0;
         }
         c1_blocks += m != 0;
-#if UNDERTOW_PEAK_TRACE
+#if UNDERTOW_PEAK_TRACE || defined(UNDERTOW_DEVICE_CPU_TIMING)
         uint32_t track_at = fm1_ticks();
 #endif
         for (i = 0; i < NPART; i++)
             if (!(m >> i & 1u))
                 MIX_PART(&trk[i], n, &mx[0]);
+#if UNDERTOW_PEAK_TRACE || defined(UNDERTOW_DEVICE_CPU_TIMING)
+        unsigned track_end = fm1_ticks(), track_time = track_end - track_at;
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+        if (m) sched_parallel += track_time;
+#endif
 #if UNDERTOW_PEAK_TRACE
-        peak_track_ticks += fm1_ticks() - track_at;
+        peak_track_ticks += track_time;
+#endif
 #endif
         OPT_STAGE(0);
         if (m) {
             const mixsum_t *sm = &mx[1];
 #if defined(UNDERTOW_DEVICE_CPU_TIMING)
-            uint32_t wait_started = fm1_ticks();
+            uint32_t wait_started = track_end;
 #endif
             int failed = C1_WAIT();
 #if defined(UNDERTOW_DEVICE_CPU_TIMING)
-            worker_wait_ticks += fm1_ticks() - wait_started;
+            unsigned waited = fm1_ticks() - wait_started;
+            worker_wait_ticks += waited;
+            if (track_time + waited > sched_longest) {
+                sched_longest = track_time + waited;
+                sched_mask = m;
+            }
 #endif
             if (failed) {
                 c1_recover(m, saved);

@@ -142,6 +142,7 @@ static struct { uint32_t stage; } undertow_dbg;
 #include "../firmware/src/ui_layer.c"
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/ui_project_actions.c"
 #define BK_RAM 1                                  /* (Undertow: the pattern bank's sectors in RAM: no flash here) */
 #include "../firmware/src/bank.c"
 #include "../firmware/src/smk_ui.c"

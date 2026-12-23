@@ -94,7 +94,7 @@ int main(void)
                 safe &= len==sizeof got && !memcmp(got,rc?a:b,sizeof got);
             }
         }
-        bad += check("all sixteen new A/B pairs survive torn programs and headers",safe);
+        bad += check("sixteen project roots survive torn programs and headers",safe);
         memset(nor,0xFF,sizeof nor);
     }
     bad += check("empty flash loads nothing", st_load(OBJ_PROJECT0, got, sizeof got) < 0);
@@ -138,6 +138,38 @@ int main(void)
     bad += check("other objects untouched", st_load(OBJ_PROJECT0 + 1, got, sizeof got) < 0);
     bad += check("settings save/load",
                  st_save(OBJ_SETTINGS, "hello", 5) == 0 && st_load(OBJ_SETTINGS, got, 5) == 5 && !memcmp(got, "hello", 5));
+    {
+        int ok = 1;
+        const unsigned objs[] = {OBJ_SETTINGS, OBJ_UPRESET0, OBJ_UPRESET0 + 1u, OBJ_UPFM6};
+        for (unsigned i = 0; i < sizeof objs / sizeof objs[0]; i++) {
+            unsigned obj = objs[i];
+            ok &= st_save(obj, a, sizeof a) == 0 && st_save(obj, b, sizeof b) == 0 &&
+                  st_save(obj, a, sizeof a) == 0;
+            for (int cut = 0; cut < 3; cut++) {
+                before_writes = flash_writes;
+                read_fail_after = cut;
+                ok &= st_save(obj, b, sizeof b) != 0 && flash_writes == before_writes;
+                read_fail_after = -1;
+                ok &= st_load(obj, got, sizeof got) == (int)sizeof a && !memcmp(got, a, sizeof a);
+            }
+        }
+        bad += check("A/B read errors never overwrite committed settings or sounds", ok);
+    }
+    {
+        st_hdr_t h;
+        int ok = st_save(OBJ_UPRESET0, b, sizeof b) == 0;
+        int newest = st_current(OBJ_UPRESET0, &h);
+        ok &= newest >= 0;
+        if (newest >= 0) nor[st_sector(OBJ_UPRESET0, (uint32_t)newest) + ST_PAYLOAD_OFF] ^= 1u;
+        before_writes = flash_writes;
+        read_fail_after = 3;
+        ok &= st_save(OBJ_UPRESET0, b, sizeof b) != 0 && flash_writes == before_writes;
+        read_fail_after = -1;
+        ok &= st_load(OBJ_UPRESET0, got, sizeof got) == (int)sizeof a && !memcmp(got, a, sizeof a);
+        ok &= st_save(OBJ_UPRESET0, b, sizeof b) == 0 &&
+              st_load(OBJ_UPRESET0, got, sizeof got) == (int)sizeof b && !memcmp(got, b, sizeof b);
+        bad += check("A/B fallback survives corruption and a failed older-copy read", ok);
+    }
     bad += check("CRC-32 is zlib's (check value 0xCBF43926)", st_crc32("123456789", 9) == 0xCBF43926u);
     memset(nor, 0xFF, sizeof nor);
     st_save(OBJ_PROJECT0 + 2, a, sizeof a);
@@ -155,23 +187,22 @@ int main(void)
     corrupt_roots(OBJ_PROJECT0 + 2, 8);
     bad += check("both headers broken -> nothing", st_load(OBJ_PROJECT0 + 2, got, sizeof got) < 0);
     bad += check("data stays in the Undertow regions",
-                 st_sector(OBJ_SETTINGS, 1) + 4096 <= 0xFF000 && st_sector(OBJ_PROJECT0 + 3, 1) + 4096 <= 0xE0000 &&
+                 st_sector(OBJ_SETTINGS, 1) + 4096 <= 0xFF000 && st_root_addr(7) + 4096 <= 0x9F000 &&
                      st_sector(OBJ_UPRESET0, 0) >= 0xDC000 && st_sector(OBJ_UPRESET0 + 1, 1) + 4096 <= 0xE0000);
     /* the user presets' FM6 patches (1.0.3) in the two sectors of the retired FM6 bank: 0x9F000 (after the projects)
      * and 0xFE000 (after the settings); the two objects share them, told apart by the commit record's type */
     bad += check("FM6 user preset patches (and the retired bank) in the sectors 0x9F000 / 0xFE000",
                  OBJ_UPFM6 == 8u && OBJ_FM6BANK == OBJ_UPFM6 - 1 && st_sector(OBJ_UPFM6, 0) == 0x9F000u &&
-                     st_sector(OBJ_PROJECT0 + 3, 1) + 4096 == 0x9F000u && st_sector(OBJ_UPFM6, 1) == 0xFE000u &&
+                     st_root_addr(7) + 4096 == 0x9F000u && st_sector(OBJ_UPFM6, 1) == 0xFE000u &&
                      st_sector(OBJ_FM6BANK, 0) == 0x9F000u && st_sector(OBJ_FM6BANK, 1) == 0xFE000u &&
                      st_sector(OBJ_SETTINGS, 1) + 4096 == 0xFE000u);
     /* Autosave shares the journal without changing any other committed object. */
     {
-        uint32_t o, c, ok = OBJ_AUTOSAVE == 9u && st_sector(OBJ_AUTOSAVE, 0) == 0xE5000u &&
-                               st_sector(OBJ_AUTOSAVE, 1) == 0xE6000u;
+        uint32_t o, c, ok = OBJ_AUTOSAVE == 9u && st_is_root(OBJ_AUTOSAVE) &&
+                               st_sector(OBJ_AUTOSAVE, 0) == 0x100000u;
         static uint8_t snap[0x100000];
-        for (o = 0; o < OBJ_AUTOSAVE; o++)
-            for (c = 0; c < 2u; c++)
-                ok &= st_sector(o, c) + 4096u <= 0xE5000u || st_sector(o, c) >= 0xE7000u;
+        for (c = 0; c < ST_ROOT_COUNT; c++)
+            ok &= st_root_addr(c) + ST_SECTOR <= 0xE6000u || st_root_addr(c) >= 0xE8000u;
         memcpy(snap, nor, sizeof nor);
         ok &= st_save(OBJ_AUTOSAVE, a, sizeof a) == 0 && st_load(OBJ_AUTOSAVE, got, sizeof got) == (int)sizeof a &&
               !memcmp(got, a, sizeof a);

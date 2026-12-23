@@ -53,6 +53,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 static void panel_setup(void) {}
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/ui_project_actions.c"
 #define BK_RAM 1                                  /* (Undertow W3: the pattern bank's sectors in RAM, as ui_test's) */
 #include "../firmware/src/bank.c"
 
@@ -1285,10 +1286,10 @@ static int preset_more(void)
     int bad = 0;
     for (e = 0; e < NENGINES; e++)
         for (k = 0; k < ENGINES[e]->npresets; k++)
-            for (p = &ENGINES[e]->presets[k], i = 0; i < NELEM(p->more); i++) {
+            for (p = &ENGINES[e]->presets[k], i = 0; p->more && i < PRESET_MORE_N; i++) {
                 uint32_t id = p->more[i].id;
                 if (!id)
-                    ok &= i + 1u == NELEM(p->more) || !p->more[i + 1u].id;   /* nothing after the end */
+                    break;
                 else {
                     ok &= id < P_E0 && !param_kept(id) && p->more[i].v >= TP[id].min && p->more[i].v <= TP[id].max;
                     n++;
@@ -1310,16 +1311,16 @@ static int preset_more(void)
     a[0] = (uint8_t)we; a[1] = (uint8_t)wk;
     request(ED_PRESET, a, 2);
     ok = TSEL->eng_req == we && TSEL->preset == wk;
-    for (i = 0; i < NELEM(w->more) && w->more[i].id; i++)
+    for (i = 0; i < PRESET_MORE_N && w->more[i].id; i++)
         ok &= TSEL->p[w->more[i].id] == w->more[i].v;
     bad += check("  a load sets them (the first with a vibrato)", ok);
     for (e = 0; e < NENGINES; e++)                        /* ((custom) the first preset with none (ANALOG SAW LEAD */
-        if (eng_ok(e) && eng_allowed(song.sel, e) && ENGINES[e]->npresets && !ENGINES[e]->presets[0].more[0].id)
+        if (eng_ok(e) && eng_allowed(song.sel, e) && ENGINES[e]->npresets && !ENGINES[e]->presets[0].more)
             break;                                        /* until ANALOG was retired) */
     a[0] = (uint8_t)e; a[1] = 0;
     request(ED_PRESET, a, 2);
     ok = e < NENGINES && TSEL->eng_req == e && TSEL->preset == 0u;
-    for (i = 0; i < NELEM(w->more) && w->more[i].id; i++)
+    for (i = 0; i < PRESET_MORE_N && w->more[i].id; i++)
         ok &= TSEL->p[w->more[i].id] == TP[w->more[i].id].def;
     bad += check("  the next preset (none of its own) puts them back to their defaults", ok);
     return bad;

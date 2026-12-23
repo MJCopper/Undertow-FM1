@@ -28,7 +28,11 @@ static void footer_fits(void)
     assert(host_screen[217 * 240 + 160] == swap16(T_ACCENT));
     assert(host_screen[217 * 240 + 230] == swap16(T_SURF));
     assert(!memcmp(last_row, host_screen + 205 * 240, sizeof last_row));
-    for (unsigned y = 230; y < 240; y++)
+    unsigned hints=0;
+    for (unsigned y = 226; y < 238; y++)
+        for (unsigned x=0;x<240;x++) hints += host_screen[y*240+x]!=swap16(T_BG);
+    assert(hints);
+    for (unsigned y = 239; y < 240; y++)
         for (unsigned x = 0; x < 240; x++)
             assert(host_screen[y * 240 + x] == swap16(T_BG));
     press(B_OCTDN);
@@ -75,6 +79,18 @@ static void category_positions(void)
     press(B_OCTDN);
 }
 
+static void explicit_category_keeps_legacy_filter(void)
+{
+    const unsigned slot = 6;
+    ui_power_on();
+    assert(!strcmp(ENGINES[ENGI_FMINI]->presets[slot].name, "CS-80 BRASS"));
+    assert(preset_category(&ENGINES[ENGI_FMINI]->presets[slot]) == PC_WIND);
+    ui_ptag = PT_LEAD;
+    assert(preset_in_list(ENGI_FMINI, slot));
+    ui_ptag = PT_BASS;
+    assert(!preset_in_list(ENGI_FMINI, slot));
+}
+
 static void simultaneous_browser_open(int performance)
 {
     ui_power_on();
@@ -89,6 +105,63 @@ static void simultaneous_browser_open(int performance)
     press(B_OCTDN);
     turn(EN_ALGO, 1);
     assert(!pb.open && song.sel == 1);
+}
+
+static void browser_octave_gestures(void)
+{
+    ui_power_on();
+    unsigned octave = song.octave;
+    int preset = TSEL->preset;
+    turn(EN_PRESET, 1);
+    for (unsigned order = 0; order < 2; order++) {
+        unsigned first = order ? B_OCTUP : B_OCTDN;
+        unsigned second = order ? B_OCTDN : B_OCTUP;
+        btn_down(first); frame();
+        assert(pb.open);
+        btn_down(second); frame();
+        btn_up(first); frame();
+        btn_up(second); frame();
+        assert(pb.open && song.octave == octave);
+    }
+    btn_down(B_OCTDN); frame();
+    timeout_at(PB_IDLE_MS);
+    assert(pb.open);
+    btn_up(B_OCTDN); frame();
+    assert(!pb.open && TSEL->preset == preset && song.octave == octave);
+
+    turn(EN_PRESET, 1);
+    btn_down(B_OCTUP); frame();
+    assert(pb.open);
+    press(B_HOME);
+    assert(!pb.open && TSEL->preset == preset);
+    btn_up(B_OCTUP); frame();
+    assert(song.octave == octave);
+}
+
+static void tempo_and_track_routing(void)
+{
+    ui_power_on();
+    ui_prefs &= ~PREF_BPM_LOCK;
+    int bpm = song.g[G_BPM];
+    btn_down(B_FX); frames(800);
+    assert(layer_held());
+    turn(EN_SELECT, 1);
+    assert(song.g[G_BPM] == bpm);
+    btn_up(B_FX); frame();
+
+    btn_down(B_GLO); frames(800);
+    turn(EN_SELECT, 1);
+    assert(song.g[G_BPM] != bpm);
+    btn_up(B_GLO); frame();
+
+    turn(EN_ALGO, 3);
+    assert(song.sel == 3);
+    turn(EN_ALGO, 20);
+    assert(song.sel == NTRK - 1);
+    turn(EN_ALGO, -3);
+    assert(song.sel == NTRK - 4);
+    turn(EN_ALGO, -20);
+    assert(song.sel == 0);
 }
 
 static void routing_ownership(void)
@@ -165,6 +238,8 @@ int main(void)
 {
     routing_ownership();
     button_navigation_ownership();
+    browser_octave_gestures();
+    tempo_and_track_routing();
     simultaneous_browser_open(0);
     simultaneous_browser_open(1);
     const unsigned arp_pages[] = {GR_ARPSEQ};
@@ -181,6 +256,7 @@ int main(void)
 
     footer_fits();
     category_positions();
+    explicit_category_keeps_legacy_filter();
     ui_power_on();
     my_steps(TSEL);
     track_t before = *TSEL;

@@ -93,17 +93,17 @@ int main(void)
 {
     uint8_t want[16];
     st_owner_tag(want);
-    check("the tag: \"SMK37DATA\" + the family UNDERTOW, zero padded to 16 bytes",
-          !memcmp(want, "SMK37DATAUNDERTOW\0\0", 16) && !strcmp(SMK_DATA_FAMILY, "UNDERTOW"));
+    check("the tag: \"SMK37DATA\" + the seven-byte Undertow family at bytes 9..15",
+          !memcmp(want, "SMK37DATAUNDERTO", 16) && !strcmp(SMK_DATA_FAMILY, "UNDERTO"));
     fill();
-    memcpy(nor + 0xAF000, "SMK37DATAUNDERTOW", 16);  /* (genkigenki's Undertow port: another family) */
+    memcpy(nor + 0xAF000, "SMK37DATAOTHER01", 16);  /* A foreign family with seven tag bytes. */
     st_owner_check();
-    check("another firmware's store (Undertow's tag): cleared, tagged UNDERTOW", store_erased() && st_owner_cleared &&
-          tag_is("SMK37DATAUNDERTOW\0\0"));
+    check("another firmware's store (different tag): cleared, tagged UNDERTOW", store_erased() && st_owner_cleared &&
+          tag_is("SMK37DATAUNDERTO"));
     check("... the pool's chunks erased, its other sectors left (their first erase is the pool's)", pool_chunks_erased());
     check("... calibration (USRTRIM), the user sample and a spare sector untouched", others_kept());
     fill();
-    memcpy(nor + 0xAF000, "SMK37DATAUNDERTOW\0\0", 16);
+    memcpy(nor + 0xAF000, "SMK37DATAUNDERTO", 16);
     st_owner_cleared = 0;
     pool_erases = 0;
     st_owner_check();
@@ -112,12 +112,12 @@ int main(void)
     fill();
     st_owner_check();
     check("an untagged store (UNDERTOW_DATA_UNTAGGED_OK 0): cleared, tagged", store_erased() &&
-          tag_is("SMK37DATAUNDERTOW\0\0") && others_kept());
+          tag_is("SMK37DATAUNDERTO") && others_kept());
     fill();
-    memcpy(nor + 0xAF000, "SMK37DATAUNDERTOWX\0", 16);   /* (one byte more: not ours) */
+    memcpy(nor + 0xAF000, "SMK37DATAUNDERTX", 16);   /* (different final byte: not ours) */
     st_owner_cleared = 0;
     st_owner_check();
-    check("a tag that only starts with ours: not ours", st_owner_cleared && store_erased());
+    check("a different final family byte marks a foreign tag", st_owner_cleared && store_erased());
 
     /* the stock firmware's mapping in USRFLASH: kept while intact, its marker released over anything else */
     fill();
@@ -149,7 +149,7 @@ int main(void)
     }
     stock();
     chunk(0xD6000);                                /* a pool chunk written over the stock presets */
-    memcpy(nor + 0xAF000, "SMK37DATAUNDERTOW\0\0", 16);
+    memcpy(nor + 0xAF000, "SMK37DATAUNDERTO", 16);
     tag_erases = 0;
     st_owner_check();
     check("the marker over our pool: released at boot, the pool kept", tag_erases == 1 && !st_stock_tagged() &&

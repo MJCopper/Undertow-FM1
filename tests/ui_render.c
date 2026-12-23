@@ -682,24 +682,6 @@ static void state(void)                          /* a playing song with steps on
         scope_buf[i] = (int16_t)((int32_t)((i * 37u) % 128u) * 200 - 12800 + (int32_t)((i % 32u) < 16u ? 3000 : -3000));
     scope_w = 0;
 }
-/* (2.0, #35) USR1 a kit, MY KIT: host_slot_make's sound under seven lanes' notes, none under BELL's */
-static void host_kit_make(void)
-{
-    static const uint8_t N[7] = {36, 38, 39, 42, 46, 45, 37};
-    smp_user_hdr_t *h = (smp_user_hdr_t *)host_slots;
-    uint32_t z;
-    host_slot_make(0);
-    memcpy(h->name, "MY KIT", 6);
-    for (h->nz = 7, z = 0; z < 7u; z++) {
-        h->zone[z] = h->zone[0];
-        h->zone[z].off = z * (h->data_len / 8u);
-        h->zone[z].n = h->data_len / 4u;
-        h->zone[z].le = h->zone[z].n - 1u;
-        h->zone[z].root16 = (int16_t)(N[z] * 16);
-        h->zone[z].lo = h->zone[z].hi = N[z];
-    }
-    smp_user_scan(0);
-}
 static void drum(uint32_t kit)
 {
     uint32_t i;
@@ -795,7 +777,7 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
        S_GLO_PEEK, S_GLO_ACTIVE, S_GLO_EXT, S_SCL_PEEK, S_SCL_ACTIVE, S_EDIT_PEEK, S_EDIT_ACTIVE, S_EDIT_USER, S_LAYER_HINT, S_LAYER_LOCK, S_LAYER_LOCK_FX,
        S_SEQ_TOOLS, S_SEQ_TOOLS_DRUM,
        S_NAME_USER, S_NAME_TYPING, S_NAME_123, S_NAME_EMPTY, S_NAME_FULL, S_NAME_PLAYING, S_PROJECT_NAMED,
-       S_USER_FOOT, S_SLICES_BREAK, S_SLICES_USR, S_SLICES_NOFILE, S_SAMPLES,
+       S_USER_FOOT, S_SLICES_BREAK, S_SLICES_USR, S_SLICES_NOFILE, S_PATTERN_PLAYBACK,
        S_ROLL_EMPTY, S_ROLL_ACID, S_ROLL_CHORDS, S_ROLL_TIES, S_ROLL_LEN32, S_ROLL_HIGH, S_ROLL_LOW, S_ROLL_WIDE, S_ROLL_PLAYING,
        S_ROLL_LOCKS, S_ROLL_LOCK_HELD, S_DRUM_LOCKS, S_DRUM_LOCK_HELD, S_MOTION_LOCKS, S_AUTO_LIST, S_AUTO_LIST_ADD, S_AUTO_LIST_DRUM, S_AUTO_LIST_DEL, S_REC_LAYER, S_REC_LAYER_SET,
        S_COUNTIN, S_COUNTIN2, S_MENU_AUDIO, S_HEAD_PLAY_REC, S_HEAD_REC_OTHER, S_HEAD_BPM_TURN, S_HEAD_BPM_LOCK,
@@ -820,7 +802,7 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
        S_SONG_CHAIN, S_SONG_CHAIN3, S_NOTES_CHAIN,                                            /* (2.0, #44) */
        S_LANE_MIX, S_LANE_MIX_DX, S_SONG_SOUND, S_SONG_SOUNDS,                               /* (2.0, #36, #30) */
        S_SONG_CHAINS, S_SONG_CHAIN_COPY,                                                      /* (2.0, #44's box) */
-       S_DRUM_KIT_USR, S_LANES_USR,                                                           /* (2.0, #35) */
+       S_FILTER_COLOR, S_FILTER_DRUM,                                                           /* (2.0, #35) */
        S_FOLLOW, S_FOLLOW_SCALE, S_FOLLOW_FIT, S_FOLLOW_OFF, S_FOLLOW_WAIT,                   /* (2.1) */
        S_FILTER_OB12, S_FILTER_VOWEL, S_FILTER_2, S_SYNTH_A, S_SYNTH_B, S_ARP_STEP, S_FILTER_COMB, S_ARP_PAT, S_MULTI, S_MULTI_OFF, S_MB_LOW, S_MB_HIGH,                                 /* (custom) */
        S_FREE_TAKE, S_FREE_TAKE_TURNED, S_DLY_MONO, S_DLY_PING, S_FX_DELAY, S_FX_REVERB, S_FX_SENDS, S_PATTERN_64, S_SONG_STRIP, S_PROJECT_NEW,
@@ -842,7 +824,7 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "layer_edit_active", "layer_edit_user", "layer_hint", "layer_lock", "layer_lock_fx",
     "layer_seq_tools", "layer_seq_tools_drum",
     "name_user", "name_typing", "name_123", "name_empty", "name_full", "name_playing", "project_named",
-    "user_foot", "slices_break", "slices_usr", "slices_nofile", "samples",
+    "user_foot", "slices_break", "slices_usr", "slices_nofile", "pattern_playback",
     "roll_empty", "roll_acid", "roll_chords", "roll_ties", "roll_len32_p2", "roll_high", "roll_low", "roll_wide", "roll_playing",
     "roll_locks", "roll_lock_held", "drum_locks", "drum_lock_held", "motion_locks", "auto_list", "auto_list_add", "auto_list_drum", "auto_list_delete", "layer_rec", "layer_rec_set",
     "countin", "countin_2bars", "menu_audio", "head_play_rec", "head_rec_other", "head_bpm_turn", "head_bpm_lock",
@@ -861,7 +843,7 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "chorus_flanger", "chorus_phaser", "presets_bass", "song_rest", "song_rest_pick",
     "notes_range", "notes_pick", "feel_range", "notes_overlap", "momentary", "pool_empty", "pool_unused", "confirm_empty",
     "song_once", "song_new", "song_copyplus", "song_chain", "song_chain3", "notes_chain", "lane_mix", "lane_mix_dx",
-    "song_sound", "song_sounds", "song_chains", "song_chain_copy", "drum_kit_usr", "lanes_usr",
+    "song_sound", "song_sounds", "song_chains", "song_chain_copy", "filter_color", "filter_drum",
     "follow", "follow_scale", "follow_fit", "follow_off", "follow_wait", "filter_ob12", "filter_vowel", "filter_2", "synth_a", "synth_b", "arp_step", "filter_comb", "arp_pat", "multi", "multi_off", "mb_low", "mb_high",
     "free_take", "free_take_turned", "dly_mono", "dly_ping", "fx_delay", "fx_reverb", "fx_sends", "pattern_64", "song_strip", "project_new",
     "project_clear", "confirm_clear_song", "confirm_clear_trks", "insert_filter", "insert_filter_hp", "chord_strum",
@@ -904,7 +886,7 @@ static void mock_state(int s)
     trk[3].p[P_SLEN] = 32;
     switch (s) {
     case S_MOCK_HOME: ui.home = 1; ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_MOCK_PRESETS: go_page(GR_BROWSE); break;
+    case S_MOCK_PRESETS: pb_turn(0); break;
     case S_MOCK_SEQ: sel_set(0); song.rec = 1; go_page(GR_ROLL); ui.cursor = 6; ui.hot_col = 0; ui.hot_t = 30; break;
     case S_MOCK_DRUM: sel_set(3); go_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9; ui.hot_col = 0; ui.hot_t = 30; break;
     case S_MOCK_MIXER:
@@ -1028,19 +1010,13 @@ static void setup(int s)
     case S_MESSAGE_KEY: ui_message("HOLD [SAVE]: UNDO"); break;            /* a message with a keycap */
     case S_MESSAGE_NOFILE:                          /* a missing sample (ui_input.c sample_notice): USR2 */
         eng(ENGI_SYNTH); apply_preset_to(TSEL, 14); TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1); memset(snd_said, 0, sizeof snd_said); sample_notice(); break;
-    case S_PRESETS: favorite_set(0, 4, 1); favorite_set(0, 5, 1); go_page(GR_BROWSE); break;
-    case S_PRESETS_NOFAV: favorites.filter = 1; go_page(GR_BROWSE); break;
+    case S_PRESETS: favorite_set(0, 4, 1); favorite_set(0, 5, 1); pb_turn(0); break;
+    case S_PRESETS_NOFAV: favorites.filter = 1; pb_turn(0); break;
     case S_USER: song.playing = 0; up_store(3, "MY LONG BASS NAME"); up_store(4, "PAD"); ui.uslot = 3; go_page(GR_USER); break;
     case S_PROJECT: song.playing = 0; project_save(1); song.g[G_SLOT] = 2; go_page(GR_SLOTS); ui.act = 4; break;
     case S_LANES: drum(0); go_title("LANES"); ui.lane = 1; ui.hot_col = 1; ui.hot_t = 30; break;   /* ((U3, R6) the one page) */
-    case S_DRUM_KIT_USR:                            /* ((2.0, #35, design/mockups/v2_kits.png A) DRUM's KIT on USR1, MY KIT; */
-    case S_LANES_USR:                               /* LANES on it: BELL without a sample) */
-        host_kit_make();
-        drum(DK_USR1);
-        go_title(s == S_DRUM_KIT_USR ? "EDIT 1" : "LANES");
-        ui.lane = 1;
-        ui.hot_col = s == S_DRUM_KIT_USR ? 0 : 1; ui.hot_t = 30;
-        break;
+    case S_FILTER_COLOR: go_page(GR_TFLT); select_turn(1); break;
+    case S_FILTER_DRUM: drum(0); go_page(GR_TFLT); select_turn(1); break;
     case S_DRIVE_SOFT: case S_DRIVE_HARD: case S_DRIVE_FOLD:   /* (Undertow phase 9) each TYPE at 96 ((2.0) INSERT's) */
     case S_DRIVE_CRUSH: case S_DRIVE_FUZZ: case S_DRIVE_TAPE:   /* ((custom) TAPE, from INSERT's) */
         TSEL->p[P_DIST] = 96; TSEL->p[P_DTYPE] = (int16_t)(s - S_DRIVE_SOFT); TSEL->p[P_DTONE] = -20;
@@ -1062,7 +1038,7 @@ static void setup(int s)
         TSEL->p[P_FTYPE] = (int16_t)(s == S_FILTER_VOWEL ? FT_VOWEL : FT_OB12);
         TSEL->p[P_FCUT] = 70; TSEL->p[P_FRES] = 96; TSEL->p[P_FCHR] = s == S_FILTER_VOWEL ? 40 : 56; TSEL->p[P_FDRV] = 30;
         if (s == S_FILTER_2) TSEL->p[P_FBLND] = 40;   /* (BLEND: towards the band-pass) */
-        go_title(s == S_FILTER_2 ? "FILTER 2" : "FILTER"); ui.hot_col = 1; ui.hot_t = 30; break;
+        go_page(GR_TFLT); if (s == S_FILTER_2) select_turn(1); ui.hot_col = 1; ui.hot_t = 30; break;
     case S_ARP_STEP:                                 /* (custom) ARP STEP: 12 steps, a few moved, a rest, a STACC; step 5 */
         TSEL->p[P_AMODE] = 1;
         TSEL->held[0] = 60; TSEL->held[1] = 64; TSEL->held[2] = 67; TSEL->nheld = 3;
@@ -1100,10 +1076,10 @@ static void setup(int s)
         memset(&favorites.factory[15][6], 0, 6);
         (void)ml_learn(74, 0, P_E0); (void)ml_learn(71, 0, P_E0 + 1u); (void)ml_learn(7, 1, P_LEVEL);
         favorites.factory[15][7] = 8;
-        ui.menu = 1; ui.menu_sel = s == S_MENU_MIDI ? MI_LCLEAR : MI_TCH6; break;
+        ui.menu = s == S_MENU_MIDI ? 1 : 4; ui.menu_sel = s == S_MENU_MIDI ? MI_LCLEAR : MI_TCH6; break;
     case S_LFO2:                                       /* (1.3) LFO 2: SYNC 1/4, UNI (the README's picture) */
         TSEL->p[P_LSYNC] = 5; TSEL->p[P_LPOL] = 1; TSEL->p[P_LWAVE] = 1;
-        go_title("LFO 2"); ui.hot_col = 0; ui.hot_t = 30; break;
+        go_page(GR_LFO); select_turn(1); ui.hot_col = 0; ui.hot_t = 30; break;
     case S_LEARN: case S_LEARN_CC:                     /* (1.3) MIDI LEARN: nothing picked; T1's CUTOFF on CC74 */
         memset(favorites.factory[ENGI_DIGITAL], 0, sizeof favorites.factory[ENGI_DIGITAL]);
         ui.ml.on = 1;
@@ -1114,7 +1090,7 @@ static void setup(int s)
         }
         break;
     case S_ENV2: TSEL->p[P_EG2_ATK] = 30; TSEL->p[P_EG2_DEC] = 70; TSEL->p[P_EG2_SUS] = 40; TSEL->p[P_EG2_REL] = 60;
-        go_title("ENV 2"); break;
+        go_title("ENV MOD"); break;
     case S_LANES_TUNE: drum(0); go_title("LANES"); ui.lane = 1; TSEL->p[P_LTUNE0 + 1] = 80; TSEL->p[P_LDECAY0 + 1] = -24;
         ui.hot_col = 2; ui.hot_t = 30; break;
     case S_REVERB_HALL: go_page(GR_REVERB); song.g[G_RTYPE] = 2; ui.hot_col = 0; ui.hot_t = 30; break;
@@ -1122,7 +1098,7 @@ static void setup(int s)
     case S_CHORUS_FLANGER: case S_CHORUS_PHASER:
         go_title("CHORUS"); song.g[G_CMODE] = (int16_t)(s == S_CHORUS_FLANGER ? 1 : 2); song.g[G_CFDBK] = 60;
         ui.hot_col = 2; ui.hot_t = 30; break;
-    case S_PRESETS_BASS: ui_ptag = PT_BASS; go_page(GR_BROWSE); break;
+    case S_PRESETS_BASS: ui_ptag = PT_BASS; pb_turn(0); break;
     case S_STEP: song.rec = 1; go_page(GR_ROLL); ui.cursor = 6; break;
     case S_PATTERN: my_steps(TSEL); go_title("PATTERN"); ui.cursor = 3; break;   /* ((Undertow S1) with notes) */
     case S_PATTERN_64:                              /* ((2.5) 4 rows, PEND: PRESETS' card on one line under them */
@@ -1222,7 +1198,7 @@ static void setup(int s)
     case S_VOICE2_UNI:                               /* UNI: DETUNE's spread */
         TSEL->p[P_VOICE] = s == S_VOICE2 ? V_POLY : V_UNISON; TSEL->p[P_DETUNE] = 40; TSEL->p[P_GLIDE] = 0;
         TSEL->v[0].active = TSEL->v[1].active = 1; TSEL->rr = 2;
-        go_title("VOICE 2");
+        go_page(GR_VOICE2);
         break;
     case S_ARP_ON:                                   /* C E G held, UP over 2 octaves .. */
     case S_ARP2:                                     /* .. CHANCE 80 % just turned, SWING */
@@ -1230,7 +1206,7 @@ static void setup(int s)
         TSEL->held[0] = 60; TSEL->held[1] = 64; TSEL->held[2] = 67; TSEL->nheld = 3;
         if (s == S_ARP2) {
             TSEL->p[P_APROB] = 100; TSEL->p[P_ASWING] = 40;
-            go_title("ARP 2"); ui.hot_col = 1; ui.hot_t = 30;
+            go_page(GR_ARPSEQ); arp_seq_ui.row=2; ui.hot_col = 1; ui.hot_t = 30;
         } else
             go_title("ARP");
         break;
@@ -1912,29 +1888,7 @@ static void setup(int s)
         break;
     case S_SLICES_NOFILE: eng(13u); TSEL->p[P_E0] = 2; go_page(GR_SLICES); ui.msg_t = 0; break;   /* USR2 empty: SAMPLE NOT FOUND */
 #endif
-    /* (#21) EDIT > SAMPLES: USR1 a kit of 8 sounds (one key each, C4 up), D#4 played (its sound, 4), its LEVEL 50 %, REVERB
-     * 35 % (KNOB 3 hot), DELAY 16 % */
-    case S_SAMPLES: {
-        smp_user_hdr_t *h = (smp_user_hdr_t *)host_slots;
-        uint32_t z;
-        eng(ENGI_SYNTH); apply_preset_to(TSEL, 14); host_slot_make(0);
-        for (h->nz = 8, z = 0; z < 8u; z++) {
-            h->zone[z] = h->zone[0];
-            h->zone[z].off = z * (h->data_len / 8u);
-            h->zone[z].n = h->data_len / 4u;
-            h->zone[z].le = h->zone[z].n - 1u;
-            h->zone[z].root16 = (int16_t)((60 + z) * 16);
-            h->zone[z].lo = h->zone[z].hi = (uint8_t)(60u + z);
-        }
-        smp_user_scan(0);
-        TSEL->p[P_E0] = (int16_t)SMP_NSETS;
-        last_note = 63;
-        usr_mix[0][SMX_LVL][3] = 64; usr_mix[0][SMX_REV][3] = 45; usr_mix[0][SMX_DLY][3] = 20;
-        go_page(GR_SMIX); ui.msg_t = 0;
-        ui.hot_col = 2; ui.hot_t = 30;
-        for (z = 0; z < 4000u && !sample_wave.ready; z++) sample_wave_tick(TSEL);
-        break;
-    }
+    case S_PATTERN_PLAYBACK: go_page(GR_STEPS); select_turn(1); break;
     default: break;
     }
 }
@@ -1950,15 +1904,16 @@ static void draw(int s)
         return;
     }
     if (s == S_SPLASH) {
-        unsigned colours[8] = {0};
+        unsigned colours[NELEM(UNDERTOW_COL)] = {0};
         int bad = 0;
         draw_splash();
         for (unsigned y=0;y<240;y++) for (unsigned x=0;x<240;x++) {
             uint16_t raw=host_screen[y*240+x], c=swap16(raw);
             unsigned found=0;
-            for (unsigned k=0;k<8;k++) if(c==UNDERTOW_COL[k]){colours[k]++;found=1;}
+            for (unsigned k=0;k<NELEM(UNDERTOW_COL);k++) if(c==UNDERTOW_COL[k]){colours[k]++;found=1;}
             bad |= !found;
-            if(x<12 || x>=228 || y<60 || y>=180) bad |= raw!=0;
+            if(x<(240-UNDERTOW_W)/2 || x>=(240+UNDERTOW_W)/2 ||
+               y<(240-UNDERTOW_H)/2 || y>=(240+UNDERTOW_H)/2) bad |= raw!=0;
         }
         for(unsigned k=0;k<8;k++) bad |= colours[k]<20;
         if(bad){
@@ -2168,7 +2123,7 @@ static void roll_cost(void)
     uint64_t px_roll = 0, bl_roll = 0, nroll = 0, px_full = 0, bl_full = 0;
     for (i = 0; i < N; i++) {
         clock_t c0;
-        state(); song.playing = 0; pal(1);
+        state(); song.playing = 0; pal(UI_UNDERTOW_INDEX);
         song.g[G_BPM] = 129; song.g[G_SWING] = 19;
         go_title("GLOBAL");
         draw(-1);
@@ -2445,6 +2400,7 @@ int main(int argc, char **argv)
         static const uint8_t LOOKS[4] = {UI_UNDERTOW_INDEX, UI_CRYPT_INDEX, UI_NEON_INDEX, UI_QUARK_INDEX};
         uint32_t n0 = nfind, k, l;
         for (l = 0; l < 4u; l++)
+            if (LOOKS[l] < NPALETTES)
             for (s = 0; s < S_COUNT; s++) {
                 char name[64], tag[24];
                 if (!0 && (s == S_OP_ENV || (s >= S_ALG1 && s <= S_OP_LEVEL)))
@@ -2466,7 +2422,7 @@ int main(int argc, char **argv)
             }
         CPAL_BYTE = 0;
         ux_cpal = 0;
-        for (p = UI_CRYPT_INDEX; p <= UI_QUARK_INDEX; p++) {
+        for (p = UI_CRYPT_INDEX; p < NPALETTES && p <= UI_QUARK_INDEX; p++) {
             static const int HOMES[2] = {S_HOME, S_SIX_HOME};
             for (k = 0; k < 2u; k++) {
                 char name[64], tag[24];
@@ -2487,7 +2443,7 @@ int main(int argc, char **argv)
     {   /* MENU > LARGE (ui.c large_kind): every screen in every palette, linted (GREY: gray, MONO: neutral); GREY MONO
          * UNDERTOW as OUTDIR/ppm/LARGE_<PALETTE>_<screen>.ppm (ui_render.py: sheet_LARGE_<PALETTE>.png); the tall cards'
          * value faces counted (lg_hook) */
-        uint32_t n0 = nfind, ntall = 0;
+        uint32_t n0 = nfind, ntall = 0, grouped = 0;
         large_on = 1;
         {
             for (p = 0; p < NPALETTES; p++)
@@ -2502,6 +2458,7 @@ int main(int argc, char **argv)
                     ui_prefs |= PREF_LARGE;
                     pal(p);
                     draw((int)s);
+                    grouped += !ui.home && !ui.menu && !ui.confirm && !name_on() && cur_page()->editor;
                     ntall += !ui.menu && !ui.confirm && !name_on() && large_kind() == LK_TALL;
                     lint();
                     if (p == UI_UNDERTOW_INDEX || p == UI_CRYPT_INDEX || p == UI_NEON_INDEX || p == UI_QUARK_INDEX)
@@ -2510,7 +2467,7 @@ int main(int argc, char **argv)
         }
         sweep_columns();                                /* every value of every column, tall */
         large_on = 0;
-        if (ntall < 100u) { fprintf(stderr, "ui_render: LARGE drew %u screens with tall cards only\n", ntall); return 1; }
+        if (ntall + grouped < 100u || !grouped || !ntall) { fprintf(stderr, "ui_render: LARGE missing tall cards or grouped screens (%u tall)\n", ntall); return 1; }
         fprintf(rep, "MENU > LARGE (every palette, the page / value sweep): %u lint findings; %u screens with tall"
                 " cards\n", nfind - n0, ntall);
         fprintf(rep, "  tall card values: %llu in L, %llu in M (a glyph not in L: \"%s\"), %llu in M (L too wide), %llu in S\n",
@@ -2547,7 +2504,7 @@ int main(int argc, char **argv)
         for (k = 0; k < sizeof COST / sizeof COST[0]; k++) {
             clock_t c0;
             uint64_t px, nt;
-            setup(COST[k]); pal(1);
+            setup(COST[k]); pal(UI_UNDERTOW_INDEX);
             draw(COST[k]);
             px_visited = n_text = 0;
             c0 = clock();
@@ -2558,7 +2515,7 @@ int main(int argc, char **argv)
         }
         {
             clock_t c0;
-            setup(S_HOME); pal(1); draw(S_HOME);
+            setup(S_HOME); pal(UI_UNDERTOW_INDEX); draw(S_HOME);
             px_visited = n_text = 0;
             c0 = clock();
             for (i = 0; i < N * 4; i++) { ui_draw(); nscr = npend = 0; }
@@ -2570,7 +2527,7 @@ int main(int argc, char **argv)
             for (k = 0; k < 3u; k++) {
                 clock_t c0;
                 double tg, ti;
-                setup(G[k]); pal(1); draw(G[k]);
+                setup(G[k]); pal(UI_UNDERTOW_INDEX); draw(G[k]);
                 c0 = clock();
                 for (i = 0; i < N * 4; i++) { ui.force = 1; draw_graph(); ui.force = 0; nscr = npend = 0; }
                 tg = (double)(clock() - c0) / CLOCKS_PER_SEC / (N * 4) * 1e6;
@@ -2590,7 +2547,7 @@ int main(int argc, char **argv)
             for (k = 0; k < sizeof LC / sizeof LC[0]; k++) {
                 clock_t c0;
                 uint64_t px, nt;
-                setup(LC[k]); pal(1);
+                setup(LC[k]); pal(UI_UNDERTOW_INDEX);
                 draw(LC[k]);
                 px_visited = n_text = 0;
                 c0 = clock();
@@ -2601,13 +2558,13 @@ int main(int argc, char **argv)
             }
             {
                 clock_t c0;
-                setup(S_HOME); pal(1); draw(S_HOME);
+                setup(S_HOME); pal(UI_UNDERTOW_INDEX); draw(S_HOME);
                 px_visited = n_text = 0;
                 c0 = clock();
                 for (i = 0; i < N * 4; i++) { ui_draw(); nscr = npend = 0; }
                 fprintf(rep, "  LARGE HOME, a frame without force (lazy strips): %.1f us, %llu texts\n",
                         (double)(clock() - c0) / CLOCKS_PER_SEC / (N * 4) * 1e6, (unsigned long long)(n_text / (N * 4)));
-                setup(S_ENV); pal(1); draw(S_ENV);
+                setup(S_ENV); pal(UI_UNDERTOW_INDEX); draw(S_ENV);
                 px_visited = n_text = 0;
                 c0 = clock();
                 for (i = 0; i < N * 4; i++) { ui_draw(); nscr = npend = 0; }

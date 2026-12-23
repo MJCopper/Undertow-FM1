@@ -268,6 +268,10 @@ static void draw_frame(void)
     lcd_fill(0, H_HEAD, 240, Y_LABEL - H_HEAD, T_BG);
     if (!ui.home && !fr.on && cur_page()->graph == GR_ARPSEQ)
         return;  /* The ARP panels paint this entire region, including their gutters. */
+    if (!ui.home && !fr.on && cur_page()->editor) {
+        lcd_fill(0, gy + gh, 240, foot_y() - gy - gh, T_BG);
+        return;
+    }
     lcd_fill(0, Y_LABEL + ch, 240, gy - Y_LABEL - ch, T_BG);
     lcd_fill(0, gy + gh, 240, foot_y() - gy - gh, T_BG);
     lcd_fill(0, Y_LABEL, (uint32_t)CARD_X(0), ch, T_BG);
@@ -643,8 +647,7 @@ static void draw_foot(void)
     const char *ename = e->name;
     int32_t x, ly = foot_line_y();                     /* (BLOCKS: the one line) */
     int tiles = !ui.home && !grid_on() &&              /* ((Undertow 2.0) NOTES, FEEL, PATTERN: their hints; (issue #3) not */
-                (pg->graph == GR_ROLL || pg->graph == GR_FEEL || pg->graph == GR_STEPS ||   /* under HOME's; (2.5) */
-                 pg->graph == GR_DELAY);                                                    /* GLO > DELAY's MODE */
+                (pg->graph == GR_ROLL || pg->graph == GR_FEEL);
     int hints = act_cols() || ((grid_on() || tiles) && !ui_hints_off);   /* (the line says them, not the
                                                        * sound; (Undertow U4) MENU > HINTS OFF: the sound) */
     uint32_t ret = mom_down() && mom_held(0) ? 1u + ret_mode() : 0u;   /* ((2.0, D 2A) MOMENTARY: how its values */
@@ -786,9 +789,7 @@ static void draw_foot(void)
     } else if (tiles && !ui_hints_off) {               /* (Undertow 2.0) NOTES, FEEL: PRESETS the cursor (SHIFT + PRESETS, the
                                                         * selection: SHIFT's map); NOTES' keys (REC off: they pick, on:
                                                         * they write); PATTERN's PRESETS */
-        if (pg->graph == GR_STEPS || pg->graph == GR_DELAY) {
-            cv_key_hint(8, ly - KC_TY, KC_PRESETS, pg->graph == GR_DELAY ? "MODE" : "DIR", 1, T_BG);
-        } else {
+        {
             x = cv_key_hint(8, ly - KC_TY, KC_PRESETS, "STEP", 1, T_BG) + 10;   /* (the SMK-37's K4: gfx.c kc_name) */
             if (pg->graph == GR_ROLL && sel_note(t))   /* ((2.5, the user's 4A) a note there: how it goes, for */
                 cv_free_hint(x, ly, (song.rec >> song.sel) & 1u ? "[EDIT] DELETE" : "SHIFT + [EDIT] DELETE", T_MID,
@@ -864,12 +865,83 @@ static void fr_columns(void)
                 fr.nst > 1u ? (int32_t)fr.start * 1000 / (int32_t)(fr.nst - 1u) : -1, ICON_PHASE);
     draw_column(3, "TEMPO", fr.set ? "SET" : "KEEP", "", song.g[G_CLOCK] ? VR_DIM : VR_LIVE, fr.set ? 1000 : 0, ICON_TEMPO);
 }
+/* Ordinary sheets use the same binding as edit_param, including conditional slots.
+ * Cache rows independently so a running LFO does not repaint the whole grid. */
+static void panel_cell(int k, int y, int active, const char *label, const char *value, int dim)
+{
+    int x = CARD_X(k);
+    uint16_t bg = active ? T_RAISE : T_SURF;
+    cv_rect(x, y, 56, 23, bg);
+    if (active) {
+        cv_rect(x, y, 2, 23, T_TEXT);
+        if (ui.hot_t && ui.hot_col == k) cv_rect(x+54, y, 2, 23, UI_EFFECT_KNOBS[k]);
+    }
+    char fit[24];
+    text_fit(fit, sizeof fit, label, &AF_S, 53);
+    cv_text_in(x+2, y-3, 53, &AF_S, fit, active ? UI_EFFECT_KNOBS[k] : T_MID, bg);
+    text_fit(fit, sizeof fit, value, &AF_S, 53);
+    cv_text_in(x+2, y+9, 53, &AF_S, fit, dim ? T_DIM : T_TEXT, bg);
+}
+static void editor_columns(void)
+{
+    static uint32_t previous[4];
+    unsigned first = editor_first(ui.page), rows = 2 + editor_extra()/24;
+    for (unsigned r = 0; r < rows; r++) {
+        unsigned i = first + r, active = i == ui.page;
+        const page_t *pg = &PAGES[i];
+        int visible = page_visible(i);
+        unsigned dead = 0, mot = 0;
+        int16_t *v[4];
+        const param_desc_t *d[4];
+        unsigned sig = (active && ui.hot_t ? (ui.hot_col+1)*65537 : 0) + i * 31 + active + visible * 2 + song.sel * 7919;
+        for (unsigned k = 0; k < 4; k++) {
+            d[k] = visible ? page_desc(pg, k, &v[k]) : 0;
+            if (d[k] && pg->scope == SC_TRACK) {
+                if (card_dead(pg,k)) dead |= 1u<<k;
+                card_mot_of(v[k]);
+                mot |= card_mot_next << k;
+            }
+            if (d[k]) sig = (sig ^ (uintptr_t)d[k] ^ (uint16_t)*v[k]) * 16777619u;
+        }
+        card_mot_next = 0;
+        if (active) card_mot = mot;
+        sig ^= dead | mot<<8;
+        if (!ui.force && sig == previous[r]) continue;
+        previous[r] = sig;
+        cv_begin(240, 24, 0);
+        for (unsigned k = 0; k < 4; k++) {
+            if (!d[k]) continue;
+            char b[24];
+            val_unit(b, d[k], *v[k]);
+            const char *label = d[k]->label;
+            if (!k && pg->editor == ED_MB && r)
+                label = r == 1 ? "LOW AMT" : r == 2 ? "MID AMT" : "HI AMT";
+            if (!k && pg->editor == ED_ENV) label = r ? "MOD ATK" : drum_engine(TSEL->eng_req) ? "FLT ATK" : "AMP ATK";
+            if (pg->editor == ED_FILTER && r && k >= 2) label = k == 2 ? "ENV" : "LFO";
+            if (!k && pg->fam == FAM_FX && pg->scope == SC_GLOBAL)
+                label = pg->graph == GR_REVERB ? "M TYPE" : r == 1 ? "M TIME" : "M MODE";
+            panel_cell(k, 0, active, label, b, dead>>k&1u);
+            if (mot>>k&1u) cv_rect(CARD_X(k)+52, 1, 3, 3, T_THEME);
+        }
+        if (pg->editor == ED_SEND_DLY || pg->editor == ED_SEND_REV) {
+            if (!r) {
+                char tr[] = "T1 SEND";
+                tr[1] += song.sel;
+                cv_text(72, 4, &AF_S, tr, T_TRK(song.sel));
+                cv_text(146, 4, &AF_S, "MASTER BELOW", T_MID);
+            } else if (r == 2 || pg->editor == ED_SEND_REV)
+                cv_text(184, 4, &AF_S, "MASTER", T_ACCENT);
+        }
+        cv_blit(0, Y_LABEL + r * 24);
+    }
+}
 static void draw_columns(void)
 {
     uint32_t c;
     char val[12];
     const char *unit;
-    (void)motion_mask(song.sel, card_mot_mask);       /* (PLAY OFF: no scan) */
+    (void)motion_mask(song.sel, card_mot_mask);
+    if (!ui.home && !fr.on && !ui.layer && cur_page()->editor) { editor_columns(); return; }       /* (PLAY OFF: no scan) */
     if (fr.on) {
         fr_columns();
         return;
@@ -977,18 +1049,6 @@ static void draw_columns(void)
         draw_column(3, "MUTE", gen_muted(song.sel) ? "ON" : "OFF", "", gen_muted(song.sel) ? VR_ACCENT : VR_LIVE, -1, ICON_AUTO);
         return;
     }
-    if (cur_page()->graph == GR_BROWSE) {
-        uint32_t total, cur = preset_pos(&total);
-        char u[8];
-        if (cur < total) fmt_int(val, (int32_t)cur + 1);
-        else str_cpy(val, "--", 8);
-        fmt_kn(u, -1, (int32_t)total);
-        draw_column(0, "No.", val, u, VR_LIVE, -1, ICON_NONE);
-        draw_column(1, "ENG", ENGINES[TSEL->eng_req]->name, "", VR_LIVE, -1, engine_icon(ENGINES[TSEL->eng_req]->name));
-        draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VR_LIVE, -1, ICON_X_STAR);
-        draw_column(3, "LIST", LIST_NAME[list_mode()], "", VR_LIVE, -1, ICON_X_FOLDER);
-        return;
-    }
     if (sheet_of(cur_page()->graph)) {                   /* (Undertow phase 7, 8; FM6 LAB) a sheet's window (SHEETS) */
         sheet_of(cur_page()->graph)->cards();
         return;
@@ -1044,7 +1104,7 @@ static void draw_columns(void)
         up_slot_label(val, ui.uslot);
         draw_column(0, "SLOT", val, "", VR_LIVE, (int32_t)ui.uslot * 1000 / (int32_t)(UP_SLOTS - 1u), ICON_AUTO);
         draw_act_column(1, "LOAD", used ? VR_THEME : VR_DIM, ICON_AUTO);
-        draw_act_column(2, ui.act == 3u && ui.act2 ? "NAME" : "ERASE", used ? VR_THEME : VR_DIM, ICON_AUTO);   /* ((Undertow U2)
+        draw_act_column(2, ui.act == 3u && ui.act2 ? "NAME" : "DELETE", used ? VR_THEME : VR_DIM, ICON_AUTO);   /* ((Undertow U2)
                                                        * one step further: NAME) */
         draw_act_column(3, "SAVE", VR_THEME, ICON_AUTO);
         return;
@@ -1365,7 +1425,7 @@ static void confirm_text(char *a, char *b)
         up_name(k, b);                               /* the sound stored there */
         break;
     case CF_ERASE_USER:
-        str_cpy(a, "ERASE ", 24);
+        str_cpy(a, "DELETE ", 24);
         up_slot_label(a + str_len(a), k);
         str_cpy(a + str_len(a), "?", 2);
         up_name(k, b);
@@ -1381,9 +1441,9 @@ static void confirm_text(char *a, char *b)
         break;
     }
     case CF_ERASE_BANK:                                 /* (Undertow phase 5) the pool view: "CLEAR PATTERN 23?" */
-        str_cpy(a, "CLEAR PATTERN ", 24);
-        pat_num(a + 14, k);
-        str_cpy(a + 16, "?", 8);
+        str_cpy(a, "DELETE PATTERN ", 24);
+        pat_num(a + 15, k);
+        str_cpy(a + 17, "?", 7);
         str_cpy(b, "no entry uses it", 24);
         break;
     case CF_EMPTY_BANK: {                               /* ((2.0, #46) "EMPTY PATTERN 21?", the entries it empties */
@@ -1419,10 +1479,11 @@ static void draw_preset_browser(void)
     enum { ROWS = 9, HEIGHT = 20, LEFT = 101 };
     static unsigned last_progress;
     unsigned elapsed = fm1_ms - pb.at;
-    unsigned progress = elapsed >= PB_IDLE_MS ? 0 : (PB_IDLE_MS - elapsed + 124u) / 125u;
-    if (!pb.dirty && last_progress == progress)
+    unsigned progress = pb.paused || elapsed >= PB_IDLE_MS ? 0 : (PB_IDLE_MS - elapsed + 124u) / 125u;
+    if (!ui.force && !pb.dirty && last_progress == progress)
         return;
-    if (pb.dirty) {
+    if (pb.dirty || ui.force) {
+        ui.force = 0;
         unsigned categories[PC_N], count = 0, selected = 0;
         for (unsigned i = 0; i < NELEM(PB_ORDER); i++) {
             unsigned cat = PB_ORDER[i];
@@ -1445,13 +1506,15 @@ static void draw_preset_browser(void)
         cv_text(7, 4, &AF_M, "PRESETS", T_ACCENT);
         char track[] = "TRACK 1";
         track[6] = '1' + pb.track;
-        pb_ref_t picked = rows[cursor - start];
+        pb_ref_t picked = n ? rows[cursor - start] : (pb_ref_t){pb.engine,0};
         unsigned engine = picked.engine == NENGINES ? up_engine(picked.slot) : picked.engine;
         cv_free_text(91, 6, &AF_S, ENGINES[engine]->name, T_MID, T_BG, 67);
         cv_text_r(233, 6, &AF_S, track, T_TEXT, T_BG);
+        if (n && favorite_has(picked.engine, picked.slot)) cv_text(75, 5, &AF_M, "*", T_ACCENT);
         cv_blit(0, 0);
         for (unsigned half = 0; half < 2; half++) {
             cv_begin(240, 100, T_BG);
+            if (!half && !n) cv_text(8, 36, &AF_S, "EMPTY   K2 / K4 TO ALL", T_TEXT);
             for (unsigned j = 0; j < 5; j++) {
                 unsigned row = half * 5 + j;
                 unsigned y = j * HEIGHT;
@@ -1483,6 +1546,10 @@ static void draw_preset_browser(void)
     cv_free_text(6, 2, &AF_S, "OCT+ LOAD    OCT- BACK", T_TEXT, T_BG, 147);
     cv_rect(158, 9, 76, 3, T_SURF);
     if (progress) cv_rect(158, 9, 76 * progress / 24u, 3, T_ACCENT);
+    cv_free_text(5, 16, &AF_S, "K1 SOUND   K2", T_MID, T_BG, 74);
+    cv_free_text(80, 16, &AF_S, pb.filter ? ENGINES[eng_vis(pb.filter-1)]->name : "ALL", T_ACCENT, T_BG, 51);
+    cv_text(134, 16, &AF_S, "K3 FAV  K4", T_MID);
+    cv_free_text(193, 16, &AF_S, LIST_NAME[list_mode()], T_ACCENT, T_BG, 45);
     cv_blit(0, 208);
     last_progress = progress;
 }

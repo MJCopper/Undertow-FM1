@@ -35,8 +35,10 @@ static int ed_fm6_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
                 rc = ED_FM6_NOBANK;
             else if (a[0] == ED_FM6_FACTORY && a[1] < FM6_NFACTORY)
                 memcpy(pk, FM6_FACTORY[a[1]], FM6_PACKED);
-            else if (a[0] == ED_FM6_USER && a[1] < UP_SLOTS)
-                rc = upf_get(a[1], pk) ? 2u : 0u;          /* (2: not an FM6 preset, or none stored with it) */
+            else if (a[0] == ED_FM6_USER && a[1] < UP_SLOTS) {
+                int missing = upf_get(a[1], pk);
+                rc = up_storage_error() ? 4u : missing ? 2u : 0u;
+            }                                               /* (2: no patch; 4: patch read failed) */
             else
                 rc = 1;
         }
@@ -59,7 +61,7 @@ static int ed_fm6_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             int r = 2;
             if (!ed_flash_stop()) {
                 upf_set(a[1], a + 2);
-                r = upf_save();
+                r = upf_save(a[1]);
             }
             rc = r == 2 ? 2u : 0u;                         /* (3, no flash: kept in RAM) */
         } else {

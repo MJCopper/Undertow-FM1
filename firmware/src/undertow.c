@@ -60,6 +60,12 @@
                                   * mix_block). 0 (UNDERTOW_CPU2=0 build.py): none of it (no core 1 stack, waiting loop or
                                   * buffers). (The same default: core.h) */
 #endif
+#ifndef UNDERTOW_ADAPTIVE
+#define UNDERTOW_ADAPTIVE (UNDERTOW_CPU2 && !BOARD_SMK37)
+#endif
+#ifndef UNDERTOW_PEAK_TRACE
+#define UNDERTOW_PEAK_TRACE (UNDERTOW_CPU2 && !BOARD_SMK37)
+#endif
 #define FM1_CPU1_USED UNDERTOW_CPU2   /* hal/fm1_sys.h: the second core is built in; every reset holds it first (its
                                       * waiting loop is in RAM the ROM and the SPL use at boot) */
 /* (Undertow) audio code run from RAM (.ram_hot, app.ld), out of the XIP cache: the FX layer's (perform.c). From XIP it
@@ -126,6 +132,7 @@ static void cast_piece(void);
 #include "core.h"
 #include "engines.c"             /* dsp.c, the eng_*.c files, the factory patterns */
 #include "params.c"
+#include "ui_pages.c"
 #include "mod.c"               /* the modulation matrix, used by voice.c and fx.c */
 #include "voice.c"
 #include "slicer.c"              /* per-track SLICER insert, used by fx.c */
@@ -159,6 +166,7 @@ static void cast_piece(void);
 #endif
 #include "upreset.c"             /* user presets (RAM mirror; flash with UNDERTOW_FLASH) */
 #include "project.c"
+#include "ui_project_actions.c"
 #include "bank.c"                /* Undertow: the pattern bank (SAVE > PATTERNS) */
 #if UNDERTOW_OTA
 #define OTA_DEC_BUFFER graph_scratch.ota

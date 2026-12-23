@@ -104,7 +104,7 @@ static int mom_turn(uint32_t k, int32_t s)
         d = &TP[MIX_ID[k & 3u]];
     } else {
         if (act_cols() || lock_held() || !(pg->scope == SC_TRACK || pg->scope == SC_ENGINE || pg->scope == SC_GLOBAL) ||
-            pg->graph == GR_EVENTS || pg->graph == GR_SONG || pg->graph == GR_BROWSE || pg->graph == GR_USER ||
+            pg->graph == GR_EVENTS || pg->graph == GR_SONG || pg->graph == GR_USER ||
             pg->graph == GR_BANK || sheet_of(pg->graph) || (pg->graph == GR_SLICES && k < 2u) ||
             (pg->graph == GR_MOD && k == 0u))
             return 0;
@@ -144,7 +144,7 @@ static uint32_t oct_leds(void)
         return 1u | (keep_ready() ? OCT_BREATH : 0u);   /* PERFORM: OCT+ keeps the throws) */
     if (ui.menu && !ui.confirm)
         return ui.menu >= 2u ? 1u | (ui.menu == 3u ? OCT_BREATH : 0u) : /* diagnostics: OCT+ resets */
-               menu_act(ui.menu_sel) ? (ui.menu_sel != MI_LCLEAR || ml_count() ? OCT_BREATH : 0u) :   /* CALIBRATION /
+               (channel_group(ui.menu_sel) || menu_act(ui.menu_sel)) ? (ui.menu_sel != MI_LCLEAR || ml_count() ? OCT_BREATH : 0u) :   /* CALIBRATION /
                                                         * ABOUT: OCT+ opens ((1.3) LEARN CLEAR: while CCs are learned) */
                (menu_step(ui.menu_sel, -1) != menu_get(ui.menu_sel) ? OCT_BREATH_DN : 0u) |   /* a value: each */
                (menu_step(ui.menu_sel, 1) != menu_get(ui.menu_sel) ? OCT_BREATH : 0u);         /* way it can go */
@@ -210,267 +210,7 @@ static uint32_t grid_glow(void)
     return m;
 }
 
-/* an ARP playing on any part flashes the ARP button on the beat, the bar's first beat longer: 1 lit, 0 dark,
- * 2 no ARP playing */
-static uint32_t arp_led(void)
-{
-    uint32_t k, on = 0, b = beat_samples();
-    for (k = 0; k < NPART; k++)
-        on |= trk[k].p[P_AMODE] && trk[k].nheld;
-    return !on ? 2u : beat_pos < (beat_n ? b / 6u : b / 2u);
-}
-
-/* Discussion #81: the keys of the notes MIDI IN (USB and TRS, routed by ROUT) holds on track t, bit k = key k: as
- * play_leds, where the keys play that note at the octave now, the lowest key that gives it; a note no key plays is
- * not shown. Read from midi_control.c's own state (midi_note_held: the notes each channel holds for the track, the
- * pedal's too, and the tones of MIDI chords): no state here; nothing to do while MIDI holds none of the track's */
-static uint32_t midi_leds(const track_t *t)
-{
-    uint32_t k, note, m = 0, seen[4] = {0, 0, 0, 0};
-    if (!midi_owners[trk_index(t)])
-        return 0;
-    for (k = 0; k < 27u; k++) {
-        note = kb_map(t, k);
-        if (note > 127u || ((seen[note >> 5] >> (note & 31u)) & 1u))
-            continue;                                   /* (silent, or a lower key gives it) */
-        seen[note >> 5] |= 1u << (note & 31u);
-        m |= (uint32_t)midi_note_held(t, note) << k;
-    }
-    return m;
-}
-
-/* the keys of the notes the selected track's sequencer and ARP sound now (#38), bit k = key k: where the keys
- * play that note (kb_map: the octave, TRN, QNT, an engine's own map), the lowest key that gives it (QNT SNAP
- * rounds the keys above down onto it); a note no key plays is not shown. A snapshot of the ISR's seq_notes /
- * arp_note (arp_ch): no state of its own, nothing to do while nothing sounds */
-static uint32_t play_leds(void)
-{
-    const track_t *t = TSEL;
-    uint8_t s[4 + NLANE + 4];
-    uint32_t n = t->seq_n < 4u + NLANE ? t->seq_n : 4u + NLANE, i, k, note, used = 0, m = 0, hit;
-    for (i = 0; i < n; i++)
-        s[i] = t->seq_notes[i];
-    if (t->arp_note)
-        s[n++] = t->arp_note - 1u;
-    for (i = 0; i < 3u; i++)                            /* (the ARP's CHORD) */
-        if (t->arp_ch[i])
-            s[n++] = t->arp_ch[i] - 1u;
-    for (k = 0; n && k < 27u; k++) {
-        note = kb_map(t, k);
-        for (i = 0, hit = 0; i < n; i++)
-            if (s[i] == note && !((used >> i) & 1u)) {
-                used |= 1u << i;
-                hit = 1;
-            }
-        m |= hit << k;
-    }
-    return m | midi_leds(t);
-}
-
-/* Discussion #89: on SEQ > NOTES (the piano roll; the DRUM grid has its own map) while stopped, the keys of the
- * notes stored in the cursor step, bit k = key k: as play_leds, where the keys play that note now (kb_map: the
- * octave, TRN, QNT), the lowest key that gives it; a note no key plays is not shown, nor a REST step's. Playing,
- * the keys show what plays (play_leds) instead. Read from the step: no state of its own */
-static uint32_t step_leds(void)
-{
-    const track_t *t = TSEL;
-    const step_t *st;
-    uint32_t i, k, note, used = 0, m = 0;
-    if (ui.home || ui.menu || ui.confirm || !song.seq_mode || !step_page(cur_page()->graph) || song.playing ||
-        ui.cursor >= NSTEP)
-        return 0;
-    st = &t->step[ui.cursor];
-    if (!st->n || st->time == ST_REST)
-        return 0;
-    for (k = 0; k < 27u; k++) {
-        note = kb_map(t, k);
-        for (i = 0; i < st->n && i < 4u; i++)
-            if (st->note[i] == note && !((used >> i) & 1u)) {
-                used |= 1u << i;
-                m |= 1u << k;
-            }
-    }
-    return m;
-}
-
-/* 1: the keys show a map of their own (NAME, a layer's map: SCL's scale, FX; the DRUM grid, SLICES), lit or
- * dark; 0: the keys held and the notes playing, over the idle glow */
-static int keys_own(void)
-{
-    return gn.visible || (name_on() && !ui.menu) || ui.layer || grid_on()
-#if UNDERTOW_SLICE
-           || (!ui.menu && !name_on() && slice_page_on())
-#endif
-        ;
-}
-
-/* Discussion #127 (1.2): MENU > SCALE LEDS ON, the keys of the selected track's scale (ROOT, SCALE), bit k = key k, as
- * the keys play now: the note a key gives with TRN (QNT SNAP / SEQ: the key's own note; the others round down onto
- * the scale); QNT WHITE every white key (they walk the scale; the black ones are silent), (2.1, #74) SOLO every key
- * (the black ones walk it too). *root: the keys of the scale's root. None where the engine maps the keys itself (DRUM's
- * GM map, the slices): 0 there, and OFF */
-static uint32_t scale_leds(uint32_t *root)
-{
-    const track_t *t = TSEL;
-    const engine_t *e = ENGINES[eng_idx(t->eng_req)];
-    uint32_t k, m = 0, r = 0, mask = scale_mask(t), note;
-    int32_t pc;
-    *root = 0;
-    if (!(ui_rec_prefs & (PREF_SCALE_LEDS >> 8)))
-        return 0;
-    for (k = 0; k < 27u; k++) {
-        if (e->keys && e->keys(t, k) >= 0)
-            continue;
-        if (t->p[P_QUANT] == QN_WHITE || t->p[P_QUANT] == QN_SOLO) {
-            if ((note = kb_map(t, k)) > 127u)
-                continue;                               /* (a black key: silent) */
-            pc = (int32_t)note - t->p[P_TRANS];         /* (WHITE walks the scale before TRN) */
-        } else {
-            pc = 53 + (int32_t)k + t->p[P_TRANS];
-        }
-        pc = ((pc - t->p[P_ROOT]) % 12 + 12) % 12;
-        m |= ((mask >> pc) & 1u) << k;
-        r |= (uint32_t)(pc == 0) << k;
-    }
-    *root = r & m;
-    return m;
-}
-
-/* the key LEDs, bit k = key k: NAME's keys, the layer's map, the DRUM grid, else the keys held and the notes
- * the selected track's sequencer, ARP and MIDI IN play, on NOTES while stopped the cursor step's notes (#89; and
- * on SLICES the keys of the selected slice) */
-static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys that breathe, layer_leds) */
-{
-    uint32_t c;
-    if (br)
-        *br = 0;
-    if(gn.visible)return gen_leds(br);
-
-    c = name_on() && !ui.menu ? name_leds(br) : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
-                 (fm1_in.notes & ~kb_layer) | play_leds() | step_leds();
-#if UNDERTOW_SLICE
-    if (!ui.layer && !ui.menu && !name_on() && slice_page_on())
-        c |= slice_leds();                              /* SLICES: and the keys of the selected slice */
-#endif
-    return c;
-}
-
-/* The LEDs: lit = active (the page's family, PLAY / REC running, the keys held or playing, a map's keys), the ARP
- * beat flashes, the ones that can be pressed breathe (#119: the open layer's button, OCT+ when it would act, a
- * layer's keys; dark .. ~60 % of lit and back, hal/fm1_input.h fm1_led_breath, in every mode: never a hard blink in
- * a dark room; DIM LO up to ~30 %, DIM HI OFF INV ~60 %; with LEDS OFF it is the only glow; INV leaves it as it is,
- * between the dark active ones and the lit idle ones), every other button and key glows dim (#35: the
- * buttons of the black FM-1 can be found in the dark; hal/fm1_input.h fm1_led_dim, a short pulse each frame).
- * MENU > LEDS: DIM HI (default) that glow, DIM LO a darker one (fm1_led_dim_level), OFF no glow (as 1.0); INV
- * turns it around, as the stock firmware: the idle ones fully lit, the active ones dark, no glow (the ARP beat:
- * lit / dark); ((2.7, #134) but an armed REC breathes: dark, it looked off while armed). The keys' own maps (keys_own) stay lit or dark in every mode: their dark keys read as dark; only the
- * DRUM grid's keys that do something (grid_glow) glow under it, so STEP on a DRUM track is never a dark
- * keyboard (the steps of an empty pattern); on it the first step of each four (grid_beats: 1 5 9 13 of a page, where
- * no hit shows) glows steadier and brighter, so a bar's beats can be counted: DIM HI / DIM LO the mid level
- * (hal/fm1_input.h fm1_led_mid: lit 1 frame in 8, DIM LO in 12, over the glow), OFF and INV the glow alone (no
- * other key glows there). 1.2, MENU > SCALE LEDS ON (scale_leds; not over a map of the keys' own, nor on a DRUM or
- * SLICE track): the keys of the selected track's scale at the mid level and the others dark, the root's lit ((2.7.1,
- * #108) the glow was barely seen on a new-chip FM-1; 1.2-2.7 the scale glowed, the root mid), in DIM HI, DIM LO and
- * OFF alike (asked for: OFF only takes the other glow away); INV: the root's keys lit, the scale's at the mid level,
- * the others glowing; the keys held and playing as ever (lit, INV dark). Each picture is built off-line and copied
- * one byte per column, the
- * glow first: an LED going from lit to dim never has a dark frame */
-#if BOARD_SMK37
-/* (SMK-37 Pro, SMK37_UX.md button LEDs A) the picture's button LEDs: on or off only, so lit or breathing = on, the glow
- * and the mid level dark; KNOB BANK lit while it is SHIFT, FADER BANK off the LEVEL bank (smk_ui.c). The keys' picture
- * (LED_KEY0 + k) goes to the pads (smk_ui.c smk_pads_out: no LEDs under the keys) */
-static uint8_t smk_fbank;
-static void smk_pads_out(const uint8_t *nl, const uint8_t *nd, const uint8_t *nb, const uint8_t *nm);
-static void smk_leds_out(const uint8_t *nl, const uint8_t *nd, const uint8_t *nb, const uint8_t *nm)
-{
-    uint32_t i;
-    for (i = 0; i < SMK_NLED; i++)
-        fm1_led_key(i, (int)(((nl[i >> 3] | nb[i >> 3]) >> (i & 7u)) & 1u));
-    fm1_led_key(SMK_BTN_KNOB_BANK, (int)((control_buttons() >> SMK_BTN_KNOB_BANK) & 1u));
-    fm1_led_key(SMK_BTN_FADER_BANK, smk_fbank != 0u);
-    smk_pads_out(nl, nd, nb, nm);
-}
-#endif
-static void ui_leds(void)
-{
-    uint8_t nl[FM1_NCOL] = {0}, nd[FM1_NCOL] = {0}, own[FM1_NCOL] = {0}, og[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
-    uint8_t nm[FM1_NCOL] = {0}, sg[FM1_NCOL] = {0}, sm[FM1_NCOL] = {0};
-    uint32_t k, c, g, br, beat, sc, sr = 0;
-    uint32_t fam = cur_fam(), mode = settings_leds;
-    int keys_map = keys_own();
-    static uint8_t ready;
-    if (fm1_led_anim_on())                              /* the power-on sweep has them (main.c boot_leds) */
-        return;
-    if (!ready) {
-        led_pos_init();
-        ready = 1;
-    }
-    if (!gn.visible && (!ui.layer || FAM_BTN[fam] != layer_btn()))
-        led_put(nl, panel.btn[FAM_BTN[fam]], 1);
-    if ((k = arp_led()) != 2u && (!ui.layer || layer_btn() != B_ARP))
-        led_put(nl, panel.btn[B_ARP], !gn.visible && FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
-    if (!ui.layer && (perf_latched || perf_k[0] || perf_k[1] || perf_k[2] || perf_k[3]))
-        led_put(nl, panel.btn[B_FX], 1);                /* FX LATCH: lit while an effect or a macro is on */
-    if (!gn.visible && ui.layer)                        /* the layer's button breathes while its map is up */
-        led_put(nb, panel.btn[layer_btn()], 1);
-    led_put(mode == LEDS_INV ? nb : nl, panel.btn[B_REC], song.rec != 0u && ui.layer != LAYER_REC);   /* (its layer:
-                                                         * it breathes; (2.7, #134) INV: armed, it breathes) */
-    k = oct_leds();
-    led_put(nl, panel.btn[B_OCTDN], (int)(k & 1u));
-    led_put(nl, panel.btn[B_OCTUP], (int)((k >> 1) & 1u));
-    led_put(nb, panel.btn[B_OCTUP], (int)(k & OCT_BREATH));
-    led_put(nb, panel.btn[B_OCTDN], (k & OCT_BREATH_DN) != 0u);
-    c = key_leds(&br);
-    g = gn.visible || !keys_map ? 0u : grid_on() && !ui.layer && !name_on() ? grid_glow() : 0u;   /* (key_leds: the grid's map) */
-    beat = g ? grid_beats() & ~c : 0u;                  /* (the grid's empty beat starts: brighter than the glow) */
-    sc = keys_map ? 0u : scale_leds(&sr);               /* SCALE LEDS: the scale's keys mid, the root's lit (#108) */
-    for (k = 0; k < 27u; k++) {
-        uint32_t in = (sc >> k) & 1u, rt = (sr >> k) & 1u, idle = !((c >> k) & 1u);
-        led_put(nm, LED_KEY0 + k, (int)((beat >> k) & 1u));
-        led_put(keys_map ? own : nl, LED_KEY0 + k, (int)(((c | (mode == LEDS_INV ? 0u : sr)) >> k) & 1u));
-        led_put(keys_map ? og : nd, LED_KEY0 + k, keys_map ? (int)(((g >> k) & 1u)) : !sc || (mode == LEDS_INV && rt));
-        led_put(nb, LED_KEY0 + k, (int)((br >> k) & 1u));
-        /* Performance: inactive actions are off; family/lock/clear/setup and active cues stay bright. */
-        if(gn.visible&&((c>>k)&1u)&&!key_black(k)&&!(((gen_active_bit()|0x40c1a80u)>>k)&1u)){
-            led_clear(own,LED_KEY0+k);
-        }
-        if (!sc)
-            continue;
-        led_put(sg, LED_KEY0 + k, mode == LEDS_INV ? !in && idle : (int)in);   /* (INV: the active ones dark) */
-        led_put(sm, LED_KEY0 + k, in && !rt && (idle || mode != LEDS_INV));
-    }
-    for (k = 0; k < NB; k++)
-        led_put(nd, panel.btn[k], 1);
-    if (song.playing || seq_counting())                 /* playing: PLAY's green, its own LED dark in every mode */
-        led_clear(nd, panel.btn[B_PLAY]);
-    for (c = 0; c < FM1_NCOL; c++) {
-        if (mode == LEDS_INV)                           /* INV: the active ones dark, the rest lit */
-            nl[c] = (uint8_t)(nd[c] & ~nl[c]);
-        nd[c] = mode == LEDS_DIM || mode == LEDS_DIM_LO ? (uint8_t)(nd[c] | og[c]) : nm[c];   /* OFF, INV: no glow but */
-        if (mode != LEDS_DIM && mode != LEDS_DIM_LO)    /* the grid's beats (the one level above dark there); DIM HI */
-            nm[c] = 0;                                  /* / LO: the beats at the mid level over the glow */
-        nd[c] |= sg[c];                                 /* SCALE LEDS: in every mode (INV: inverted above) */
-        nm[c] |= sm[c];
-        nm[c] &= (uint8_t)~(nb[c] | own[c]);
-        nl[c] |= own[c];
-        nl[c] &= (uint8_t)~nb[c];                       /* breathing: neither lit (INV's idle) nor the glow */
-        nd[c] &= (uint8_t)~nb[c];
-    }
-    if (song.playing || (seq_counting() && cin_pos < click_beat_len() / 4u))   /* counting in: green on each beat */
-        nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
-#if BOARD_SMK37
-    smk_leds_out(nl, nd, nb, nm);
-#else
-    fm1_led_dim_level(mode == LEDS_DIM_LO);
-    for (c = 0; c < FM1_NCOL; c++) {
-        fm1_led_dim[c] = nd[c];
-        fm1_led_breath[c] = nb[c];
-        fm1_led_mid[c] = nm[c];
-    }
-    for (c = 0; c < FM1_NCOL; c++)
-        fm1_led[c] = nl[c];
-#endif
-}
+#include "ui_leds.c"
 
 /* ---------------------------------------------------------- input --- */
 /* Predictable hardware response (#23): each decoded detent is one value step; a fast turn keeps its full signed
@@ -566,7 +306,7 @@ static int rec_tap(void)                                /* 1: the arming changed
     }
     if ((song.rec & bit) && !song.playing && !seq_counting()) {
         chain_top();                                  /* ((2.0, #44) a chain from its first part) */
-        transport_req = 1;
+        transport_request(TRANSPORT_START);
     }
     if ((song.rec & bit) && grid_on())
         ui_message("KEYS RECORD LANES");              /* (the white keys stay the steps) */
@@ -584,22 +324,16 @@ static void play_press(void)
     if (layer_play())
         return;
     if(gn.on&&!song.playing&&!seq_counting()) {
-        if(gn.follow)song_rewind();gn.time_ms=fm1_ms;gn.armed=2;transport_req=1;return;
+        if(gn.follow)song_rewind();gn.time_ms=fm1_ms;gn.armed=2;transport_request(TRANSPORT_START);return;
     }
-    if (lists.song == SONG_ONCE && !song.playing && !seq_counting()) {
-        song_top();                                     /* ((2.0, #47) SONG ONCE: from every track's first entry) */
-    } else if (song.playing || seq_counting()) {
-        transport_req = 2;
-    } else {
-        chain_top();                                    /* ((2.0, #44) a chain from its first part) */
-        transport_req = 1;
-    }
+    if (song.playing || seq_counting()) transport_request(TRANSPORT_STOP);
+    else start_arrangement();
 }
 
 /* live recording into the selected track now: the STEP page's key entry pauses meanwhile */
 static int live_rec_sel(void)
 {
-    return ((song.rec >> song.sel) & 1u) && (song.playing || transport_req == 1u || seq_counting());
+    return ((song.rec >> song.sel) & 1u) && (song.playing || transport_pending() == TRANSPORT_START || seq_counting());
 }
 
 /* (Undertow phase 5) SEQ > SONG's EDIT: the entry picked cleared, after its dialog (bank.c song_clear; stopped: it may
@@ -625,7 +359,7 @@ static void song_edit(void)
  * lane). OFF (the default): the cursor moves silently, as before */
 static void cursor_audition(void)
 {
-    if (PREVIEW_SET && !song.playing && !seq_counting() && transport_req != 1u && !ui.home && song.seq_mode &&
+    if (PREVIEW_SET && !song.playing && !seq_counting() && transport_pending() != 1u && !ui.home && song.seq_mode &&
         step_page(cur_page()->graph))
         aud_req = (uint16_t)((uint32_t)ui.cursor << 8 | (song.sel + 1u));
 }
@@ -1562,24 +1296,6 @@ static void edit_param(uint32_t slot, int32_t steps)
         tracks_edit(slot, steps);
         return;
     }
-    if (pg->graph == GR_BROWSE) {                         /* KNOB 1: one preset, KNOB 2: the next / previous engine */
-        if (slot == 0u) {
-            preset_step(steps);
-        } else if (slot == 1u) {
-            select_engine(eng_step_for(song.sel, TSEL->eng_req, steps));   /* ((Undertow phase 6) what the track may play) */
-        } else if (slot == 2u) {
-            preset_mark(steps > 0);
-        } else if (slot == 3u) {                          /* LIST: ALL, FAV, (Undertow phase 9) then the types (ui.c) */
-            uint32_t v = (uint32_t)clamp((int32_t)list_mode() + steps, 0, PT_N);
-            if (v != list_mode()) {
-                favorites.filter = v == 1u;
-                ui_ptag = (uint8_t)(v > 1u ? v - 1u : 0u);
-                ui.force = 1;
-                settings_later();                         /* (Undertow #197: not on every detent; ui.c) */
-            }
-        }
-        return;
-    }
 #if UNDERTOW_SLICE
     if (pg->graph == GR_SLICES && slot < 2u) {           /* SLICES: KNOB 1 the marker, 2 moves it (ui_slice.c) */
         if (slice_page_ok())                              /* (the engine changed before ui_draw left the page) */
@@ -1989,7 +1705,7 @@ static void presets_turn(int32_t s)
     const page_t *pg = cur_page();
     uint32_t g = pg->graph;
     const sheet_t *sheet = sheet_of(g);
-    if (ui.home || g == GR_BROWSE) {
+    if (ui.home) {
         pb_turn(s);
     } else if (step_page(g) || g == GR_FEEL) {
         if (roll_on() && ui.entry_open) {
@@ -2002,18 +1718,6 @@ static void presets_turn(int32_t s)
         edit_param(0, s);                                 /* KNOB 1's */
         ui.hot_col = 0;
         ui.hot_t = 40;
-    } else if (pg->fam == FAM_SEQ && g == GR_STEPS) {     /* ((2.0) PATTERN: DIR, PLAY's KNOB 3 before) */
-        track_t *t = TSEL;
-        t->p[P_DIR] = (int16_t)param_turn(track_desc(t, P_DIR), t->p[P_DIR], s);
-        motion_capture(t, P_DIR, t->p[P_DIR]);
-        ml_knob(t, P_DIR);
-    } else if (g == GR_DELAY || g == GR_FXDLY) {          /* ((2.5) GLO > DELAY, FX > DELAY: its MODE, as PATTERN's DIR) */
-        song.g[G_DMODE] = (int16_t)param_turn(&GP[G_DMODE], song.g[G_DMODE], s);
-    } else if (g == GR_INS) {                             /* ((2.5) FX > INSERT: its MIX, INSERT 2's page before; as DIR */
-        track_t *t = TSEL;                                /* (automation, MIDI LEARN), as fast as a knob */
-        t->p[P_IMIX] = (int16_t)param_turn(track_desc(t, P_IMIX), t->p[P_IMIX], accel(EN_PRESET, s, 127));
-        motion_capture(t, P_IMIX, t->p[P_IMIX]);
-        ml_knob(t, P_IMIX);
     } else if (sheet && sheet->pick) {
         sheet->pick(s);                                    /* DRUM-X sound or FM6 operator */
     } else if (g == GR_SLICES) {                          /* ((Undertow U4, F7) SLICES: KNOB 1's, the slice; was nothing) */
@@ -2049,6 +1753,7 @@ static void select_turn(int32_t s)
 /* the quick layers: ui_layer.c (included after this file) */
 static void layer_masks(void);
 static void layer_arm(uint32_t pressed, uint32_t now);
+static void layer_cancel_gesture(void);
 static uint32_t layer_held(void);
 static int layer_knobs_quiet(void);
 static uint32_t layer_gesture(uint32_t now, uint32_t combo);
@@ -2199,6 +1904,15 @@ static void shift_mark(void)
 }
 #include "ui_control_dispatch.c"
 #include "ui_generative.c"
+static unsigned control_gesture_context(void)
+{
+    if (ui.menu) return 256u + ui.menu;
+    if (ui.confirm) return 272u + ui.confirm;
+    if (name_on()) return 320u;
+    if (fr.on) return 321u;
+    if (pb.open) return 322u;
+    return 1u + (ui.home ? NPAGES : ui.page);
+}
 static void control_cancel_buttons(uint8_t *home_long)
 {
     control_suspend_buttons();
@@ -2255,13 +1969,22 @@ static void ui_input(void)
         pb_close(0);
         control_cancel_buttons(&home_long);
         if (((pressed >> panel.btn[B_PLAY]) & 1u) && (song.playing || seq_counting()))
-            transport_req = 2;                          /* (Undertow U1) .. but PLAY still stops the music */
+            transport_request(TRANSPORT_STOP);                          /* (Undertow U1) .. but PLAY still stops the music */
         goto gen_done;                                         /* (before the buttons' timers: no tap or hold after it) */
     }
     if (pb.open) notes = 0;                            /* audition keys go straight to the audio keyboard path */
-    pb_input(&pressed);
+    int browser_oct = pb_input(&pressed);
     if(gen_input(pressed,notes,now)){home_long=0;goto gen_done;}
     if(gn_ui.enter|gn_ui.play_at)pressed&=~(1u<<panel.btn[B_PLAY]);
+
+    unsigned gesture_context = control_gesture_context();
+    if (control_gesture_owner && control_gesture_owner != gesture_context) {
+        if (ui.home_t0) ui.home_t0 |= 2u;
+        if (ui.save_t0) ui.save_t0 |= 2u;
+        home_long = 0;
+        layer_cancel_gesture();
+    }
+    control_gesture_owner = (uint16_t)gesture_context;
 
     if (((pressed >> panel.btn[B_OCTUP]) & 1u) &&      /* ((1.3) MOMENTARY: OCT+ with LFO held: kept (no octave); (2.0, */
         (mom_keep(mom_down(), fx_map()) | (layer_open() == LAYER_PERF && throw_keep()))) {   /* D 2A) */
@@ -2332,7 +2055,7 @@ static void ui_input(void)
     layer_arm(pressed, now);
     layer_oct_open(pressed);                            /* (OCT± with a SET layer's button down: it opens now) */
     oct_context = control_oct_context();
-    oct = oct_taps(pressed, oct_context);
+    oct = browser_oct ? 0 : oct_taps(pressed, oct_context);
     oct = layer_oct(pressed, oct);                      /* (a SET layer's OCT-: put back) */
     layer_masks();                                      /* seq.c: keys pressed with a layer's button are its own */
     lay = layer_held();
@@ -2427,7 +2150,7 @@ static void ui_input(void)
         if (ui.save_t0)                                 /* SAVE does nothing */
             ui.save_t0 |= 2u;
         if (((pressed >> panel.btn[B_PLAY]) & 1u) && (song.playing || seq_counting()))
-            transport_req = 2;                          /* PLAY stops a transport started meanwhile (MIDI Start, the
+            transport_request(TRANSPORT_STOP);                          /* PLAY stops a transport started meanwhile (MIDI Start, the
                                                          * editor) so the name can be saved; it never starts one */
         ui.pg_down = 0;
         name_input(notes, oct);
@@ -2595,91 +2318,7 @@ gen_done:
 /* ---------------------------------------------------- panel setup --- */
 /* 30 s without input: give up and keep the old table (a stuck key cannot hang the boot). A piano key cancels at
  * any time: the keys are not part of what is taught, so one works whatever the buttons' table says */
-#define SETUP_IDLE_MS 30000u
-#define SETUP_GIVE_UP(t0) (fm1_ms - (t0) > SETUP_IDLE_MS || fm1_in.notes != 0u)
-static void setup_title(void)
-{
-    lcd_fill(0, 0, 240, 240, T_BG);
-    {   /* the title with its icon (the menu row's), centred together; M from y 8 as before */
-        const char *t = "HARDWARE CALIBRATION";
-        int32_t x = (240 - (16 + 6 + text_w(&AF_M, t))) / 2;
-        cv_begin(240, 24, T_BG);
-        GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H | AL_N(2), "calibration title centred");
-        GFX_HOOK_ALIGN(0, HEAD_MY + AF_M_CAP_Y, 0, HEAD_MY + AF_M_CAP_Y + AF_M_CAP_H, AL_V | AL_PASS,
-                       "header icon on its title's line");
-        cv_icon_mid(x, 12, 16, ICON_X_DOCTOR, T_THEME, T_BG);
-        cv_text(x + 22, HEAD_MY, &AF_M, t, T_TEXT);
-        cv_blit(0, 5);
-    }
-    draw_text_box(0, 32, 240, &AF_S, "teach each button and knob", T_MID, 1);   /* ((Undertow) the mockup's case) */
-    draw_text_box(0, 206, 240, &AF_S, "ANY KEY: CANCEL", T_DIM, 1);
-}
-static void setup_show(const char *what, const char *name)     /* "PRESS" / "TURN RIGHT", the control */
-{
-    draw_text_box(0, 80, 240, &AF_S, what, T_MID, 1);
-    draw_text_box(0, 100, 240, &AF_L, name, T_THEME, 1);
-}
-static void panel_setup(void)
-{
-    uint32_t i, used = 0, t0 = fm1_ms;
-    const panel_t old = panel;
-    setup_title();
-    while (control_buttons()) {                             /* wait for OCT-/OCT+ release */
-        fm1_wdt_feed();
-        if (SETUP_GIVE_UP(t0))
-            goto timeout;
-    }
-    fm1_input_edges(0);
-    for (i = 0; i < NB; i++) {
-        uint32_t p = 0, id;
-        setup_show("PRESS", B_NAME[i]);
-        t0 = fm1_ms;
-        while (!(p & ~used)) {
-            fm1_wdt_feed();
-            p |= fm1_input_edges(0);
-            if (SETUP_GIVE_UP(t0))
-                goto timeout;
-        }
-        for (id = 0; id < FM1_NBTN; id++)
-            if (((p & ~used) >> id) & 1u)
-                break;
-        panel.btn[i] = (uint8_t)id;
-        used |= 1u << id;
-    }
-    used = 0;
-    for (i = 0; i < NE; i++) {
-        uint32_t e;
-        int32_t st = 0;
-        setup_show("TURN RIGHT", E_NAME[i]);
-        for (e = 0; e < FM1_NENC; e++)
-            fm1_enc_take(e);
-        t0 = fm1_ms;
-        for (;;) {
-            fm1_wdt_feed();
-            if (SETUP_GIVE_UP(t0))
-                goto timeout;
-            for (e = 0; e < FM1_NENC; e++)
-                if (!((used >> e) & 1u) && (st = fm1_enc_take(e)) != 0)
-                    break;
-            if (e < FM1_NENC)
-                break;
-        }
-        panel.enc[i] = (uint8_t)e;
-        panel.dir[i] = (int8_t)(st > 0 ? 1 : -1);
-        used |= 1u << e;
-        fm1_delay_ms(300);
-        fm1_enc_take(e);
-    }
-    panel.magic = PANEL_MAGIC;
-    lcd_fill(0, 0, 240, 240, T_BG);
-    ui.force = 1;
-    return;
-timeout:
-    panel = old;
-    lcd_fill(0, 0, 240, 240, T_BG);
-    ui.force = 1;
-    ui_message("SETUP CANCELLED");
-}
+#include "ui_calibration.c"
 
 #include "ui_dx.c"                                      /* (Undertow phase 7, 8) EDIT > SOUND: the DRUM-X sound sheet */
 #include "ui_fm6.c"                                     /* (FM6 LAB) EDIT > OPERATOR, ALL OPS: FM6's patch */

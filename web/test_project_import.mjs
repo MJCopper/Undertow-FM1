@@ -7,11 +7,12 @@ import * as Project from './fm1project.js';
 import {crc32,unpack7} from './fm1binary.js';
 const files=fs.readdirSync(new URL('../projects/',import.meta.url)).filter(n=>n.endsWith('.undertow-project.json'));
 const current=JSON.parse(fs.readFileSync(new URL('../projects/'+files[0],import.meta.url)));
+const targetMeta=process.argv[2]?JSON.parse(fs.readFileSync(process.argv[2],'utf8')):current;
 const oldCompat=[1,54,1,46,1,47,1,5,0,28,101,103,47,2];
 const legacy=file=>({...structuredClone(file),firmware:'v2.7.2',compat:[...oldCompat],engines:file.engines.map((name,i)=>i===4?'-':name)});
 const r14=(a,p)=>a[p]|a[p+1]<<7,r32=(a,p)=>(a[p]|a[p+1]<<7|a[p+2]<<14|a[p+3]<<21|a[p+4]<<28)>>>0;
 class Device {
-  constructor(compat=current.compat){this.compat=compat;this.info={engines:current.engines,projectSlots:20,projectFiles:true};this.active=false;this.writes=[];this.validated=[];this.frames=[];}
+  constructor(compat=current.compat,engines=current.engines){this.compat=compat;this.info={engines,projectSlots:20,projectFiles:true};this.active=false;this.writes=[];this.validated=[];this.frames=[];}
   async request([cmd,a]){
     assert.equal(cmd,Project.PROJECT_COMMAND);this.frames.push(a.slice());const [op,kind,id]=a;
     if(op===0){assert(!this.active);this.active=true;return [0,0,...this.compat,...new Array(12+64+32).fill(0),1,0];}
@@ -53,6 +54,18 @@ assert.equal(rejected.writes.length,0);assert(!rejected.active);
 const changedTarget=new Device();changedTarget.info.engines=[...current.engines];changedTarget.info.engines[8]='UNKNOWN';
 await assert.rejects(()=>Project.prepareProjectImport(r=>changedTarget.request(r),changedTarget.info,legacy(current),0),/matching firmware/);assert.equal(changedTarget.writes.length,0);
 console.log(`Project imports: ${files.length} current and ${files.length} original downloads passed; unknown layouts refused without writes`);
+if(process.argv[2]){
+  for(const name of files){
+    const target=new Device(targetMeta.compat,targetMeta.engines);
+    const file=JSON.parse(fs.readFileSync(new URL('../projects/'+name,import.meta.url)));
+    const plan=await Project.prepareProjectImport(r=>target.request(r),target.info,file,19);
+    await plan.commit();
+    assert.equal(target.writes.at(-1).kind,0);
+    assert.equal(target.writes.at(-1).id,19);
+    assert(!target.active);
+  }
+  console.log(`Project imports: all ${files.length} shipped files import on the current target layout`);
+}
 
 // Execute the actual file-input and confirmation handlers with a tiny DOM adapter.
 const html=fs.readFileSync(new URL('./editor.html',import.meta.url),'utf8');

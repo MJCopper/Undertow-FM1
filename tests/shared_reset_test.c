@@ -4,7 +4,7 @@
 #include "backup_test.c"
 static int store_is_empty(void)
 {
-    for (uint32_t off=FL_SLOT_LO; off<FL_GLOB_HI; off++) {
+    for (uint32_t off=FL_DATA_LO; off<FL_GLOB_HI; off++) {
         if (!FL_STORE_OK(off,1) || ((off>=FL_LAYOUT_TAG_OFF && off<FL_LAYOUT_TAG_OFF+4)||(off>=FL_LAYOUT_TAG2_OFF && off<FL_LAYOUT_TAG2_OFF+4))) continue;
         if(nor[off]!=255)return 0;
     }
@@ -22,6 +22,11 @@ int main(void)
     static uint8_t saved[sizeof nor];memcpy(saved,nor,sizeof nor);uint32_t before=erases;
     persist_boot();
     bad+=check("subsequent boot preserves new-layout data without erasing",flash_ok&&erases==before&&!memcmp(nor,saved,sizeof nor));
+    reset();boot_jedec=0x856014u;
+    {uint32_t old=0x35535455u;memcpy(nor+FL_LAYOUT_TAG_OFF,&old,4);memcpy(nor+FL_LAYOUT_TAG2_OFF,&old,4);}
+    nor[FL_SLOT_LO]=42;persist_boot();
+    bad+=check("previous layout is reset before allocating its sectors to samples",
+               flash_ok&&nor[FL_SLOT_LO]==255&&store_is_empty());
     reset();boot_jedec=0x856014u;erase_error=1;persist_boot();
     bad+=check("failed reset does not publish an owner marker",!flash_ok&&nor[FL_LAYOUT_TAG_OFF]==255);
     erase_error=0;persist_boot();bad+=check("reset retries after an interrupted erase",flash_ok&&store_is_empty());

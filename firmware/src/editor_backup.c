@@ -1,31 +1,32 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 
-static const uint8_t ED_BK_IDS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-                                      29, 30, 31, 32, 33, 34
-#if PROJECT_SLOTS > 4
-                                      ,10, 11, 12, 13, 14, 15, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44
-#endif
-#if PS_ENABLED
-                                      ,45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107
-#endif
-};
+#define ED_BK_N (29u + (PROJECT_SLOTS > 4u ? 16u : 0u) + (PS_ENABLED ? PS_SECTORS : 0u))
+static unsigned ed_bk_index(unsigned i) { return i < 10u ? i : i < 29u ? i + 6u : i < 35u ? i - 19u : i; }
 #define ED_BK_PROJECT(id) (((id) >= 2u && (id) <= 5u) || (PROJECT_SLOTS > 4u && (((id) >= 10u && (id) <= 15u) || ((id) >= 35u && (id) <= 44u))))
 static uint32_t ed_bk_slot(uint32_t id) { return id <= 5u ? id - 2u : id <= 15u ? id - 6u : id - 25u; }
-#define ED_BK_PATTERN_STORE(id) (PS_ENABLED && (id)>=45u && (id)<45u+PS_RECORDS/4u)
+#define ED_BK_PATTERN_STORE(id) (PS_ENABLED && (id)>=45u && (id)<45u+PS_SECTORS)
 #define ED_BK_SAMPLE(id) (UNDERTOW_USER_SAMPLES && (id) == 32u)
 #define ED_BK_RESERVED(id) ((!UNDERTOW_USER_SAMPLES && (id) == 32u) || (id) == 33u || (id) == 34u)
 #define ED_BK_BANK(id) ((id) >= 16u && (id) < 32u)   /* (Undertow) the pattern bank's chunks */
-#define ED_BK_N ((uint32_t)sizeof ED_BK_IDS)
 #define ED_BK_MAX ((uint32_t)sizeof proj_wire_u.raw)
 #define ED_BK_RAW (proj_wire_u.raw)  /* reuse the existing serialized main-loop scratch */
 _Static_assert(sizeof proj_wire_u.raw >= sizeof(upf_t), "backup staging");
 static sks_t ed_bk_settings;
 static uint8_t ed_bk_valid, ed_bk_put, ed_bk_id, ed_bk_gen;
 static uint32_t ed_bk_len, ed_bk_crc, ed_bk_pos, ed_bk_ms, ed_bk_usb;
+static int ed_bk_read_error(uint32_t id)
+{
+#if UNDERTOW_ONDEMAND_FM6 && UNDERTOW_FLASH && !BOARD_SMK37
+    return (id == 6u || id == 7u || id == 9u) && up_fault;
+#else
+    (void)id;
+    return 0;
+#endif
+}
 /* Lease owner 2 blocks panel/MIDI edits while a complete restore replaces records. */
 static void ed_bk_release(int failed){
- if(project_transfer_busy==2){project_transfer_busy=0;if(failed&&PS_ENABLED){(void)ps_select(0);ui_message("RESTORE INCOMPLETE");}}
+ if(project_transfer_busy==2){project_transfer_busy=0;ps_restore_end();if(failed&&PS_ENABLED){(void)ps_select(0);ui_message("RESTORE INCOMPLETE");}}
 }
 static void ed_bk_poll(void){
  if(project_transfer_busy==2&&(usb.resets!=ed_bk_usb||fm1_ms-ed_bk_ms>15000u)){ed_bk_put=0;ed_bk_release(1);}
@@ -57,14 +58,33 @@ static const uint8_t *ed_bk_object(uint32_t id, uint32_t *len)
         return (const uint8_t *)proj_at(ed_bk_slot(id));
     }
     if (id == 6u || id == 7u) {
+#if UP_CATALOGUE
+        up_bank_t *bank = (up_bank_t *)ED_BK_RAW;
+        bank->magic = UP_BANK_MAGIC;
+        bank->rsize = sizeof(up_rec_t);
+        bank->nslot = UP_PER_BANK;
+        for (unsigned i = 0; i < UP_PER_BANK; i++) {
+            bank->r[i] = *up_rec((id-6u)*UP_PER_BANK + i);
+            if (up_fault) return 0;
+        }
+        *len = sizeof *bank;
+        return ED_BK_RAW;
+#else
         if (up_bank[id - 6u].magic == UP_BANK_MAGIC) *len = sizeof up_bank[0];
         return (const uint8_t *)&up_bank[id - 6u];
+#endif
     }
     if (id == 8u)                                   /* the retired FM6 patch bank: always empty */
         return ED_BK_RAW;
     if (id == 9u) {                                 /* the user presets' FM6 patches */
+#if UNDERTOW_ONDEMAND_FM6 && UNDERTOW_FLASH && !BOARD_SMK37
+        if (upf_export((upf_t *)ED_BK_RAW)) return 0;
+        *len = sizeof(upf_t);
+        return ED_BK_RAW;
+#else
         if (upf_valid(&upf)) *len = sizeof upf;
         return (const uint8_t *)&upf;
+#endif
     }
     if(ED_BK_PATTERN_STORE(id)){
 #if PS_ENABLED
@@ -82,6 +102,9 @@ static uint32_t ed_bk_capture(void)
 {
     if(project_transfer_busy==1)return 3;
     ed_bk_release(0);
+#if UNDERTOW_FLASH
+    if(up_fault)return 4;
+#endif
     if (ed_flash_stop()) return 3;
     if(PS_ENABLED&&ps_ensure())return 4;
     if(keep_all())return 4;                         /* (phase 5) the tracks' patterns written: the chunks hold them */
@@ -120,6 +143,8 @@ static uint32_t ed_bk_commit(void)
     }
     if (ed_bk_id == 0u || (ED_BK_PROJECT(ed_bk_id))) {
         if (ed_bk_len && !proj_import(&proj_scratch, raw, (int)ed_bk_len)) return 2;
+        if (ed_bk_len && PS_ENABLED && ps_restore_project(raw)) return 2;
+        if (ed_bk_len && !proj_import(&proj_scratch, raw, (int)ed_bk_len)) return 2;
         if (ed_bk_len) {
             const proj_fmt_t *f = proj_fmt_of(raw, (int)ed_bk_len);   /* ranges */
             proj_bound(&proj_scratch);
@@ -152,16 +177,58 @@ static uint32_t ed_bk_commit(void)
         if (ed_bk_len && (ed_bk_len != sizeof *p || p->magic != UP_BANK_MAGIC ||
             p->rsize != sizeof(up_rec_t) || p->nslot != UP_PER_BANK)) return 2;
         /* Unknown record versions remain inert bytes, preserving future/older bank data. */
+#if UNDERTOW_FLASH && !BOARD_SMK37
+        if (!flash_ok || up_fault) return 4;
+        for (uint32_t i = 0; i < UP_PER_BANK; i++) {
+            const up_rec_t *r = ed_bk_len ? &p->r[i] : 0;
+            if (r) {
+                const uint8_t *bytes = (const uint8_t *)r;
+                uint32_t n = 0;
+                while (n < sizeof *r && !bytes[n]) n++;
+                if (n == sizeof *r) r = 0;
+            }
+            if (up_put((ed_bk_id - 6u) * UP_PER_BANK + i, r) != 0) return 4;
+        }
+        sync_reload = 1; ui.force = 1;
+        return 0;
+#else
         obj = OBJ_UPRESET0 + ed_bk_id - 6u;
+#endif
     } else if (ed_bk_id == 8u) {                    /* reserved archive object: only empty is current */
         if (!ed_bk_len) return 0;
         return 2;
     } else if (ed_bk_id == 9u) {                    /* the user presets' FM6 patches (0: none) */
         const upf_t *u = (const upf_t *)raw;
         if (ed_bk_len && (ed_bk_len != sizeof *u || !upf_valid(u) || (u->used >> (UP_SLOTS - 1u) >> 1))) return 2;
+#if UNDERTOW_FLASH
+        if (up_fault) return 4;
+#endif
+#if UNDERTOW_FLASH && !BOARD_SMK37
+        if (!flash_ok) return 4;
+#if UNDERTOW_ONDEMAND_FM6
+        for (uint32_t k = 0; k < UP_SLOTS; k++) {
+            if (!upf_fm6(k)) continue;
+            const uint8_t *pk = ed_bk_len && (u->used & (1u << k)) &&
+                                u->e[k].tag == upf_tag(up_rec(k)) ? u->e[k].pk : 0;
+            if (upj_store(k, up_rec(k), pk)) return 4;
+        }
+#else
+        for (uint32_t k = 0; k < UP_SLOTS; k++) {
+            if (!upf_fm6(k)) { upf.used &= ~(1u << k); continue; }
+            const uint8_t *pk = ed_bk_len && (u->used & (1u << k)) &&
+                                u->e[k].tag == upf_tag(up_rec(k)) ? u->e[k].pk : 0;
+            if (upj_store(k, up_rec(k), pk)) return 4;
+            upf.used &= ~(1u << k);
+            if (pk) { upf.e[k] = u->e[k]; upf.used |= 1u << k; }
+        }
+#endif
+        sync_reload = 1; ui.force = 1;
+        return 0;
+#else
         if (ed_bk_len) memcpy(&upf, raw, sizeof upf); else upf_empty();
         sync_reload = 1; ui.force = 1;
-        return upf_save() == 2 ? 4u : 0u;           /* (a failed write keeps the restored RAM copy) */
+        return upf_save(0) == 2 ? 4u : 0u;
+#endif
     } else if (ED_BK_BANK(ed_bk_id)) {              /* (Undertow) a bank chunk: every pattern checked, then written */
         if (!bank_chunk_ok(raw, ed_bk_len)) return 2;
         sync_reload = 1; ui.force = 1;
@@ -188,11 +255,13 @@ static uint32_t ed_bk_commit(void)
         if (usb_level_migrate())
             settings_save();
         usb_level_apply();
+#if !UP_CATALOGUE
     } else {
         uint32_t b = ed_bk_id - 6u;
         memset(&up_bank[b], 0, sizeof up_bank[b]);
         if (ed_bk_len) memcpy(&up_bank[b], raw, ed_bk_len);
         up_bank_check(b, (int)ed_bk_len); up_gen++;
+#endif
     }
     sync_reload = 1; ui.force = 1;
     return 0;
@@ -216,12 +285,13 @@ static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
             ((a[1] == 6u || a[1] == 7u) && len && len != sizeof(up_bank_t)) ||
             (a[1] == 8u && len) ||
             (a[1] == 9u && len && len != sizeof(upf_t)) ||
-            (ED_BK_BANK(a[1]) && len && len != BK_LEN) || (ED_BK_PATTERN_STORE(a[1]) && len != 3680u)) return 1;
+            (ED_BK_BANK(a[1]) && len && len != BK_LEN) || (ED_BK_PATTERN_STORE(a[1]) && !len)) return 1;
         if (ed_flash_stop()) return 3;
         if (ED_BK_SAMPLE(a[1]) && ed_smp_erase(0, 0)) return 4;
         ed_bk_valid = 0; ed_bk_put = 1; ed_bk_id = a[1]; ed_bk_len = len; ed_bk_gen = ++proj_wire_gen;
         ed_bk_crc = ed_bk_r32(a + 7); ed_bk_pos = 0;
         ed_bk_usb = usb.resets; ed_bk_ms = fm1_ms;project_transfer_busy=2;
+        if (ED_BK_PATTERN_STORE(a[1])) ps_restore_begin();
         return 0;
     }
     if (!ed_bk_put || ed_bk_id != a[1] || ed_bk_usb != usb.resets || fm1_ms - ed_bk_ms > 15000u ||
@@ -249,11 +319,15 @@ static int ed_backup_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     if (cmd == ED_BACKUP_LIST) {
         uint32_t rc = n ? 1u : ed_bk_capture();
-        ed_b(1); ed_b(rc); ed_b(rc ? 0u : ED_BK_N);
+        uint32_t start = ed_n;
+        ed_b(PS_ENABLED ? 5 : 1); ed_b(rc); ed_b(rc ? 0u : ED_BK_N);
         if (!rc) for (uint32_t i = 0; i < ED_BK_N; i++) {
-            uint32_t len;
-            const uint8_t *p = ed_bk_object(ED_BK_IDS[i], &len);
-            ed_b(ED_BK_IDS[i]); ed_bk_u32(len); ed_bk_u32(st_crc32(p, len));
+            uint32_t len, id = ed_bk_index(i);
+            const uint8_t *p = ed_bk_object(id, &len);
+            if ((ED_BK_PATTERN_STORE(id) && !p) || ed_bk_read_error(id)) {
+                ed_n = start; ed_b(PS_ENABLED ? 5 : 1); ed_b(4); ed_b(0); ed_bk_valid = 0; return 1;
+            }
+            ed_b(id); ed_bk_u32(len); ed_bk_u32(st_crc32(p, len));
             fm1_wdt_feed();
         }
         return 1;
@@ -262,7 +336,8 @@ static int ed_backup_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         uint32_t len = 0, off = n >= 6u ? ed_bk_r32(a + 1) : 0u;
         uint32_t count = n == 8u ? (uint32_t)a[6] | (uint32_t)a[7] << 7 : 0u;
         const uint8_t *p = n ? ed_bk_object(a[0], &len) : 0;
-        uint32_t rc = (!ed_bk_valid || ed_bk_usb != usb.resets || (n && !a[0] && ed_bk_gen != proj_wire_gen)) ? 5u : transport_busy() ? 3u :
+        uint32_t rc = (!ed_bk_valid || ed_bk_usb != usb.resets || (n && !a[0] && ed_bk_gen != proj_wire_gen)) ? 5u :
+            (n && ed_bk_read_error(a[0])) ? 4u : transport_busy() ? 3u :
             n != 8u || a[5] > 15u || !p || !count || count > 256u || off > len || count > len - off ? 1u : 0u;
         ed_b(n ? a[0] : 127u); ed_b(rc); ed_bk_u32(off); ed_b(rc ? 0u : count & 127u); ed_b(rc ? 0u : count >> 7);
         if (!rc) ed_bk_pack(p + off, count);

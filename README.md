@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo/undertow-logo.svg" alt="Undertow" width="520"></p>
 
-# Undertow 1.4
+# Undertow 1.5
 
 Turn your **M-VAVE FM-1** into a six-track groovebox. Create beats and melodies, shape your sounds, and perform live variations with the keyboard and four knobs.
 
@@ -23,7 +23,9 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 
 **SELECT** adjusts tempo and **ALGORITHM** selects a track. **OCT− / OCT+** shows the Performance guides.
 
-Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound. **ALGORITHM** also changes category while browsing and returns to track selection when the browser closes. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Favorites and User are available alongside instrument categories.
+Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound. **ALGORITHM** also changes category while browsing and returns to track selection when the browser closes. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Inside the browser, K1 previews sounds, K2 filters engines, K3 marks or removes favourites and K4 filters the list. Changing filters or favourites pauses automatic loading. Set K2 and K4 to ALL to clear filters.
+
+**SELECT** moves between rows on grouped editors. The white edge marks the row controlled by the four coloured knobs. Tap the family button to skip to the next page. See the [panel guide](docs/FM1-UI.md) for the new control locations.
 
 Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 

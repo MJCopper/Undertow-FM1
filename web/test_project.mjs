@@ -128,6 +128,11 @@ const withUnused=await exportProject(owned.request,owned.info,20);assert(withUnu
 const unusedTarget=new Device({clean:true,local:true});await(await prepareProjectImport(unusedTarget.request,unusedTarget.info,withUnused,0)).commit();
 assert(unusedTarget.slotPatterns.get(1).has(9));assert.equal(unusedTarget.slotPatterns.get(1).size,3);
 console.log('project: unused owned patterns and their local numbers survive export/import');
+extra.set([83,80,76,51],2984);extra[2976+7]|=0x80;extra[2988+63]=0;
+owned.slotPatterns.get(20).set(63,bytes(fixture.pattern));seal(extra);
+const highKey=await exportProject(owned.request,owned.info,20);
+assert(highKey.pool.includes(63));assert(readProjectFile(highKey).patterns.has(63));
+console.log('project: unused pattern with a nine-bit key exports');
 console.log('project web tests passed');
 
 // Samples are real project dependencies: export, preflight capacity, reuse and commit ordering.

@@ -3,7 +3,7 @@
  * 57 01 caps (bit 0 TRANSPORT, bit 1 PROJ_NAME; bits 2..4 editor_song.c's). Included by editor.c.
  *   TRANSPORT: [op] 1 PLAY (playing: nothing), 2 STOP, 3 RESTART (from the top), 4 REC (the selected track armed or not,
  *     as its button: ui_input.c rec_tap) -> rc, playing, counting in, the request the audio has yet to take (seq.c
- *     transport_req: 1 start, 2 stop, 3 restart), the armed tracks, the selected track. No op: the state.
+ *     transport_pending(): 1 start, 2 stop, 3 restart), the armed tracks, the selected track. No op: the state.
  *   PROJ_NAME: [op 1 SAVE AS / 2 RENAME / 3 CLEAR, slot, name (0..12 of 32..126, upper-cased; its 0 optional)] -> op, rc (0 done,
  *     1 refused: playing, patterns full, an empty slot; 2 failed), the music's slot (127 none), changed since, its
  *     name, then each slot: used, its name. CLEAR takes exactly [3, slot]. A write stops the transport first (ed_flash_stop) */
@@ -42,18 +42,14 @@ static int ed_project_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
     if (cmd == ED_TRANSPORT) {
         if (n && a[0] == 4u)
             rec_tap();
-        else if (n && a[0] == 1u && !song.playing && !seq_counting() && lists.song == SONG_ONCE)
-            song_top();                                /* ((2.0) as the panel's PLAY: SONG ONCE from the top, */
-        else if (n && a[0] == 1u && !song.playing && !seq_counting()) {
-            chain_top();                               /* a chain from its first part) */
-            transport_req = 1;
-        }
+        else if (n && a[0] == 1u && !song.playing && !seq_counting())
+            start_arrangement();
         else if (n && a[0] >= 2u && a[0] <= 3u)
-            transport_req = (uint8_t)a[0];
+            transport_request((transport_command_t)a[0]);
         ed_b(0);
         ed_b(song.playing != 0u);
         ed_b(seq_counting() != 0);
-        ed_b(transport_req);
+        ed_b(transport_pending());
         ed_b(song.rec & 127u);
         ed_b(song.sel);
         return 1;

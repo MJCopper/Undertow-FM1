@@ -16,13 +16,15 @@
  * contour; the part's noise once a block. */
 #define ENGI_FMINI 16u
 #define FMINI_POLY 4
-#define FG_SIZE 32u
 #define FMINI_NFACTORY 200u
+#define FMINI_NSLOT 192u
 
 enum {                           /* the patch's bytes (FMini-1's) */
-    FG_R1, FG_R2, FG_R3, FG_W1, FG_W2, FG_W3, FG_F2, FG_F3, FG_L1, FG_L2, FG_L3, FG_LN, FG_SW1, FG_SW2, FG_TUNE, FG_MMIX,
-    FG_KBD, FG_GLID, FG_DC2L, FG_DC2H, FG_DC3L, FG_DC3H, FG_BPML, FG_BPMH, FG_NUM
+    FG_RW1, FG_RW2, FG_RW3, FG_L1, FG_L2, FG_L3, FG_LN, FG_SW1, FG_SW2, FG_TUNE, FG_MMIX,
+    FG_KBD, FG_DC2L, FG_DC2H, FG_DC3L, FG_DC3H, FG_NUM
 };
+/* Keep only fields used by this engine; the source initializer still carries FMini-1's other fields. */
+#define FG_SIZE FG_NUM
 enum { FS_O1 = 1, FS_O2 = 2, FS_O3 = 4, FS_NZ = 8, FS_PINK = 16, FS_MOSC = 32, FS_MFLT = 64 };   /* FG_SW1 */
 enum { FMS_GLIDE = 1, FMS_SQR = 2 };                                                              /* FG_SW2 */
 
@@ -32,8 +34,9 @@ static int32_t fmini_det(const uint8_t *g, uint32_t lo)
     return g[lo + 1] & 8 ? -m : m;
 }
 
+#define FMINI_RW(r, w) ((r) | (w) << 3 | 0u * sizeof(char[(r) >= 0 && (r) <= 7 && (w) >= 0 && (w) <= 7 ? 1 : -1]))
 #define FGP(r1, r2, r3, w1, w2, w3, f2, f3, l1, l2, l3, ln, s1, s2, tn, mm, kb, gl, d2l, d2h, d3l, d3h, bl, bh) \
-    {r1, r2, r3, w1, w2, w3, f2, f3, l1, l2, l3, ln, s1, s2, tn, mm, kb, gl, d2l, d2h, d3l, d3h, bl, bh}
+    {FMINI_RW(r1, w1), FMINI_RW(r2, w2), FMINI_RW(r3, w3), l1, l2, l3, ln, s1, s2, tn, mm, kb, d2l, d2h, d3l, d3h}
 #define ALLO (FS_O1 | FS_O2 | FS_O3)
 
 typedef struct {                 /* (FMini-1's per-patch extras: the table is in the header, not used here) */
@@ -44,6 +47,7 @@ typedef struct {                 /* (FMini-1's per-patch extras: the table is in
 #include "fmini/eng_fmini_filter.h"
 #undef PAT
 #undef FGP
+#undef FMINI_RW
 
 static int32_t fmini_nst[NTRK] = {0x2F6E2B1, 0x1A2B3C5, 0x3C4D5E7, 0x0F1E2D3, 0x2468ACE, 0x13579BD};
 static int32_t fmini_pk[NTRK][3];
@@ -55,7 +59,6 @@ static struct { int32_t cut, resonance, trim; } fmini_coeff[NTRK];
 
 /* SLOT: a stored value is -64..127 (SID records: value + 64 in a byte to 191), so the patch is SLOT + 64: 192 of the
  * 200, FMini-1's last eight (FX: SPACESHIP .. SUB DROP) left out; shown 000 .. 191 (F_SLOT) */
-#define FMINI_NSLOT 192u
 static const uint8_t *fmini_g(const track_t *t) { return FMINI_FACTORY[(uint32_t)clamp(t->p[P_E7] + 64, 0, FMINI_NSLOT - 1)]; }
 
 static void fmini_block(track_t *t)
@@ -284,18 +287,18 @@ static void fmini_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         dr2 = d2 >> 8;
         dr3 = (d1 - d2) >> 9;
     }
-    inc1 = cents_inc(clamp(p16 + fmini_range16(g[FG_R1]), 0, 2047), dr1, fine);
-    inc2 = cents_inc(clamp(p16 + fmini_range16(g[FG_R2]), 0, 2047), fmini_det(g, FG_DC2L) + dr2, fine);
-    inc3 = cents_inc(clamp(p16 + fmini_range16(g[FG_R3]), 0, 2047), fmini_det(g, FG_DC3L) + dr3, fine);
+    inc1 = cents_inc(clamp(p16 + fmini_range16(g[FG_RW1] & 7u), 0, 2047), dr1, fine);
+    inc2 = cents_inc(clamp(p16 + fmini_range16(g[FG_RW2] & 7u), 0, 2047), fmini_det(g, FG_DC2L) + dr2, fine);
+    inc3 = cents_inc(clamp(p16 + fmini_range16(g[FG_RW3] & 7u), 0, 2047), fmini_det(g, FG_DC3L) + dr3, fine);
     if (sw & FS_O1) l1 = (int32_t)(g[FG_L1] * g[FG_L1] * 2);
     if (sw & FS_O2) l2 = (int32_t)(g[FG_L2] * g[FG_L2] * 2);
     if (sw & FS_O3) l3 = (int32_t)(g[FG_L3] * g[FG_L3] * 2);
     if (sw & FS_NZ) ln = (int32_t)(g[FG_LN] * g[FG_LN] * 2);
     for (i = 0; i < n; i++)
         mix[i] = 0;
-    if (l1) fmini_wave(g[FG_W1], &ph0, inc1, l1, mix, n); else ph0 += inc1 * n;
-    if (l2) fmini_wave(g[FG_W2], &ph1, inc2, l2, mix, n); else ph1 += inc2 * n;
-    if (l3) fmini_wave(g[FG_W3], &ph2, inc3, l3, mix, n); else ph2 += inc3 * n;
+    if (l1) fmini_wave(g[FG_RW1] >> 3, &ph0, inc1, l1, mix, n); else ph0 += inc1 * n;
+    if (l2) fmini_wave(g[FG_RW2] >> 3, &ph1, inc2, l2, mix, n); else ph1 += inc2 * n;
+    if (l3) fmini_wave(g[FG_RW3] >> 3, &ph2, inc3, l3, mix, n); else ph2 += inc3 * n;
     if (ln)
         for (i = 0; i < n; i++)
             mix[i] += mulq15(fmini_nbuf[tr][i], ln);

@@ -10,7 +10,7 @@ typedef struct {
 _Static_assert(NE < 8, "encoder roles must fit the foreground read mask");
 static uint8_t control_reads;
 static uint32_t control_button_state, control_button_blocked;
-static uint16_t control_page_owner;
+static uint16_t control_page_owner, control_gesture_owner;
 
 static uint32_t control_buttons(void)
 {

@@ -6,9 +6,12 @@ import { crc32, pack7, formatMatches, validateSampleImage } from './fm1binary.js
 const BANK_IDS = Array.from({ length: 16 }, (_, i) => 16 + i);
 const LEGACY_BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...BANK_IDS, 32, 33, 34];
 const EXTENDED_BACKUP_IDS = [...LEGACY_BACKUP_IDS, 10, 11, 12, 13, 14, 15, ...Array.from({length:10},(_,i)=>35+i)];
-const PATTERN_STORE_IDS=Array.from({length:63},(_,i)=>45+i);
+const PREVIOUS_PATTERN_STORE_IDS=Array.from({length:58},(_,i)=>45+i);
+const PATTERN_STORE_IDS=Array.from({length:62},(_,i)=>45+i);
+const PREVIOUS_BACKUP_IDS=[...EXTENDED_BACKUP_IDS,...PREVIOUS_PATTERN_STORE_IDS];
 export const BACKUP_IDS=[...EXTENDED_BACKUP_IDS,...PATTERN_STORE_IDS];
-const backupIds=n=>n===LEGACY_BACKUP_IDS.length?LEGACY_BACKUP_IDS:n===EXTENDED_BACKUP_IDS.length?EXTENDED_BACKUP_IDS:BACKUP_IDS;
+const backupIds=n=>n===LEGACY_BACKUP_IDS.length?LEGACY_BACKUP_IDS:n===EXTENDED_BACKUP_IDS.length?EXTENDED_BACKUP_IDS:
+  n===PREVIOUS_BACKUP_IDS.length?PREVIOUS_BACKUP_IDS:BACKUP_IDS;
 const retired = id => id===33 || id===34;
 const sample = id => id===32;
 export const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
@@ -37,8 +40,13 @@ function bkCheck(rc) {
   if (rc) throw new Error(({ 1: "Invalid archive object", 2: "Archive data failed validation", 3: "Stop playback first", 4: "Flash write failed", 5: "Start a fresh backup" })[rc] || `Archive error ${rc}`);
 }
 export function bkManifest(a) {
-  if (a[0] !== 1) throw new Error("Unsupported archive protocol");
+  if (a[0] !== 1 && a[0] !== 2 && a[0] !== 3 && a[0] !== 4 && a[0] !== 5) throw new Error("Unsupported archive protocol");
   bkCheck(a[1]);
+  if (a[2] === 93 || a[2] === 108 || a[2] > BACKUP_IDS.length || (a[2] === 107 && a[0] !== 5) ||
+      (a[0] === 5 && a[2] !== BACKUP_IDS.length) || (a[0] === 4 && a[2] !== PREVIOUS_BACKUP_IDS.length))
+    throw new Error("This device uses a previous storage layout. Import portable project files instead.");
+  if (a[0] !== 1 && a[2] !== BACKUP_IDS.length && a[2] !== PREVIOUS_BACKUP_IDS.length)
+    throw new Error("Unsupported archive layout");
   const ids = backupIds(a[2]);
   if (a[2] !== ids.length || a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
   return ids.map((id, i) => {
@@ -50,13 +58,110 @@ export function bkManifest(a) {
   });
 }
 const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+function checkPatternArchive(objects) {
+  const keys = new Set(), recordSize = 888, compactMax = 471;
+  for (const object of objects) {
+    if (!PATTERN_STORE_IDS.includes(object.id)) continue;
+    const b = object.bytes;
+    if (!b.length || b[0] !== 2) throw new Error("Invalid pattern archive sector");
+    let at = 1, occupied = 0;
+    while (at < b.length) {
+      if (b.length - at < 8) throw new Error("Invalid pattern archive record");
+      const packedKey = b[at] | b[at + 1] << 8, key = packedKey & 511, slot = packedKey >>> 9;
+      const length = b[at + 2] | b[at + 3] << 8, units = length === recordSize ? 2 : 1;
+      at += 8;
+      const mask = ((1 << units) - 1) << slot;
+      if ((packedKey & 0xf000) || !key || slot + units > 8 || !length ||
+          (length > compactMax && length !== recordSize) || length > b.length - at ||
+          (occupied & mask) || keys.has(key)) throw new Error("Invalid pattern archive record");
+      occupied |= mask; keys.add(key);
+      const record = new Uint8Array(recordSize);
+      if (length === recordSize) record.set(b.subarray(at, at + length));
+      else {
+        let i = at, out = 0, end = at + length;
+        while (i < end) {
+          const token = b[i++], count = (token & 127) + 1;
+          if (count > recordSize - out) throw new Error("Invalid pattern archive encoding");
+          if (!(token & 128)) {
+            if (count > end - i) throw new Error("Invalid pattern archive encoding");
+            record.set(b.subarray(i, i + count), out); i += count;
+          }
+          out += count;
+        }
+        if (out !== recordSize) throw new Error("Invalid pattern archive encoding");
+      }
+      let i = 0, encoded = 0;
+      while (i < recordSize && encoded <= compactMax) {
+        let zeros = 0;
+        while (zeros < 128 && i + zeros < recordSize && !record[i + zeros]) zeros++;
+        if (zeros >= 2) { encoded++; i += zeros; continue; }
+        const start = i++;
+        while (i < recordSize && i - start < 128 && !(record[i] === 0 && i + 1 < recordSize && record[i + 1] === 0)) i++;
+        encoded += 1 + i - start;
+      }
+      if ((encoded > compactMax) !== (length === recordSize))
+        throw new Error("Invalid pattern archive encoding");
+      at += length;
+    }
+  }
+  for (const object of objects) {
+    const id = object.id;
+    if (!(id === 0 || (id >= 2 && id <= 5) || (id >= 10 && id <= 15) || (id >= 35 && id <= 44)) || !object.size) continue;
+    const b = object.bytes;
+    if (b.length !== 3072) throw new Error("Invalid project in archive");
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < 3068; i++) hash = Math.imul(hash ^ b[i], 16777619);
+    if (view.getUint32(0, true) !== 0x534b4635 || view.getUint32(4, true) !== 3072 ||
+        b[8] !== 1 || view.getUint32(3068, true) !== (hash >>> 0)) throw new Error("Invalid project in archive");
+    if (b[2984] !== 0x53 || b[2985] !== 0x50 || b[2986] !== 0x4c || b[2987] !== 0x33)
+      throw new Error("Invalid project pattern map in archive");
+    for (let i = 0; i < 64; i++) {
+      const key = b[2988 + i] | ((b[2976 + (i >> 3)] >> (i & 7)) & 1) << 8;
+      if (key && !keys.has(key)) throw new Error("Missing pattern referenced by archive project");
+    }
+  }
+}
+function checkSoundArchive(objects) {
+  for (const o of objects) {
+    if (!o.size || (o.id !== 6 && o.id !== 7 && o.id !== 9)) continue;
+    const b = o.bytes, v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (o.id === 9) {
+      if (b.length !== 3728 || v.getUint32(0, true) !== 0x36465055 ||
+          v.getUint16(4, true) !== 1 || v.getUint16(6, true) !== 32)
+        throw new Error("Invalid FM6 sound archive");
+    } else if (b.length !== 3080 || v.getUint32(0, true) !== 0x31425055 ||
+               v.getUint16(4, true) !== 192 || v.getUint16(6, true) !== 16)
+      throw new Error("Invalid user sound archive");
+  }
+}
+function checkSettingsArchive(object) {
+  const b = object.bytes;
+  if (b.length !== 656) throw new Error("Invalid settings in archive");
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const palette = v.getUint32(4, true), lowcut = v.getUint32(8, true),
+        leds = v.getUint32(12, true), hold = v.getUint32(16, true);
+  if (v.getUint32(0, true) !== 0x534b5331 || palette < 128 || palette >= 134 || lowcut > 2 ||
+      !(leds <= 1 || (leds & ~3) === 0x4c454400) ||
+      !(hold <= 1 || (hold & ~3) === 0x484c4400) ||
+      v.getUint32(20, true) !== 0x50414e35 || v.getUint32(536, true) > 1)
+    throw new Error("Invalid settings in archive");
+  const buttons = new Set(b.subarray(24, 38)), encoders = new Set(b.subarray(38, 45));
+  if (buttons.size !== 14 || [...buttons].some(n => n >= 14) ||
+      encoders.size !== 7 || [...encoders].some(n => n >= 7) ||
+      [...b.subarray(45, 52)].some(n => n !== 1 && n !== 255))
+    throw new Error("Invalid settings in archive");
+}
 export function readBackup(file) {
   if (typeof file === "string") file = JSON.parse(file);
-  if (file?.objects?.length === 93)
+  if (file?.objects?.length === 93 || file?.objects?.length === 108)
     throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   const ids = backupIds(file?.objects?.length);
   if (!file || !formatMatches(file.format, "backup") || file.version !== 1 || !Array.isArray(file.objects) || file.objects.length !== ids.length)
     throw new Error("Not a complete Undertow backup");
+  if ((ids.length === BACKUP_IDS.length && file.layout !== "uts7") ||
+      (ids.length === PREVIOUS_BACKUP_IDS.length && file.layout !== "uts6"))
+    throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   const objects = file.objects.map((o, i) => {
     if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (sample(o.id) ? 16128 : 3840) ||
         !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
@@ -71,6 +176,9 @@ export function readBackup(file) {
     return { ...o, bytes };
   });
   if (!objects[0].size || !objects[1].size) throw new Error("Backup is missing the current music or settings");
+  if (ids.length === BACKUP_IDS.length || ids.length === PREVIOUS_BACKUP_IDS.length) {
+    checkPatternArchive(objects); checkSoundArchive(objects); checkSettingsArchive(objects[1]);
+  }
   // Discard obsolete archive extensions.
   const {sharedStorage: obsoleteExtension, ...archive} = file;
   return { ...archive, objects };
@@ -91,13 +199,14 @@ export async function captureBackup(request, firmware, onProgress = () => {}) {
     if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
     objects.push({ ...o, data: bkBase64(bytes) });
   }
-  const file = { format: "undertow-backup", version: 1, firmware, created: new Date().toISOString(), objects };
+  const layout=manifest.length===BACKUP_IDS.length?"uts7":manifest.length===PREVIOUS_BACKUP_IDS.length?"uts6":null;
+  const file = { format: "undertow-backup", version: 1, ...(layout?{layout}:{}), firmware, created: new Date().toISOString(), objects };
   readBackup(file); return file;
 }
 export async function restoreBackup(request, file, onProgress = () => {}) {
-  const archive = readBackup(file); // Validate every byte before the first destructive request.
+  const archive = readBackup(file); // Check checksums and supported structure before the first write.
   const target = bkManifest(await request([BACKUP_CMD.LIST, []], {timeout:3000,retries:0}));
-  if (target.length === BACKUP_IDS.length && archive.objects.length !== BACKUP_IDS.length)
+  if(archive.objects.length!==BACKUP_IDS.length&&archive.objects.length!==PREVIOUS_BACKUP_IDS.length)
     throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   if (archive.objects.some(o=>!target.some(t=>t.id===o.id))) throw new Error("Backup needs firmware with project-owned pattern storage and 20 project slots");
   if (archive.objects.some(o=>sample(o.id)&&o.size)) {
@@ -106,7 +215,12 @@ export async function restoreBackup(request, file, onProgress = () => {}) {
   }
   // An older complete archive predates E-T: restore those as empty, so their
   // references cannot point at unrelated patterns restored from the old archive.
-  const restoreObjects = [...archive.objects, ...target.filter(t=>!PATTERN_STORE_IDS.includes(t.id)&&!archive.objects.some(o=>o.id===t.id)).map(t=>({id:t.id,size:0,crc:0,bytes:new Uint8Array()}))];
+  const included=new Set(archive.objects.map(o=>o.id));
+  const missing=target.filter(t=>!included.has(t.id)).map(t=>{
+    if(PATTERN_STORE_IDS.includes(t.id)){const bytes=Uint8Array.of(2);return{id:t.id,size:1,crc:bkCrc(bytes),bytes};}
+    return{id:t.id,size:0,crc:0,bytes:new Uint8Array()};
+  });
+  const restoreObjects=[...archive.objects,...missing];
   const total = restoreObjects.reduce((n, o) => n + o.size, 0); let done = 0;
   const ask = async (r, o = {}) => request(r, { timeout: 4000, retries: 0, ...o });
   const put = async (args) => {

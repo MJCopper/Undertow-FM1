@@ -102,11 +102,15 @@ _Static_assert(FL_DATA_HI <= FL_OTA_LO && FL_APP_HI <= FL_DATA_LO, "SMK: windows
 #else /* FM-1 */
 #define FL_APP_LO       0x00004000u
 #define FL_APP_HI       0x00097000u                /* encrypted application, including the former sample bank */
-#define FL_SLOT_LO      0x00093000u                /* former sample reservation; never writable as storage */
-#define FL_SLOT_HI      0x00097000u
+#define FL_SLOT_LO      0x000D8000u                /* former user-sample bank; FM-1 patterns use it when samples are disabled */
+#define FL_SLOT_HI      0x000DC000u
+#if defined(UNDERTOW_USER_SAMPLES) && UNDERTOW_USER_SAMPLES
+_Static_assert(FL_SLOT_LO >= FL_APP_HI && FL_SLOT_HI <= 0x000DC000u &&
+               FL_SLOT_HI - FL_SLOT_LO == 0x4000u, "FM-1 sample slot bounds");
+#endif
 #define FL_LAYOUT_TAG_OFF  0x000FCF00u /* settings A footer */
 #define FL_LAYOUT_TAG2_OFF 0x000FDF00u /* settings B footer */
-#define FL_LAYOUT_TAG_MAGIC 0x32535455u /* UTS2: shared project-root sectors */
+#define FL_LAYOUT_TAG_MAGIC 0x37535455u /* UTS7: reclaimed user-sample bank */
 #define FL_PLAIN_LO     FL_APP_HI                  /* persistent data reads as plaintext */
 #define FL_DATA_LO      0x00097000u                /* project metadata, patterns and user sounds */
 #define FL_DATA_HI      0x000E0000u
@@ -114,22 +118,24 @@ _Static_assert(FL_DATA_HI <= FL_OTA_LO && FL_APP_HI <= FL_DATA_LO, "SMK: windows
 #define FL_FREE_HI      0x000BC000u
 #define FL_PROJECT_EXT_LO FL_FREE_HI
 #define FL_PROJECT_EXT_HI 0x000DC000u
-_Static_assert(FL_FREE_HI - FL_FREE_LO == 28u * 4096u && FL_SLOT_HI == FL_DATA_LO &&
+_Static_assert(FL_FREE_HI - FL_FREE_LO == 28u * 4096u && FL_APP_HI == FL_DATA_LO &&
                FL_FREE_LO >= FL_DATA_LO && FL_PROJECT_EXT_HI <= FL_DATA_HI, "FM-1 free space and project boundaries");
-_Static_assert(FL_PROJECT_EXT_HI - FL_PROJECT_EXT_LO == 32u * 4096u, "sixteen extra A/B project pairs");
+_Static_assert(FL_PROJECT_EXT_HI - FL_PROJECT_EXT_LO == 32u * 4096u, "extended project storage");
 #define FL_GLOB_LO      0x000FC000u                /* Undertow superblock / globals */
 #define FL_GLOB_HI      0x000FF000u
 #define FL_OTA_LO       0x000E0000u                /* M-UPGRADE loader staging, ota.c */
 #define FL_OTA_HI       0x000E5000u
-#define FL_AUTO_LO      0x000E5000u                /* 1.2: the autosave (storage.c OBJ_AUTOSAVE), A/B, just above */
-#define FL_AUTO_HI      0x000E7000u                /* the OTA staging */
-#define FL_BANK_LO      0x000E7000u                /* Undertow: the pattern bank (bank.c), the VM area's last two */
+#define FL_STOCK_OTA_LO 0x000E6000u                /* stock updater's staging, through the end of E7FFF */
+#define FL_STOCK_OTA_HI 0x000E8000u
+#define FL_AUTO_LO      0x000E5000u                /* shared root journal, above Undertow OTA */
+#define FL_AUTO_HI      0x000E6000u
+#define FL_BANK_LO      0x000E7000u                /* legacy bank numbering; sector E7000 is reserved */
 #define FL_BANK_HI      0x000E9000u                /* sectors; 0xE9000 is the package's BTIF (tools/fm1pkg_make.py) */
 #define FL_USR_LO       0x000EA000u                /* .. and its USR region, 18 sectors: the bank's other sectors */
 #define FL_USR_HI       0x000FC000u
 /* Project metadata plus the reclaimed immutable pattern-record window. */
 #define FL_STORE_OK(off, n) ((FL_IN(off, n, FL_DATA_LO, FL_FREE_HI) || FL_IN(off, n, FL_PROJECT_EXT_LO, FL_DATA_HI)) || FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || \
-                             FL_IN(off, n, FL_AUTO_LO, FL_AUTO_HI) || FL_IN(off, n, FL_BANK_LO, FL_BANK_HI) || \
+                             FL_IN(off, n, FL_AUTO_LO, FL_AUTO_HI) || FL_IN(off, n, FL_STOCK_OTA_HI, FL_BANK_HI) || \
                              FL_IN(off, n, FL_USR_LO, FL_USR_HI))
 /* Where the RAM driver may erase / program. The app build allows only its own
  * data regions; the update loader (firmware/loader) defines its own window. */

@@ -11,7 +11,9 @@ static void project_load(uint32_t slot);
 static int project_used(uint32_t slot);
 static int up_used(uint32_t k);              /* user presets: upreset.c */
 static int up_load(uint32_t k);
-static void up_apply_sound(track_t *t, uint32_t k);
+static void up_prepare_patch(uint32_t k, uint8_t *patch);
+static int up_storage_error(void);
+static void up_apply_sound(track_t *t, uint32_t k, const uint8_t *patch);
 static void pb_close(int load);
 static uint32_t up_count(void);
 static uint32_t up_nth(uint32_t n);
@@ -70,6 +72,7 @@ static void pool_clear_unused(void);
 static void bank_poll(void);                   /* (Undertow) live switching (bank.c, launch.c) */
 static void song_poll(void);                   /* (Undertow phase 5) the song: each track's list in turn (bank.c) */
 static void song_top(void);
+static void start_arrangement(void);
 static void song_from(void);                   /* ((2.5) SHIFT + PLAY on SONG: from its entry, bank.c) */
 static void song_oct(void);                    /* .. SEQ > SONG's OCT+ OCT- and its dialog (bank.c) */
 static void song_back(void);
@@ -214,7 +217,6 @@ _Static_assert(EN_SELECT == 0 && EN_ALGO == 1 && EN_PRESET == 2 && EN_K1 == 3 &&
                "midi_control.c midi_event: REMOTE's encoder CCs by role");
 static const uint8_t UNIT_G[3] = {G_CLOCK, G_ROUTE, G_TUNE};
 static uint32_t unit_g_t __attribute__((section(".pool")));      /* fm1_ms | 1 of a change not saved yet */
-static int unit_g_id(uint32_t id) { return id == G_CLOCK || id == G_ROUTE || id == G_TUNE; }
 /* (Undertow phase 9) PRESETS' LIST as a type (core.h PT_*, preset_t tag): the factory sounds of that type only. A byte no
  * engine uses (0 in every older setting: none, so ALL or FAV, favorites.filter, as before; settings_persist.c keeps it
  * below PT_N). favorites.filter stays 0 / 1: firmware before refuses a backup of any other (editor_backup.c) */
@@ -309,6 +311,7 @@ static struct {
     uint8_t take_t;              /* Undertow: the TAKE box's frames left (ui_take.c; a message ends it) */
     uint8_t undo_w;              /* Undertow: the undo window's frames left (ui.c undo_step; a message ends it) */
     uint8_t page;                /* index into PAGES */
+    uint8_t editor_row[ED_COUNT];
     uint8_t fam_last[FAM_COUNT]; /* last page used per family */
     uint8_t bank;                /* SEQ: 16-step bank (follows the cursor) */
     uint8_t cursor;              /* SEQ: step being edited (STEP page KNOB 1 moves it) */
@@ -583,17 +586,23 @@ static uint32_t large_kind(void)
     if (ui.home)
         return LK_TALL;
     g = cur_page()->graph;
-    return g == GR_BROWSE || g == GR_SLOTS || g == GR_USER || g == GR_BANK || step_page(g) ||
+    return cur_page()->editor || g == GR_SLOTS || g == GR_USER || g == GR_BANK || step_page(g) ||
            g == GR_FEEL || g == GR_SLICES || g == GR_EVENTS || g == GR_SONG || sheet_of(g) ? LK_LABEL : LK_TALL;
 }
 /* the geometry of the page shown: the cards' height, the panel's top and height */
 static uint32_t card_h(void) { return large_kind() == LK_TALL ? LG_CARD_H : CARD_H; }
-static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH; }
+static unsigned editor_extra(void)
+{
+    if (ui.home || ui.layer) return 0;
+    unsigned e = cur_page()->editor;
+    return e == ED_MB ? 48 : e == ED_HARMONY || e == ED_SEND_DLY ? 24 : 0;
+}
+static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH + editor_extra(); }
 /* (Undertow) BLOCKS: the footer is one line, as the B mockup's (no step strip): its canvas 16 px lower, the panel 16 px
  * taller (ADSR and LFO grow into it, the fixed layouts sit centred: graph_pad) */
 #define FOOT_LINE 16u
 static uint32_t foot_less(void) { return FOOT_LINE; }
-static uint32_t graph_h(void) { return (large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH) + foot_less(); }
+static uint32_t graph_h(void) { return (large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH) + foot_less() - editor_extra(); }
 static int32_t graph_pad(void) { return (int32_t)foot_less() / 2; }
 static uint32_t foot_y(void) { return Y_FOOT + foot_less(); }
 static uint32_t foot_h(void) { return H_FOOT - foot_less(); }
@@ -660,8 +669,6 @@ static int page_visible(uint32_t i)
                                                                      * every track's) */
     if (PAGES[i].fam == FAM_EDIT && ((id >= P_SYSUB && id <= P_SYMUF) || id == P_SYMBRT || id == P_SYPME || id == P_SYF2))   /* ((custom) SYNTH's own */
         return TSEL->eng_req % NENGINES == ENGI_SYNTH;
-    if (PAGES[i].fam == FAM_FX && id == P_ED_FLT)       /* ((custom) FLT MOD: DRUM's FILTER envelope and LFO) */
-        return drum_engine(TSEL->eng_req % NENGINES);
     if (PAGES[i].graph == GR_LANES)
         return TSEL->eng_req % NENGINES == ENGI_DRUM && !trk_dx(TSEL);
     if (PAGES[i].graph == GR_LMIX)                      /* ((2.0, #36) a kit's: DRUM, DRUM-X) */
@@ -793,26 +800,9 @@ static void ui_way(const char *s, const char *way)
  * for the header's 130 px after the icon) */
 #define MSG_NO_SAMPLE MSG_NOFILE "NO SAMPLE"
 
-/* Main loop only, with interrupts enabled. PLAY may be consumed between reads;
- * take one coherent snapshot before a flash operation. */
-static int transport_busy(void)
-{
-    int busy;
-    fm1_irq_off();
-    busy = song.playing || transport_req == 1u || seq_counting();   /* (a count-in: as playing) */
-    fm1_irq_on();
-    return busy;
-}
-/* (Undertow) the transport stopped from the main loop there and then, as the audio ISR stops it (a count-in too) */
-static void transport_stop_now(void)
-{
-    transport_req = 2;
-    fm1_irq_off();
-    seq_stop();
-    transport_req = 0;
-    sl_on = 0;                                    /* ((2.5) no SONG entry's start left waiting: seq.c seq_go) */
-    fm1_irq_on();
-}
+#include "transport_control.c"
+
+#include "step_edit.c"
 
 /* parameter locks: a page whose KNOB 1..4 can lock (a track's sound: one of its parameters can be motion; not MOD's
  * slots), the parameter KNOB k locks (ui.plk_src's page, HOME's four), 0xFF = none */
@@ -857,13 +847,28 @@ static uint32_t lock_id(uint32_t k)
                                                             MOD_FIXED[mod_ui_route] : 0xFFu) :   /* (a slot's: none,
                                                                                                   * as before) */
                   PAGES[ui.plk_src - 1u].id[k & 3u];
+    if (ui.plk_src && ui.plk_src <= NPAGES && PAGES[ui.plk_src-1].editor == ED_FILTER &&
+        (id == P_ED_FLT || id == P_LD_FLT) && !drum_engine(TSEL->eng_req)) return 0xFFu;
     return id < P_COUNT && motion_param(id) ? id : 0xFFu;
 }
 
+static unsigned editor_first(unsigned i)
+{
+    unsigned e = PAGES[i].editor;
+    while (e && i && PAGES[i-1].editor == e) i--;
+    return i;
+}
+static unsigned editor_resume(unsigned i)
+{
+    unsigned e = PAGES[i].editor, saved = ui.editor_row[e];
+    if (!e) return i;
+    return saved < NPAGES && PAGES[saved].editor == e && page_visible(saved) ? saved : editor_first(i);
+}
 static void ev_enter(void);
 static void page_entered(void)
 {
     const page_t *pg = cur_page();
+    if (!ui.home && pg->editor) ui.editor_row[pg->editor] = ui.page;
     if (!ui.home && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD LOCK on the SEQ cursor's step */
         ev_enter();
     if (!ui.home && lock_page_ok(ui.page))
@@ -887,17 +892,7 @@ static int step_tie(const step_t *st)
     return st->time == ST_TIE || (st->time == ST_NOTE && st->n && !st->hit && step_ties(st) == (1u << st->n) - 1u);
 }
 
-static void step_clear(step_t *st)
-{
-    st->n = 0;
-    st->time = ST_REST;
-    st->flags = 0;
-    st->vel = 0;
-    st->hit = st->acc = 0;
-    st->probability = 0;
-    st->cond = 0;                                /* (Undertow: its trig condition too, its NUDGE) */
-    st->nudge = 0;
-}
+
 
 /* ------------------------------------------------------- the DRUM grid --- */
 /* SEQ > NOTES on a DRUM track is the grid: 8 lanes x the 16 steps of a page. The white keys are the
@@ -1057,68 +1052,6 @@ static int step_starts(const step_t *s)
 {
     return s->time != ST_TIE && (s->hit || (s->n && step_ties(s) != (1u << s->n) - 1u));
 }
-static int step_tied(const step_t *s, uint32_t k) { return (step_ties(s) >> k) & 1u; }   /* (2.0, #25) note k goes on */
-static int32_t note_at(const step_t *s, uint32_t p)  /* (2.0) the note of pitch p in step s (its index), -1: none */
-{
-    uint32_t k;
-    for (k = 0; k < s->n; k++)
-        if (s->note[k] == p)
-            return (int32_t)k;
-    return -1;
-}
-/* (2.0, #25) NOTES' edit copy (ui_input.c ed_open, ed_close): the notes of step s a next step can tie (bit k): a
- * NOTE's ((a RATCH or FLAM step's own never tie out), a REST's tied */
-static uint32_t ed_cont(const step_t *s)
-{
-    if (s->time == ST_REST || step_ratchet(s) > 1u || (s->flags & SF_FLAM))
-        return step_ties(s);
-    return s->time == ST_NOTE ? (1u << s->n) - 1u : 0u;
-}
-/* stored step o unfolded into d, p the one before unfolded (0: none): a TIE as the notes p can tie, tied */
-static void ed_unfold(step_t *d, const step_t *o, const step_t *p)
-{
-    uint32_t k, m;
-    *d = *o;
-    if (o->time != ST_TIE || !p)
-        return;
-    d->time = ST_NOTE;
-    d->n = d->hit = d->acc = 0;
-    for (m = ed_cont(p), k = 0; k < p->n; k++)
-        if ((m >> k) & 1u) {
-            d->note[d->n] = p->note[k];
-            d->acc |= (uint8_t)(1u << d->n++);
-        }
-}
-/* entry k out (the notes above down a place, their ties along); a step left with nothing: cleared; one left with notes
- * going on only: none of its own values (they were its starts') */
-static void ed_del(step_t *s, uint32_t k)
-{
-    uint32_t x, m = s->acc, lo = (1u << k) - 1u, start = !step_tied(s, k);
-    for (x = k; x + 1u < s->n; x++)
-        s->note[x] = s->note[x + 1u];
-    s->n--;
-    if (!s->hit)
-        s->acc = (uint8_t)((m & lo) | ((m >> 1) & ~lo));
-    if (!s->n && !s->hit) {
-        step_clear(s);
-    } else if (start && !s->hit && step_ties(s) == (1u << s->n) - 1u) {
-        s->flags = s->vel = s->probability = s->cond = 0;
-        s->nudge = 0;
-    }
-}
-/* pitch p in, tied (it goes on) or not: 0 = no room (4 notes, p there already, a tie onto hits, the TIE of step 1) */
-static int ed_add(step_t *s, uint32_t p, uint32_t tie)
-{
-    if (s->time == ST_TIE || s->n >= 4u || note_at(s, p) >= 0 || (tie && s->hit))
-        return 0;
-    if (!s->n && !s->hit)
-        s->time = ST_NOTE;
-    if (!s->hit)
-        s->acc = (uint8_t)((s->acc & ~(1u << s->n)) | (tie ? 1u << s->n : 0u));
-    s->note[s->n++] = (uint8_t)p;
-    return 1;
-}
-static uint32_t step_vel(const step_t *s) { return s->vel ? s->vel : 96u; }   /* (0: a hit's, an old step's: seq.c) */
 /* step i of t is selected: a start in the range with a note picked (none picked: any) */
 static int sel_step(const track_t *t, uint32_t i)
 {
@@ -1264,7 +1197,7 @@ static void open_family(uint32_t fam)
         uint32_t n, i = ui.page;
         for (n = 0; n < NPAGES; n++) {
             i = (i + 1u) % NPAGES;
-            if (PAGES[i].fam == fam && page_visible(i)) break;
+            if (PAGES[i].fam == fam && editor_first(i) == i && page_visible(i)) break;
         }
         ui.page = (uint8_t)i;
     } else {                                           /* SAV always opens PROJECT; other families remember their page. */
@@ -1275,6 +1208,7 @@ static void open_family(uint32_t fam)
         i = last < NPAGES && PAGES[last].fam == fam && page_visible(last) ? last : page_vis_first(fam);
         ui.page = (uint8_t)i;
     }
+    ui.page = editor_resume(ui.page);
     ui.fam_last[fam] = ui.page;
     ui.home = 0;
     page_entered();
@@ -1287,12 +1221,13 @@ static void open_global(void)
 {
     uint32_t i, last = ui.fam_last[FAM_GLO];
     if (!ui.home && (cur_page()->fam == FAM_TRK || cur_page()->fam == FAM_GLO)) {
-        for (i = ui.page + 1u; i < NPAGES && PAGES[i].fam != FAM_GLO; i++) {}
+        for (i = ui.page + 1u; i < NPAGES && (PAGES[i].fam != FAM_GLO || editor_first(i) != i); i++) {}
         ui.page = (uint8_t)(cur_page()->fam == FAM_TRK ? page_first(FAM_GLO) : i < NPAGES ? i : page_first(FAM_TRK));
     } else {
         ui.page = (uint8_t)(last && last < NPAGES && (PAGES[last].fam == FAM_GLO || PAGES[last].fam == FAM_TRK) ? last :
                             page_first(FAM_TRK));
     }
+    ui.page = editor_resume(ui.page);
     ui.fam_last[FAM_GLO] = ui.page;
     ui.home = 0;
     page_entered();
@@ -1342,6 +1277,11 @@ static const char *page_head(void)
         return sh->title();
     if (pg->id[0] == P_ATK && pg->graph == GR_ADSR && drum_engine(TSEL->eng_req % NENGINES))
         return "FLT ENV";                               /* ((custom) DRUM: ENV is the track FILTER's (fx.c trk_fenv)) */
+    if (pg->scope == SC_GLOBAL && pg->fam != FAM_SAVE) {
+        str_cpy(hb, "MASTER ", sizeof hb);
+        str_cpy(hb + 7, pg->title, sizeof hb - 7);
+        return hb;
+    }
     if (pg->scope == SC_ENGINE)                         /* ((Undertow U4, L5) EDIT: the engine's own name (OSC, KIT), the
                                                          * footer only where it is (n/m); the footer said it before) */
         return ENGINES[TSEL->eng_req % NENGINES]->page_title[pg->id[0] != P_E0];
@@ -1378,113 +1318,10 @@ static int seq_is_empty(const track_t *t)
     return 1;
 }
 
-/* UNDO of a load. A sound load (a factory or user preset, an engine jump, TOOLS INIT, the
- * editor's PRESET / G_ENGSEL / UP_LOAD) changes the sound only; a pattern load (SAVE > PATTERNS) changes
- * the steps and the pattern parameters only. Each first copies the track as it was; SAVE held 0.7 s
- * swaps back what the loads changed, so steps recorded after a sound load, or a sound edited after a
- * pattern load, stay as they are. Undertow: UNDO_N copies, any tracks (undo_ring below): SAVE held goes one
- * back, then OCT- further, OCT+ forward (undo_step). Loads in a row on one track with nothing changed in
- * between (the PRESETS knob through the list, one pattern after the other, an editor audition) keep the
- * copy from before the first, so one undo goes back past the whole browse. Not snapshotted: power-on, projects.
- * 1.1.5: a lock or automation edit by hand (a step held and a knob turned, a step's locks cleared, SEQ > AUTO LIST)
- * takes the copy too (UNDO_MOT: SAVE held puts the track's motion back, the sound and the steps stay; motion_undo_take).
- * A sound load keeps the track's motion on the parameters every engine has (load_end, motion.c motion_sound_loaded);
- * a pattern load drops it all (the steps it was on are gone) */
-enum { UNDO_SOUND = 1, UNDO_PAT = 2, UNDO_MOT = 4, UNDO_KIT = 8, UNDO_LISTS = 16 };   /* ((2.5, 3A) UNDO_LISTS: CLEAR
-                                                                     * SONG's, the song's lists in the copy's steps;
-                                                                     * UNDO_KIT, Undertow phase 7: INIT on DRUM-X,
-                                                                     * the project's kit: sound_init) */
-typedef struct {
-    uint8_t trk;                 /* track + 1, 0 = nothing to undo */
-    uint8_t keep;                /* the track is as the last load left it (undo.after): a next load keeps the copy */
-    uint8_t what;                /* UNDO_SOUND | UNDO_PAT: what the loads since the copy changed (undo_swap) */
-    uint8_t eng, preset, user;
-    uint8_t pid;                 /* (Undertow phase 5) the pattern the track was on (trk_pid): only there does it undo */
-    uint8_t fm6_slot;            /* the track's FM6 patch and its SLOT (eng_fm6.c): an edited or a project's */
-    uint8_t fm6[FP_SIZE + 1u];   /* patch is the track's own, not a factory one */
-    dx_lane_t dx[DV_NLANE];      /* (Undertow phase 7, UNDO_KIT) the DRUM-X kit as it was */
-    int16_t p[P_COUNT];
-    step_t step[NSTEP];
-    motion_store_t motion_backup; /* one track only, swaps with the shared event pool on undo */
-    uint32_t after;              /* track_sig right after the last load */
-    uint32_t t_ms;               /* time of the last load (the editor's SETs after it belong to it) */
-    const char *name;            /* (Undertow) what it undoes: TAKE, CLEAR, PATTERN, SOUND, a tool's name (the undo box) */
-    uint16_t seq;                /* (2.0) its number (undo_push; 0: none): a SET layer's OCT- finds its copy by it */
-} undo_t;
-/* Undertow: UNDO_N copies in a ring (.ramx, after the RAM code: app.ld), the newest at undo_top; undo_back of the newest
- * are undone (each then holds the track as it was after it: its redo). A copy is one swap, so undo and redo are the
- * same act (undo_step). A new copy drops the undone ones (a new edit ends the redo); the oldest goes when all UNDO_N
- * are used. `undo` is the newest: loads in a row share it as before */
-#define UNDO_N 6u                        /* (2.5: 8 before; their 3.3 KiB of .ramx went to the stopped take's log) */
-#define UNDO_WIN 180u                    /* the undo window, frames (~2.7 s): OCT- back, OCT+ redo (undo_step) */
-static undo_t undo_ring[UNDO_N] __attribute__((section(".ramx")));
-static uint8_t undo_n, undo_top, undo_back;
-static const char *undo_label;   /* the next copy's name, set just before its load_begin (tl_undo_take,
-                                  * motion_undo_take); 0: by what it changes */
-#define undo (undo_ring[undo_top])
-/* (2.0) the copies numbered; pin: the copy a SET layer's first change took (SEQ TOOLS, REC: the track as the layer
- * opened, its OCT- puts that back: ui_tools.c tl_put_back; was a copy of its own, 1.1 KB of the pool), kept while the
- * ring turns (undo_push); pin_next: such a layer open, its first copy not taken yet */
-static struct { uint16_t seq, pin; uint8_t pin_next; } upin __attribute__((section(".ramx")));
-static void undo_clear(void)                               /* (a project load: the copies were the old project's) */
-{
-    undo_n = undo_back = 0;
-    if (upin.pin) {                                        /* (a layer's: its next change is the put-back's) */
-        upin.pin = 0;
-        upin.pin_next = 1;
-    }
-}
-/* the slot of copy seq while it holds the track as it was before its change (not undone, not gone), else -1 */
-static int32_t undo_find(uint32_t seq)
-{
-    uint32_t a;
-    for (a = undo_back; seq && a < undo_n; a++)
-        if (undo_ring[(undo_top + UNDO_N - a) % UNDO_N].seq == seq)
-            return (int32_t)((undo_top + UNDO_N - a) % UNDO_N);
-    return -1;
-}
-static void undo_push(uint32_t what)                       /* a new copy: the caller fills `undo` */
-{
-    if (upin.pin && undo_find(upin.pin) < 0)
-        upin.pin_next = 1;                                 /* ((2.0) undone past it: the next copy is the put-back's) */
-    undo_n = (uint8_t)(undo_n - undo_back);
-    undo_top = (uint8_t)((undo_top + UNDO_N - undo_back + 1u) % UNDO_N);
-    undo_back = 0;
-    if (undo_n < UNDO_N)
-        undo_n++;
-    else if (upin.pin && undo.seq == upin.pin)             /* ((2.0) the oldest is the put-back's: it takes the next */
-        undo_ring[(undo_top + 1u) % UNDO_N] = undo;        /* oldest's place, that one goes) */
-    undo.seq = ++upin.seq ? upin.seq : ++upin.seq;         /* (1.., 0: none) */
-    if (upin.pin_next) {
-        upin.pin = undo.seq;
-        upin.pin_next = 0;
-    }
-    undo.name = undo_label ? undo_label : (what & UNDO_SOUND) ? "SOUND" : (what & UNDO_PAT) ? "PATTERN" : "AUTOMATION";
-    undo_label = 0;
-}
-static uint8_t undo_depth;       /* loads nest (an engine jump loads its first preset): the outer one counts;
-                                  * undertow_init / project_load raise it to take no copy at all */
+#include "undo_history.c"
 
-static struct {
-    uint8_t ent[NTRK][NENT][2];
-    uint8_t snd[NTRK][NENT][2];
-    uint8_t cur[NTRK];
-    uint8_t song;                /* SONG_* (core.h): off, on, ((2.0, #47) once through) */
-    uint8_t scene[PROJ_SCENES];
-} lists __attribute__((section(".pool")));
-_Static_assert(sizeof lists <= sizeof ((undo_t *)0)->step, "(2.5) an undo copy holds the song's lists (UNDO_LISTS)");
-static uint32_t ent_pat(uint32_t k, uint32_t e)        /* entry e of track k: its pattern id, PAT_NONE: empty (a REST) */
-{
-    uint32_t v = lists.ent[k % NTRK][e % NENT][0];
-    return v && v <= NPAT ? v - 1u : PAT_NONE;
-}
-static int ent_rest(uint32_t k, uint32_t e) { return lists.ent[k][e][0] == PAT_REST; }   /* ((#28) k, e in range) */
-static uint32_t ent_reps(uint32_t k, uint32_t e)       /* its REPS, 1..16 ((2.0, #44) on CHAIN: once) */
-{
-    uint32_t r = lists.ent[k % NTRK][e % NENT][1];
-    return r < 16u ? r + 1u : 1u;
-}
-static uint32_t trk_pat(uint32_t k) { return trk_pid[k % NTRK] ? trk_pid[k % NTRK] - 1u : PAT_NONE; }
+#include "arrangement.c"
+
 /* (Undertow phase 6) the first of the four tracks a screen shows (HOME, SONG, PERFORM, MIXER, the GLO cards): T1..T4, or
  * with T5 or T6 selected the four ending at it */
 static uint32_t trk_top(void) { return song.sel > 3u ? song.sel - 3u : 0u; }
@@ -1501,218 +1338,7 @@ static void trk_bar(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
     else
         cv_rect(x0 + a, y0, b - a + 1, y1 - y0 + 1, T_MID);
 }
-static void lists_clear(void)                          /* no lists, no patterns on the tracks */
-{
-    memset(&lists, 0, sizeof lists);
-    memset(trk_pid, 0, sizeof trk_pid);
-}
-static uint8_t load_from;        /* a sound load (the outer one): the engine before it (load_end) */
-static uint8_t load_mo;          /* .. the track's motion paused while the sound changes: bit 0 set, bit 1 it was ON */
-
-static uint32_t fnv(uint32_t h, const void *p, uint32_t n)
-{
-    const uint8_t *b = (const uint8_t *)p;
-    while (n--)
-        h = (h ^ *b++) * 16777619u;
-    return h;
-}
-static uint32_t steps_sig(const track_t *t) { return fnv(2166136261u, t->step, sizeof t->step); }
-static uint32_t track_sig(const track_t *t)      /* the sound (an FM6 track's patch, a DRUM-X track's kit), the steps */
-{
-    uint8_t id[3] = {t->eng_req, t->preset, t->user};
-    uint32_t h = fnv(fnv(steps_sig(t), t->p, sizeof t->p), id, 3), k = trk_index(t);
-    h = fnv(h, fm6_patch[k], sizeof fm6_patch[k]); /* (a patch the editor sent between two loads) */
-    if (trk_dx(t))                               /* ((Undertow phase 9) a kit edited between two preset loads) */
-        h = fnv(h, dx_kit_of(t), sizeof DX_KIT_DEF);
-    for (uint32_t j = 0; j < motion.count; j++)
-        if ((motion.event[j].place >> 6) == k) h = fnv(h, &motion.event[j], sizeof motion.event[j]);
-    return h ^ ((motion.on >> k) & 1u);
-}
-static uint32_t motion_sig(const track_t *t)     /* the track's motion only (the sound moves while it plays) */
-{
-    uint32_t h = 2166136261u, k = trk_index(t);
-    for (uint32_t j = 0; j < motion.count; j++)
-        if ((motion.event[j].place >> 6) == k) h = fnv(h, &motion.event[j], sizeof motion.event[j]);
-    return h ^ ((motion.on >> k) & 1u);
-}
-
-/* load_begin, the copy taken: a pattern load drops the track's motion (its steps go); a sound load pauses it (PLAY
- * OFF while the sound changes under it) and load_end keeps what still means the same (motion_sound_loaded) */
-static void load_motion_hold(track_t *t, uint32_t what)
-{
-    if (what & UNDO_PAT) {
-        motion_reset(t);
-        load_mo = 0;
-        return;
-    }
-    load_from = t->eng_req;
-    load_mo = (uint8_t)(1u | (motion_enabled(t) ? 2u : 0u));
-    motion_set_enabled(t, 0);
-}
-
-/* (Undertow 1.3, from Undertow 1.2) MOMENTARY (ui_input.c mom_turn: LFO held, the knobs' changes go back when it is let go)
- * and ((2.0, D 2A) one way back) the FX layer's macros (ui_layer.c layer_knob: back when the layer closes): the values
- * turned, where they are (a track's p[], song.g[], perform.c perf_k) and what they were; let go, each comes back over
- * MENU > CONTROL > RETURN in a line (mom_poll; a list's value at once: a WAVE does not step through the others). In the
- * main loop's pool (no .bss) */
-#define MOM_LFO 8u                                /* LFO's values at most (MOMENTARY FULL past them) */
-#define MOM_N (MOM_LFO + 4u)                      /* .. and FX's four macros */
-#define MOM_SNAP 2u                               /* mom_t t0, held: a list's value (back at once when let go) */
-typedef struct {                                  /* (12 bytes: the SMK's pool) */
-    volatile int16_t *vp;
-    int16_t v, from, put;                         /* what it was; let go: from where, the value put last */
-    uint16_t t0;                                  /* held: 0 (or MOM_SNAP); let go: when (fm1_ms, odd) */
-} mom_t;
-static struct {
-    uint8_t n;                                    /* values held or on their way back, 0 = none */
-    mom_t e[MOM_N];
-} mom __attribute__((section(".pool")));
-static int mom_fx(const mom_t *e) { return e->vp >= perf_k && e->vp < perf_k + 4; }   /* FX's macro, else LFO's value */
-static void mom_back(const track_t *t)            /* a sound load into t (0: a project): its values back first */
-{
-    uint32_t i, k = 0;
-    for (i = 0; i < mom.n; i++) {
-        volatile int16_t *p = mom.e[i].vp;
-        if (!t || (p >= t->p && p < t->p + P_COUNT) || (p >= song.g && p < song.g + G_COUNT))
-            *p = mom.e[i].v;                      /* (a global: back too, before the load's undo copy) */
-        else
-            mom.e[k++] = mom.e[i];
-    }
-    mom.n = (uint8_t)k;
-}
-static void mom_drop(const track_t *t)            /* ((2.0, #30) a song entry's sound came in: t's not back over it */
-{
-    uint32_t i, k = 0;
-    for (i = 0; i < mom.n; i++)
-        if (mom.e[i].vp < t->p || mom.e[i].vp >= t->p + P_COUNT)
-            mom.e[k++] = mom.e[i];
-    mom.n = (uint8_t)k;
-}
-/* the values LFO (fx 0) or FX's layer (fx 1) holds now (not on their way back) */
-static uint32_t mom_held(int fx)
-{
-    uint32_t i, n = 0;
-    for (i = 0; i < mom.n; i++)
-        n += !(mom.e[i].t0 & 1u) && mom_fx(&mom.e[i]) == fx;
-    return n;
-}
-/* *vp held (by LFO, or FX's layer: perf_k): it comes back when that is let go (snap: at once); the first time, what it
- * was (on its way back: held again, from where it is). 0: no room (MOMENTARY FULL) */
-static int mom_hold(volatile int16_t *vp, int snap)
-{
-    uint32_t i, k, n = 0;
-    for (i = 0; i < mom.n && mom.e[i].vp != vp; i++)
-        ;
-    if (i == mom.n) {
-        for (k = 0; k < mom.n; k++)
-            n += !mom_fx(&mom.e[k]);
-        if (!(vp >= perf_k && vp < perf_k + 4) && n >= MOM_LFO)
-            return 0;
-        mom.e[i] = (mom_t){vp, *vp, 0, 0, 0};
-        mom.n++;
-    }
-    mom.e[i].t0 = snap ? MOM_SNAP : 0u;
-    return 1;
-}
-/* each pass, LFO held (lfo) and FX's layer open (fx): a value whose hold ended comes back to what it was over RETURN's
- * time, in a line; one something else wrote meanwhile (automation, a lock, an edit) stays as written. 1: LFO let go of
- * some now */
-static int mom_poll(int lfo, int fx)
-{
-    uint32_t i, k = 0, now = fm1_ms | 1u, len = ret_beats() * (beat_samples() / 441u * 10u), d;   /* (ms) */
-    int back = 0;
-    thr_beats = (uint8_t)ret_beats();             /* (throw.c: the throws come back the same way, in the ISR) */
-    for (i = 0; i < mom.n; i++) {
-        mom_t *e = &mom.e[i];
-        int f = mom_fx(e);
-        if (!(e->t0 & 1u) && !(f ? fx : lfo)) {   /* (let go: from here) */
-            back |= !f;
-            if (e->t0 == MOM_SNAP) {
-                *e->vp = e->v;
-                continue;
-            }
-            e->t0 = (uint16_t)now;
-            e->from = e->put = *e->vp;
-        }
-        if (e->t0 & 1u) {
-            if (*e->vp != e->put)
-                continue;                         /* (written meanwhile: as written) */
-            d = (uint16_t)((uint16_t)now - e->t0);
-            if (d >= len) {
-                *e->vp = e->v;
-                continue;
-            }
-            *e->vp = e->put = (int16_t)(e->v + (e->from - e->v) * (int32_t)((len - d) * 4096u / len) / 4096);
-        }
-        mom.e[k++] = *e;
-    }
-    mom.n = (uint8_t)k;
-    return back;
-}
-/* OCT+ with LFO held (lfo) or FX's layer open (fx): their values stay as they are now, held or on their way back (FX:
- * also its ALL OFF, the menu: perf_k cleared by the caller); 1: some */
-static int mom_keep(int lfo, int fx)
-{
-    uint32_t i, k = 0;
-    for (i = 0; i < mom.n; i++)
-        if (!(mom_fx(&mom.e[i]) ? fx : lfo))
-            mom.e[k++] = mom.e[i];
-    i = mom.n != k;
-    mom.n = (uint8_t)k;
-    return (int)i;
-}
-static void load_begin(track_t *t, uint32_t what)
-{
-    uint32_t i = trk_index(t);
-    if (what & UNDO_SOUND) {
-        mom_back(t);                              /* ((1.3) MOMENTARY: the sound as it was, then the load) */
-        drum_mute[i] = 0;                         /* ((1.3) the lanes' mutes go with the sound) */
-    }
-    if (undo_depth++)
-        return;
-    motion_restore(t);
-    if (undo_n && !undo_back && undo.keep && undo.trk == i + 1u && !(undo.what & UNDO_MOT) &&
-        track_sig(t) == undo.after) {
-        if ((what & UNDO_KIT) && !(undo.what & UNDO_KIT))
-            memcpy(undo.dx, dx_kit_of(t), sizeof undo.dx);   /* ((phase 7) the kit as it was, if not held already) */
-        undo.what |= (uint8_t)what;               /* browsing on: the copy from before the first load stays */
-        undo_label = 0;
-        load_motion_hold(t, what);
-        return;
-    }
-    undo_push(what);
-    undo.trk = (uint8_t)(i + 1u);
-    undo.what = (uint8_t)what;
-    undo.eng = t->eng_req;
-    undo.preset = t->preset;
-    undo.user = t->user;
-    memcpy(undo.p, t->p, sizeof undo.p);
-    memcpy(undo.step, t->step, sizeof undo.step);
-    memcpy(undo.fm6, fm6_patch[i], FP_SIZE);
-    undo.fm6_slot = fm6_slot[i];
-    if (what & UNDO_KIT)
-        memcpy(undo.dx, dx_kit_of(t), sizeof undo.dx);
-    undo.pid = trk_pid[i];
-    motion_snapshot_track(t, &undo.motion_backup);
-    load_motion_hold(t, what);
-}
-
-static void load_end(track_t *t)
-{
-    if (--undo_depth)
-        return;
-    if (load_mo & 1u) {                           /* a sound load: the motion on the common parameters stays */
-        (void)motion_sound_loaded(t, load_from, t->eng_req);
-        if ((load_mo & 2u) && motion_count(t))
-            motion_set_enabled(t, 1);
-        load_mo = 0;
-    }
-    gn.event_valid[trk_index(t)]=0;
-    motion_rebase(t);
-    undo.after = track_sig(t);
-    undo.keep = 1;
-    undo.t_ms = fm1_ms;
-}
+#include "sound_change.c"
 
 #include "ui_take.c"                                  /* Undertow: SHIFT + SAVE, TAKES into the track (take_commit) */
 
@@ -1889,35 +1515,7 @@ static void undo_step(int redo)
     ui.undo_w = UNDO_WIN;
 }
 
-static void track_defaults_steps(track_t *t)
-{
-    uint32_t i;
-    motion_reset(t);
-    for (i = 0; i < NSTEP; i++)
-        step_clear(&t->step[i]);
-}
-
-/* a retired preset kept as an alias, so stored preset numbers stay valid: SAMPLE 1, once TRANH, is PIANO
- * (tools/gen_samples.py SMP_SET_ORIG). It loads as the original; browsing skips it. -> the preset k stands for.
- * (SAMPLE 4, once PERC: apply_preset_to loads it as DRUM; (Undertow phase 9) SAMPLE's variations follow it, so it is an
- * alias among the presets, skipped as 1 is) */
-static uint32_t preset_orig(const engine_t *e, uint32_t k)
-{
-    return e->presets == SMP_PRESET_TABLE && k < SMP_NSETS ? SMP_SET_ORIG[k] : k;
-}
-
-/* the presets of engine e that browsing shows before preset k (k = npresets: all of them) */
-static uint32_t preset_rank(const engine_t *e, uint32_t k)
-{
-    uint32_t i, n = 0;
-    if (e->presets != SMP_PRESET_TABLE)
-        return k;
-    for (i = 0; i < k; i++)
-        n += preset_orig(e, i) == i;
-    return n;
-}
-
-#define preset_shown(e) (ENGINES[e]->npresets - (ENGINES[e]->presets == SMP_PRESET_TABLE ? SMP_NALIAS : 0u))
+#include "preset_sound.c"
 
 /* (Undertow 1.3, from Undertow 1.5.1, its #179 by renebohne) MIDI Program Change: program n on track t, as the PRESETS list
  * numbers the engine's sounds from 0: its n-th preset, the aliases skipped (preset_orig), loaded as from there (one
@@ -1953,68 +1551,6 @@ static void midi_pc_poll(void)                       /* main loop (ui_input) */
                                                                          * the selected track may play) */
 
 static int set_engine_of(track_t *t, uint32_t ei);
-/* e's preset pi (preset_orig's) into the values p: all but param_kept's ((2.0, #30) bank.c esnd_make's too) */
-static void preset_fill(int16_t *p, const engine_t *e, uint32_t pi)
-{
-    uint32_t i;
-    for (i = 0; i < P_E0; i++)                        /* the rest of the sound to its defaults: a preset */
-        if (!param_kept(i))                           /* sounds the same after any edit */
-            p[i] = TP[i].def;
-    for (i = 0; i < 8u; i++)
-        p[P_E0 + i] = (int16_t)e->presets[pi].e[i];
-    p[P_ATK] = e->presets[pi].env[0];
-    p[P_DEC] = e->presets[pi].env[1];
-    p[P_SUS] = e->presets[pi].env[2];
-    p[P_REL] = e->presets[pi].env[3];
-    p[P_ED_FLT] = e->presets[pi].fenv;
-    p[P_VOICE] = e->presets[pi].mono ? V_LEGATO : V_POLY;   /* mono presets keep the legato feel */
-    {   /* the sends */
-        static const uint8_t FX_DEF[4] = {0, 24, 28, 36};
-        const preset_t *pr = &e->presets[pi];
-        for (i = 0; i < 4u; i++)
-            if (!param_kept(P_DIST + i))              /* ((2.5) KEEP SENDS ON: CHORUS DELAY REVERB the track's) */
-                p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
-        for (i = 0; i < NELEM(pr->more) && pr->more[i].id; i++)   /* ((Undertow) its LFO, GLIDE, ..: core.h) */
-            if (pr->more[i].id < P_COUNT && !param_kept(pr->more[i].id))
-                p[pr->more[i].id] = pr->more[i].v;
-        for (i = 0; i < e->npext; i++)                    /* additional sound parameters: core.h preset_ext_t */
-            if (e->pext[i].pi == pi) {
-                uint32_t j;
-                for (j = 0; j < PEXT_N && e->pext[i].kv[j].id; j++)
-                    if (e->pext[i].kv[j].id < P_COUNT && !param_kept(e->pext[i].kv[j].id))
-                        p[e->pext[i].kv[j].id] = e->pext[i].kv[j].v;
-                break;
-            }
-    }
-}
-/* Apply the sound itself. The caller owns interrupt protection and undo. */
-static void apply_preset_sound(track_t *t, uint32_t pi, uint32_t kit)
-{
-    const engine_t *e = ENGINES[t->eng_req];
-    t->user = 0;
-    if (!e->npresets)
-        return;
-    pi = preset_orig(e, pi % e->npresets);
-    t->preset = (uint8_t)pi;
-    preset_fill(t->p, e, pi);
-    if (kit)
-        memcpy(dx_kit_of(t), DX_KITS[kit - 1u], sizeof DX_KIT_DEF);
-    fm6_track_loaded(t);
-}
-
-/* preset pi of the engine the track asked for: the sound only */
-static void apply_preset_to(track_t *t, uint32_t pi)
-{
-    if (!eng_ok(t->eng_req)) return;
-    uint32_t kit = t->eng_req == ENGI_DRUM ? drum_pkit(pi) : 0u;
-    load_begin(t, UNDO_SOUND | (kit ? UNDO_KIT : 0u));
-    panic_req |= (uint8_t)(1u << trk_index(t));
-    if (t == TSEL)
-        sync_reload = 1;
-    apply_preset_sound(t, pi, kit);
-    load_end(t);
-}
-
 /* (Undertow phase 6) an engine a light track may not play (engines.c eng_allowed), asked for: said, nothing changes */
 static void eng_refused(uint32_t e) { ui_say(ENGINES[e % NENGINES]->name, ": T1-T4 ONLY"); }
 
@@ -2072,14 +1608,6 @@ static void sound_init(void)
     ui_message("SOUND INITIALIZED");
 }
 
-static void track_defaults(track_t *t)
-{
-    uint32_t i;
-    for (i = 0; i < P_E0; i++)
-        t->p[i] = TP[i].def;
-    track_defaults_steps(t);
-}
-
 /* switch engine (its defaults + first preset) and say so; 1: refused (said) */
 static int select_engine(uint32_t e)
 {
@@ -2130,7 +1658,7 @@ static const char *const LIST_NAME[PT_N + 1] = {"ALL", "FAV", "BASS", "LEAD", "P
 static int preset_in_list(uint32_t e, uint32_t k)     /* a LIST but ALL: the sound is in it (user presets: FAV only) */
 {
     if (ui_ptag)
-        return e < NENGINES && (ENGINES[e]->presets[k].tag & 15u) == ui_ptag;
+        return e < NENGINES && (ENGINES[e]->presets[k].tag & 7u) == ui_ptag;
     return favorite_has(e, k);
 }
 
@@ -2259,20 +1787,6 @@ static void preset_step(int32_t direction)
     if (!total) { ui_message(ui_ptag ? "NO SOUNDS" : "NO FAVORITES"); return; }
     preset_go(cur >= total ? (direction > 0 ? 0 : total - 1) :
               (cur + (direction > 0 ? 1u : total - 1u)) % total);
-}
-
-/* Seven display rows. A LIST of favorites or of a type uses a bounded window, not a repeating carousel.
- * Return total for an empty row; a current sound outside the list shows the start. */
-static uint32_t preset_visible(uint32_t cur, uint32_t total, uint32_t row)
-{
-    uint32_t first, last;
-    if (!total || row >= 7u) return total;
-    if (!list_mode())
-        return (cur + total * 4u + row - 3u) % total;
-    first = cur < total && cur > 3u ? cur - 3u : 0u;
-    last = total > 7u ? total - 7u : 0u;
-    if (first > last) first = last;
-    return first + row < total ? first + row : total;
 }
 
 /* HOME: what KNOB k edits: the engine's four main parameters */

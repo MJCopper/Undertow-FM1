@@ -42,13 +42,21 @@ static int sample_transfers(void)
 {
     static uint8_t image[SMP_USER_BYTES];
     const uint8_t begin[]={0},end[]={5};uint32_t length=0,crc;int bad=0;reset();
-    memset(nor+SMP_USER_BASE,0x53,SMP_USER_SIZE);uint32_t before=erases;
+    memset(image,0,sizeof image);usr_nz[0]=0;
+    smp_user_hdr_t *h=(smp_user_hdr_t *)image;
+    h->magic=SMP_USER_MAGIC;h->version=1;h->nz=1;h->data_len=1;
+    h->zone[0]=(smp_zone_t){.n=2,.ls=0,.le=1,.rate=32768,.lo=0,.hi=127};
+    image[SMP_USER_DATA]=0x42;h->crc=st_crc32(image+SMP_USER_DATA,h->data_len);
+    nor[FL_APP_HI-1]=0x53;nor[FL_SLOT_LO-1]=0x37;nor[FL_SLOT_HI]=0x42;
     command(begin,1);
-    bad+=check("project import refuses retired sample dependencies",stage(4,0,image,sizeof image,0)==1&&erases==before);
+    bad+=check("portable project imports the relocated sample bank",
+               !stage(4,0,image,sizeof image,0)&&usr_nz[0]&&!memcmp(nor+SMP_USER_BASE,image,sizeof image));
+    bad+=check("portable project refuses replacing an occupied sample bank",
+               stage(4,0,image,sizeof image,0)==4);
     command(end,1);list(32,&length,&crc);
-    bad+=check("backup marks the former sample object empty",!length&&!crc);
-    bad+=check("backup refuses sample data without touching application flash",
-               put_all(32,image,sizeof image,st_crc32(image,sizeof image))!=0&&erases==before&&nor[SMP_USER_BASE]==0x53);
+    bad+=check("backup sees the imported sample bank",length==sizeof image&&crc==st_crc32(image,sizeof image));
+    bad+=check("sample import leaves application and adjacent storage untouched",
+               nor[FL_APP_HI-1]==0x53&&nor[FL_SLOT_LO-1]==0x37&&nor[FL_SLOT_HI]==0x42);
     reset();return bad;
 }
 
@@ -149,7 +157,9 @@ int main(int argc, char **argv)
     int wrote=as.writes>0;trk[0].p[P_FCUT]=10;trk[0].step[0].note[0]=40;
     int restored_source=autosave_boot(1);
     bad+=check("project files: completed autosave restores source after Performance",wrote&&restored_source&&trk[0].p[P_FCUT]==53&&trk[0].step[0].note[0]==64&&!gn.on);
+#if UNDERTOW_USER_SAMPLES
     bad += sample_transfers();
+#endif
     printf("project file tests: %s\n", bad ? "FAILED" : "passed");
     return !!bad;
 }

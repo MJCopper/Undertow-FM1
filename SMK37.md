@@ -230,7 +230,7 @@ pattern pool (80 KiB). That is more than the store window holds.
 | autosave (A/B) | 0xE5000 / 0xE6000 | 0xA9000 / 0xAA000 |
 | FM6 patches of the user presets (A/B) | 0x9F000 / 0xFE000 | 0xAB000 / 0xAC000 |
 | settings (A/B) | 0xFC000 / 0xFD000 | 0xAD000 / 0xAE000 |
-| owner tag `SMK37DATAUNDERTOW` | none | 0xAF000 |
+| 16-byte owner tag `SMK37DATAUNDERTO` | none | 0xAF000 |
 | spare | | 0xB0000..0xBAFFF (11 sectors) |
 | update staging + record | 0xE0000..0xE4FFF | 0xBB000..0xBFFFF |
 | user sample slots | USR1..3, 0xA0000..0xDBFFF | **USR1 only**, 0xC2000..0xD5FFF |
@@ -257,8 +257,7 @@ Rules the layout keeps:
 - Every window is checked against the protected ranges at compile time (`fm1_flash_map.h`), and again in the RAM
   flash driver (`FL_GUARD`). Every object has a compile-time assert, and `tests/smk_flash_test.c` checks each one,
   A and B, by its `OBJ_*`.
-- The first boot over another firmware's store (the stock firmware's, or Undertow's SMK port, family `UNDERTOW`) erases
-  the nine pairs and any pool sector holding a Undertow pattern chunk, then writes the tag. Samples check themselves.
+- The first boot over an untagged store or a different storage family clears the nine pairs and pool sectors containing Undertow pattern chunks, then writes the owner tag. Samples check themselves.
 - The stock firmware's own USRFLASH mapping stays intact until Undertow first writes there (a sample or a pattern save).
   Just before that, its end marker is erased, so that a return to stock rebuilds the factory mapping instead of
   reading Undertow's data as its own.

@@ -15,25 +15,11 @@ static __attribute__((noinline,minsize)) uint32_t gen_leds(uint32_t *breath) {
  for(unsigned j=0;j<NTRK;j++)if(!((gn.muted>>j)&1u)&&!trk[j].p[P_MUTE]){if((gn.targets>>j)&1u)bits|=1u<<GN_BLACK[j];else *breath|=1u<<GN_BLACK[j];}
  return bits&~*breath;
 }
-static __attribute__((noinline,minsize)) void gen_length(unsigned span){
- gn.span=(uint8_t)span;for(unsigned i=0;i<2;i++)if(gn.overlay[i].pending>span)gn.overlay[i].pending=(uint8_t)span;
-}
-static __attribute__((noinline,minsize)) void gen_knob(uint32_t col,int32_t steps) {
- if(gn.page<GN_FORM) {
-  int hi=GN_MAX[gn.page][col],lo=gen_bipolar(gn.page,col)?-hi:0;
-  if(hi==100)steps=accel(EN_K1+col,steps,-100);
-  gn.value[gn.page][col]=(int16_t)clamp(gn.value[gn.page][col]+steps,lo,hi);
- } else if(gn.page==GN_FORM) {
-  if(col==0){uint32_t j=0;while(j<4&&GN_SPAN[j]<gn.span)j++;gen_length(GN_SPAN[clamp((int)j+steps,0,4)]);}
-  if(col==1&&!gn.running)gn.meter=(uint8_t)clamp((int)gn.meter+steps,0,3);
-  if(col==2){if(!gn.running)gn.follow=steps>0;}
-  if(col==3)gn.interval=(uint8_t)clamp((int)gn.interval+steps,1,16);
- } else if(!gn.running) {
-  if(col<2){uint8_t *v=&gn.lead[col];*v=(uint8_t)clamp((int)*v+steps,0,NTRK-1);}
-  if(col==2)gn.drums=(uint8_t)clamp((int)gn.drums+steps,0,NTRK-1);
-  if(col==3)gn.protect=steps>0;
- }
- gn.dirty=1;
+static void gen_knob(uint32_t col, int32_t steps)
+{
+    if (gn.page < GN_FORM && GN_MAX[gn.page][col] == 100)
+        steps = accel(EN_K1 + col, steps, -100);
+    gen_adjust_setting(col, steps);
 }
 static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  for(uint32_t j=0;j<11;j++)if(key==GN_BLACK[j]) {
@@ -42,7 +28,7 @@ static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
  uint32_t j;for(j=0;j<16&&key!=GN_WHITE[j];j++) {}if(j==16)return;
  if(j<4) {
   if(!gn.running&&j==0) {
-   gen_request(GN_INTRO);transport_req=1;
+   gen_request(GN_INTRO);transport_request(TRANSPORT_START);
   } else gen_request(GN_INTRO+j);
  } else if(j<8)gn.page=(uint8_t)(j-4);
  else if(j==8)gen_request(GN_FILL);
@@ -121,7 +107,7 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  int32_t inspect=control_take(EN_ALGO);if(inspect)algorithm_turn(inspect);
  int32_t tempo=control_take(EN_SELECT);
  if(tempo&&pb.open)pb_select(tempo);
- else if(tempo){song.g[G_BPM]=(int16_t)clamp(song.g[G_BPM]+accel(EN_SELECT,tempo,200),GP[G_BPM].min,GP[G_BPM].max);gn.dirty=1;}
+ else if(tempo){tempo_turn(tempo);gn.dirty=1;}
  control_drop();return 1;
 }
 /* Commit only after normal input has selected the final page/layer. No intermediate frame. */

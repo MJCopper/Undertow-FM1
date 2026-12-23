@@ -146,12 +146,12 @@ static void gen_draw(void){
  if(gn_ui.guide){
   static const char*const map[2][8]={
    {"F3 INTRO G3 BUILD","A3 DROP B3 OUTRO","C4 RHYTHM D4 MELODY","E4 DYN F4 SPACE","G4 FILL A4 BREAK","B4 LOCK C5 FORM/ROLES","D5 LEADS E5 DRUM F5 ALL","G5 CLR BLACK1-6"},
-   {"ALGO TRACK","PRESET SOUND","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM PLAY RUN","ARROWS: PITCH","Original        Added        Skipped"}};
+   {"ALGO TRACK","PRESETS BROWSER","BLACK: TARGET","HOLD BLACK MUTE","FADE 1s","SEL BPM PLAY RUN","ARROWS: PITCH","Original        Added        Skipped"}};
   lcd_fill(0,112,240,16,T_BG);
   for(unsigned half=0;half<2;half++){
    cv_begin(240,112,T_BG);for(unsigned j=0;j<4;j++)cv_text(5,4+j*22,&AF_S,map[gn_ui.guide-1][half*4+j],T_TEXT);
    if(gn_ui.guide==2&&half){cv_rect(42,76,7,7,ux.trk[s.focus]);cv_frame(92,75,7,9,ux.trk[s.focus]);cv_rect(94,78,3,3,ux.trk[s.focus]);cv_frame(148,75,7,9,T_DIM);cv_line(148,83,154,75,ux.trk[s.focus]);}
-   cv_text(5,94,&AF_S,"OCT HELP; PLAY RUN",T_MID);cv_blit(0,half?128:0);
+   cv_text(5,94,&AF_S,"OCT GUIDE   PLAY START/STOP",T_MID);cv_blit(0,half?128:0);
   }return;
  }
 

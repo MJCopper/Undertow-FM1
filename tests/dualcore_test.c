@@ -12,7 +12,13 @@
  * Built with -DVOICES_2CORE=8 (run_tests.sh): the two cores' voice budget as one core's, so the renders can be the same;
  * the bigger budget has its own check (voice_budget below).
  *   build/host/dualcore_test          SCENE=text: only the scenes whose name holds it */
+#include <assert.h>
+#define FM1_TICKS_PER_US 24u
 #include "c1_host.h"
+#if UNDERTOW_ADAPTIVE
+#define UNDERTOW_DEVICE_CPU_TIMING 1
+static uint32_t fm1_ticks(void) { static _Thread_local uint32_t ticks; return ticks += 100; }
+#endif
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -82,7 +88,22 @@ static uint64_t render(const scen_t *sc, int dual, const char *mask)
         }
         if (sc->morph && ms == 600u)                /* PHYS: MODEL changed under a sounding note (phys_render) */
             trk[0].p[P_E0] = (int16_t)((trk[0].p[P_E0] + 1) % PM_COUNT);
+#if UNDERTOW_ADAPTIVE
+        /* Alternate simulated half-buffer pressure during actual threaded PCM
+         * renders. Keep the test independent of host thread scheduling. */
+        if (dual && !(f % HALF_FRAMES)) {
+            sched_sample_block = dblock + HALF_FRAMES/CTL;
+            if (f < FS) sched_observe(330000,210000,1000,418000);
+            else sched_observe(210000,330000,121000,418000);
+        }
+#endif
         mix_block(o, CTL);
+#if UNDERTOW_ADAPTIVE
+        if (dual && dblock == sched_sample_block) {
+            for (k=0;k<NPART;k++) assert(sched_track[k].ticks);
+            sched_train();
+        }
+#endif
         for (k = 0; k < NPART; k++)
             if (trk[k].peak > peak[k])
                 peak[k] = trk[k].peak;
@@ -216,6 +237,18 @@ static int voice_budget(void)
 
 int main(void)
 {
+#if UNDERTOW_ADAPTIVE
+    for (unsigned i=0;i<NPART;i++) part_cost[i]=200;
+    SCHED_BIAS=0;
+    assert(__builtin_popcount(mix_split())==3);
+    SCHED_BIAS=-320;
+    assert(__builtin_popcount(mix_split())==2);
+    SCHED_BIAS=240;
+    assert(__builtin_popcount(mix_split())==4);
+    sched_reset();
+    memset(part_cost,0,sizeof part_cost);
+    assert(mix_split()==0);
+#endif
     if (getenv("BUDGET")){c1h_fixed_budget=0;return voice_budget();}
     static scen_t sc[256];
     static char names[256][40];

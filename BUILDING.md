@@ -1,5 +1,7 @@
 # Building Undertow
 
+The [firmware architecture guide](docs/Firmware-architecture.md) covers module ownership, execution contexts and dependency checks.
+
 The build makes three files in `build/`:
 
 | File | What |
@@ -80,7 +82,6 @@ in `tools/build.py`: the host tests build the console in):
 | `UNDERTOW_UART` | 1 | TRS MIDI IN |
 | `UNDERTOW_SLICE` | 1 | the SLICE engine |
 | `UNDERTOW_ICONS` | 1 | parameter icons on the knob cards |
-| `UNDERTOW_THEME_ART` | FM-1: 0; SMK: 1 | decorative theme renderers; all six colour palettes remain when off |
 
 The former `UNDERTOW_UAC_48K` option is no longer available. Standard builds
 already used 44.1 kHz without the optional resampler.

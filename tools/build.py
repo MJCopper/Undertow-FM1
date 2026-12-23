@@ -21,7 +21,7 @@ BOARD=smk37 (or --board smk37) builds Undertow for the M-VAVE SMK-37 Pro (after 
 (identity, loader, update record; -DSMK_MODEL), so the stock updater still takes that unit's factory package:
 undertow-smk37-elite.fwsc, -mke.fwsc, -starry.fwsc. STARRYKEY-37 PLAY's package identity drops its hyphens
 (STARRYKEY37 PLAY_7xx: the package's marker string keeps 20 characters); the firmware keeps the true name.
-The default stays the FM-1, whose build gets no new flag.
+The default stays the FM-1; its release build disables user samples and reads FM6 user patches on demand.
 
 The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it; on
 macOS (or with JIELI_DOCKER=1) each tool runs in a linux/amd64 container.
@@ -72,7 +72,8 @@ PRODUCT = "FM-1_74200"              # package identity ((custom) undertow's own:
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
 BOARD_PRODUCT = {"fm1": "FM-1_74200", "smk37": "SMK-37 Pro_74200"}   # a dev build's identity
 BOARD_PREFIX = {"fm1": "FM-1_742", "smk37": "SMK-37 Pro_742"}        # a release build's: prefix + X + Y
-BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}           # the FM-1 build gets no new flag (byte-identical)
+BOARD_DEFS = {"fm1": ["-DUNDERTOW_USER_SAMPLES=0", "-DUNDERTOW_ONDEMAND_FM6=1"],
+              "smk37": ["-DBOARD_SMK37=1"]}
 BOARD_STEM = {"fm1": "undertow", "smk37": "undertow-smk37"}            # a release package: STEM.X.Y.fwsc
 # smk37: the keyboard's model name (MODEL env or --model); one hardware, four names. pro adds no flag
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37", "starry": "STARRYKEY-37 PLAY"}
@@ -130,7 +131,6 @@ def generate():
             [tools / "gen_aa_icons.py", GEN / "ui_icons.h"],
             [tools / "gen_aa_keycaps.py", GEN / "ui_keycaps.h"],
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
-            [tools / "gen_pixel_font.py", GEN / "ui_pixfont.h"],
             [tools / "gen_sprites.py", GEN / "ui_sprites.h"],
             [tools / "gen_tables.py", GEN / "undertow_tables.h"],
             [tools / "gen_fm6_patches.py", GEN / "undertow_fm6.h"],
@@ -226,7 +226,7 @@ def build_app():
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("UNDERTOW_FLASH", "UNDERTOW_OTA", "UNDERTOW_OTA_DRYRUN", "UNDERTOW_OTA_RAMONLY", "UNDERTOW_CDC",
                  "UNDERTOW_UART", "UNDERTOW_UAC", "UNDERTOW_UAC_TONE", "UNDERTOW_ICONS",
-                 "UNDERTOW_PROFILE", "UNDERTOW_PEAK_TRACE", "UNDERTOW_CDC_DEFAULT", "UNDERTOW_CPU2", "UNDERTOW_CAST", "UNDERTOW_THEME_ART"):
+                 "UNDERTOW_PROFILE", "UNDERTOW_ADAPTIVE", "UNDERTOW_PEAK_TRACE", "UNDERTOW_CDC_DEFAULT", "UNDERTOW_CPU2", "UNDERTOW_CAST"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/undertow.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -407,6 +407,7 @@ def main():
                     help="smk37: the model name, pro (default), elite, mke or starry (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     a = ap.parse_args()
+    subprocess.run([sys.executable, SRC / "tools" / "check_layers.py"], check=True)
     BOARD = (a.board or os.environ.get("BOARD") or "fm1").lower().replace("-", "")
     if BOARD not in BOARD_PRODUCT:
         raise SystemExit(f"BOARD={BOARD}: use fm1 or smk37")
@@ -421,16 +422,13 @@ def main():
         BOARD_DEFS[BOARD] = [*BOARD_DEFS[BOARD], f'-DSMK_MODEL="{MODELS[model]}"']
         PRODUCT = PRODUCT.replace(MODELS["pro"], MODELS[model])
         BOARD_PREFIX[BOARD] = BOARD_PREFIX[BOARD].replace(MODELS["pro"], MODELS[model])
-        if len(PRODUCT) > 20:       # the package's marker string keeps 20 characters (fm1pkg_make.py ufw):
-                                    # STARRYKEY-37 PLAY's would be 21, so the package identity and the loader's
-                                    # (ota- + it) drop the model's hyphens; the firmware keeps the true name
-                                    # (SMK_MODEL: the identity report and the stock record OTA_PARM_ID), and the
-                                    # installers compare models without them (fm1_install.py same_model, fm1ota.js)
-            PRODUCT = PRODUCT.replace("-", "")
-            BOARD_PREFIX[BOARD] = BOARD_PREFIX[BOARD].replace("-", "")
-            if len(PRODUCT) > 20:
-                raise SystemExit(f"MODEL={model}: {MODELS[model]}_700 does not fit the package identity "
-                                 f"(20 characters, fm1pkg_make.py)")
+        if model == "starry":
+            # Its documented model_nnn marker fills all 20 bytes. The stock
+            # handshake still uses SMK_MODEL, including the hyphen.
+            BOARD_PREFIX[BOARD] = MODELS[model].replace("-", "") + "_7"
+            PRODUCT = BOARD_PREFIX[BOARD] + "00"
+        if len(PRODUCT) > 20:
+            raise SystemExit(f"MODEL={model}: package identity exceeds 20 characters")
         stem += "-" + model
     if a.release:                   # one digit each: the identity has room for two (X.Y.Z and X.Y.Z.W keep X.Y's)
         m = re.fullmatch(r"(\d)\.(\d)(?:\.\d){0,2}(-[A-Za-z0-9]+)?", a.release)

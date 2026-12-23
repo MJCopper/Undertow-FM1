@@ -1,6 +1,6 @@
 # Performance mode: a guide
 
-For the latched groove generator entered by holding PLAY, see [Generative Performance](generative-performance.md). Its keyboard actions and four-knob transformations are session-only.
+For the latched groove generator entered by tapping PLAY, see [Generative Performance](generative-performance.md). Its keyboard actions and four-knob transformations are session-only.
 
 *undertow on the M-VAVE FM-1 · [versión en español](PERFORMANCE.es.md)*
 
@@ -131,10 +131,16 @@ These are set per step on **SEQ › NOTES / FEEL**. Select steps, then turn the 
 - **MOMENTARY:** hold **LFO** and turn knobs on any sound or FX page. When you let go they come back, like a temporary
   tweak.
 
+## Panel shortcuts
+
+Turn SELECT for the next row, then the next page. Tap the family button to skip rows. GLO + SELECT changes tempo. On PATTERN, row 2 has Direction and Retrigger Velocity. INSERT Mix and DELAY Mode are on K1 of the last row. FX sends affect one track. MASTER rows affect all tracks.
+
+PRESETS opens the sound browser. SELECT or ALGORITHM picks a category. K1 previews sounds, K2 filters engines, K3 marks favourites and K4 filters the list. OCT− cancels. OCT+ or three seconds after browsing accepts the sound. Library changes pause the timer. SAV opens PROJECT, then USER SOUNDS and PATTERNS. Hold HOME and open MIDI → TRACK CHANNELS with OCT+ for the six track channels.
+
 ## 9. The arpeggiator, live
 
-Press **ARP** to open **ARP TO SEQUENCER** for MODE, RATE (with **4T, 8T, 16T, 32T** triplets), OCTAVE, GATE, SWING and HOLD. The
-**ARP STEP** row on **ARP TO SEQUENCER** adds a step pattern to the arp. PRESETS opens the sound browser on the ARP pages.
+Press **ARP** for MODE, RATE (with **4T, 8T, 16T, 32T** triplets), OCTAVE, GATE, SWING and HOLD. The
+fourth row, **ARP STEP**, adds a step pattern to the arp. PRESETS opens the sound browser on the ARP screen.
 
 - **KNOB 1 STEPS**: the pattern's length, 1–16. It runs against the notes' own cycle, so a 3-step pattern over 4 notes
   makes a polymeter.
@@ -147,7 +153,7 @@ can also be edited in the web editor (Sound tab, ARP STEP). Loading a sound pres
 
 **Keep what the arp plays.** Arm the track (REC) and play. Each ARP event records onto a sequencer step, with the track's GATE based on ARP GATE. Faster ARPs advance one sequencer step per event. CHORD records as a group on polyphonic tracks. OFF steps and failed chance rolls record rests. While stopped, arm the selected track and hold keys to write notes, whole chords, and rests from the cursor.
 
-**Generate a sequence.** On a non-drum track, open **ARP › ARP TO SEQUENCER**. Use **SELECT** to move through the four rows. The top row controls generation, the middle two control SPICE and live ARP settings, and the fourth controls ARP STEP. On the top row, turn **KNOB 1 MODE** to choose
+**Generate a sequence.** On a non-drum track, open **ARP**. Use **SELECT** to move through the four rows. The top row controls generation, the middle two control SPICE and live ARP settings, and the fourth controls ARP STEP. On the top row, turn **KNOB 1 MODE** to choose
 an existing ARP mode or one of nine generative profiles and hear a preview while the sequencer plays. The written
 sequence uses the pattern's stored notes and melodic lane hits. An empty pattern gets a random chord in the current root and scale.
 **KNOB 2 REROLL** makes another variation. Set **KNOB 3 AMOUNT**, then turn **KNOB 4 MUTATE** to shuffle that proportion
@@ -162,7 +168,7 @@ generative profiles are musical approximations, not exact reproductions of anoth
 
 ## 10. Big sounds and the master
 
-- **UNISON with STACK** (EDIT › VOICE 2): a lead or a drop in one key. **STD** is a supersaw (DETUNE's spread); **PWR**
+- **UNISON with STACK** (EDIT › VOICE row 2): a lead or a drop in one key. **STD** is a supersaw (DETUNE's spread); **PWR**
   and **2PWR** put power chords under one finger, **C-12** / **C-24** a sub-octave under the middle, **OCT**, **MAJ**,
   **MIN**, **HARM** and **ODD** the other stacks. With the second core on and both SYNTH oscillators, UNISON has 16 voices
   (it takes the unit's whole budget, so the other tracks give voices up while it holds); with one oscillator or another

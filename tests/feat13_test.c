@@ -133,7 +133,7 @@ static int lfo2(void)
         d->p[P_LSYNC] = 0;
     }
     ui_power_on();
-    go_title("LFO 2"); frame();
+    go_page(GR_LFO); select_turn(1); frame();
     ok = cur_page()->id[0] == P_LSYNC && cur_page()->id[1] == P_LTRIG && cur_page()->id[2] == P_LPOL &&
          str_eq(TP[P_LSYNC].label, "SYNC") && !TSEL->p[P_LSYNC] && !TSEL->p[P_LTRIG] && !TSEL->p[P_LPOL];
     go_title("LFO"); frame();
@@ -499,7 +499,7 @@ static int momentary(void)
     turn(EN_PRESET, 1);
     ok &= !mom.n;
     btn_up(B_LFO); frame();
-    frames(30);
+    press(B_OCTUP); /* Commit the browser preview before testing undo. */
     hold(B_SAVE);                                      /* (the undo copy: the sound as it was) */
     (void)home_param(0, &p0);
     ok &= *p0 == v0;
@@ -817,7 +817,7 @@ static int spread(void)
     int64_t l1, r1, l2, r2;
     sp_phrase(127, V_POLY, &l1, &r1, &l2, &r2);         /* the first note hard left, the second hard right */
     ok = l1 > 0 && r1 < l1 / 100 && r2 > l2 / 4 && trk[0].spread_on;   /* (the right: the shifts' rounding) */
-    go_title("VOICE 2");
+    go_page(GR_VOICE2);
     ok &= cur_page()->id[2] == P_SPRD;
     bad += check("SPREAD 127: a POLY part's first note hard left, the next right; VOICE 2's KNOB 3", ok);
     sp_phrase(0, V_POLY, &l1, &r1, &l2, &r2);           /* 0: on PAN, both sides the same, as before */
@@ -829,7 +829,7 @@ static int spread(void)
 }
 
 /* ------------------------------------------------- (2.0, #36) LANE PANS --- */
-static void lp_hit(uint32_t eng, uint32_t lane, int32_t kick, int32_t snare, int32_t pan, int64_t *l, int64_t *r)
+static void lp_hit(uint32_t kit, uint32_t lane, int32_t kick, int32_t snare, int32_t pan, int64_t *l, int64_t *r)
 {
     uint64_t h = 0;
     track_t *t = &trk[0];
@@ -839,7 +839,8 @@ static void lp_hit(uint32_t eng, uint32_t lane, int32_t kick, int32_t snare, int
     song.master_q12 = MASTER_FULL;
     for (k = 1; k < NTRK; k++)
         trk[k].p[P_LEVEL] = 0;
-    set_engine_of(t, eng);
+    set_engine_of(t, ENGI_DRUM);
+    t->p[P_E0] = (int16_t)kit;
     t->engine = t->eng_req;
     t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = t->p[P_DIST] = 0;
     t->p[P_LPAN0] = (int16_t)kick;
@@ -855,23 +856,23 @@ static int lane_pans(void)
 {
     int bad = 0, ok;
     int64_t l, r;
-    lp_hit(ENGI_DRUM, 0, 0, 0, 0, &l, &r);
+    lp_hit(0, 0, 0, 0, 0, &l, &r);
     ok = l > 0 && l == r && !trk[0].lpan_on;
-    lp_hit(ENGI_DRUM, 0, -64, 0, 0, &l, &r);
+    lp_hit(0, 0, -64, 0, 0, &l, &r);
     ok &= l > 0 && r == 0 && trk[0].lpan_on;
-    lp_hit(ENGI_DRUM, 0, 63, 0, 0, &l, &r);
+    lp_hit(0, 0, 63, 0, 0, &l, &r);
     ok &= r > 0 && l < r / 60;                          /* (63: 1/64 left on the far side) */
-    lp_hit(ENGI_DRUM, 0, -32, 0, 0, &l, &r);
+    lp_hit(0, 0, -32, 0, 0, &l, &r);
     ok &= r > l * 45 / 100 && r < l * 55 / 100;
     bad += check("LANE PANS: all at C, the kit as before (mix_part's own loop); the KICK hard left: the right silent; "
                  "right: the left; half left: the right at half", ok);
-    lp_hit(ENGI_DRUM, 1, -64, 0, 0, &l, &r);            /* (the snare, at C, beside the kick hard left) */
+    lp_hit(0, 1, -64, 0, 0, &l, &r);            /* (the snare, at C, beside the kick hard left) */
     ok = l > 0 && l == r && trk[0].lpan_on;
-    lp_hit(ENGI_DRUM, 1, -64, 63, 0, &l, &r);           /* (the snare right, the kick left: its own pan) */
+    lp_hit(0, 1, -64, 63, 0, &l, &r);           /* (the snare right, the kick left: its own pan) */
     ok &= r > 0 && l < r / 60;
-    lp_hit(ENGI_DRUM, 0, 0, 63, -64, &l, &r);           /* (the kick at C, the snare right, the track's PAN hard left) */
+    lp_hit(0, 0, 0, 63, -64, &l, &r);           /* (the kick at C, the snare right, the track's PAN hard left) */
     ok &= l > 0 && r == 0 && trk[0].lpan_on;
-    lp_hit(ENGI_DRUMX, 0, -64, 0, 0, &l, &r);           /* (DRUM-X: its voices' lane in s[0] as DRUM's) */
+    lp_hit(DK_DX, 0, -64, 0, 0, &l, &r);           /* (DRUM-X: its voices' lane in s[0] as DRUM's) */
     ok &= l > 0 && r == 0 && trk[0].lpan_on;
     bad += check("  a lane at C beside them: both sides the same; the track's PAN over the lanes; DRUM-X the same", ok);
     return bad;
@@ -921,7 +922,7 @@ static int env_sync(void)
           t->esync_k[0] <= (1u << 24) * CTL / bpm_quarter(60u) + 1u;
     t->p[P_ESYNC] = 0;
     song.g[G_BPM] = 120;
-    go_title("LFO 2");                                  /* ((2.0, D 1A) ENV DEST went into MOD: its SYNC on LFO 2) */
+    go_page(GR_LFO); select_turn(1);                                  /* ((2.0, D 1A) ENV DEST went into MOD: its SYNC on LFO 2) */
     ok &= cur_page()->id[3] == P_ESYNC && str_eq(TP[P_ESYNC].label, "ENV SYNC");
     bad += check("ENV SYNC: ATK / REL 1/4 at 120 BPM: a beat (22050 samples); a step a note value (1/4 -> 1/2T); twice "
                  "at half the tempo; OFF the tables; LFO 2's KNOB 4", ok);

@@ -85,7 +85,8 @@ static int ed_smp_image_commit(uint32_t length, uint32_t crc)
     c = crc32_update(c, smp_user_xip(0) + SMP_USER_DATA, SMP_USER_BYTES - SMP_USER_DATA);
     if (length != SMP_USER_BYTES || ~c != crc || !smp_header_valid(h) ||
         st_crc32(smp_user_xip(0) + SMP_USER_DATA, h->data_len) != h->crc) return 2;
-    if (fl_write(SMP_USER_BASE, (const uint8_t *)h, sizeof *h)) return 4;
+    if (fl_write(SMP_USER_BASE + sizeof *h, proj_wire_u.raw + sizeof *h, SMP_USER_DATA - sizeof *h) ||
+        fl_write(SMP_USER_BASE, (const uint8_t *)h, sizeof *h)) return 4;
     ed_smp_inval(0); smp_user_scan(0); return usr_nz[0] ? 0 : 2;
 }
 

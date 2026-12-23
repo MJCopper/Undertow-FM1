@@ -15,7 +15,7 @@ Output: per size S in --sizes
   AI<S>_DATA    cells of S x S px, 4-bit alpha, rows back to back, each cell a byte-aligned bit stream of the
                 canonical Huffman code AI_HC (gen_aa_font.py huff_pack, the fonts' M and L: one code for
                 every size; gfx.c cv_alpha_hc draws it), 2 spare bytes at the end
-  AI<S>_OFF     each cell's byte offset in AI<S>_DATA
+  AI<S>_OFF     each distinct cell's byte offset in AI<S>_DATA
   AI<S>_INK     each cell's ink box (the UI centres an icon by its ink: src/icons.c icon_ink)
   AI<S>_IDX[ICON_COUNT]  cell number of every icon at that size, 0xFF = not rasterised at that size
   (12 px: all legacy icons + SMALL_EXTRA; 16 px: only the --big set; 24 px: HUGE_DEFAULT)
@@ -274,14 +274,16 @@ def main():
     out.append(ar.c_array("AI_HC", "uint8_t", hc, 24))
     cost = {}
     for s in sizes:
-        data, offs, idx, inks = bytearray(), [], [0xFF] * len(names), []
+        data, offs, idx, inks, seen = bytearray(), [], [0xFF] * len(names), [], {}
         for n, v, b in cells[s]:
             p = next(packed)
             assert huff_unpack(hc, p, s * s) == v
-            idx[names.index(n)] = len(offs)
-            offs.append(len(data))
-            data += p
-            inks.append(ink_box(b, s))
+            if p not in seen:
+                seen[p] = len(offs)
+                offs.append(len(data))
+                data += p
+                inks.append(ink_box(b, s))
+            idx[names.index(n)] = seen[p]
         data += bytes(2)                               # gfx.c cv_alpha_hc reads up to 2 bytes ahead
         assert len(data) < 65536
         out.append(f"#define AI{s}_N {len(offs)}")

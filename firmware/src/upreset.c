@@ -20,9 +20,36 @@ typedef struct {
 _Static_assert(sizeof(up_rec_t) == 192, "user preset record layout");
 _Static_assert(SID_COUNT <= UP_SIDS, "user preset record: the SIDs");
 
+#if UNDERTOW_ONDEMAND_FM6 && UNDERTOW_FLASH && !BOARD_SMK37
+#define UP_CATALOGUE 1
+/* The browser only needs metadata. A single foreground record is prepared
+ * before entering the motion guard and borrowed until the next slot read. */
+typedef struct { char name[12]; uint8_t engine, category; } up_info_t;
+static up_info_t up_info[UP_SLOTS];
+static up_rec_t up_cached;
+static uint8_t up_cached_slot = UP_SLOTS;
+static const up_rec_t *up_rec(uint32_t k);
+#define UP_INFO(k) (&up_info[k])
+#else
+#define UP_CATALOGUE 0
 static up_bank_t up_bank[UP_SLOTS / UP_PER_BANK];
+#define UP_INFO(k) up_rec(k)
+#endif
+#if UNDERTOW_FLASH
+static uint8_t up_fault;
+#endif
+static int up_storage_error(void)
+{
+#if UNDERTOW_FLASH
+    return up_fault != 0;
+#else
+    return 0;
+#endif
+}
 
+#if !UP_CATALOGUE
 static up_rec_t *up_rec(uint32_t k) { return &up_bank[k / UP_PER_BANK].r[k % UP_PER_BANK]; }
+#endif
 
 static int up_valid(const up_rec_t *r)
 {
@@ -32,15 +59,36 @@ static int up_valid(const up_rec_t *r)
     return 1;
 }
 
+#if UP_CATALOGUE
+static int up_used(uint32_t k) { return k < UP_SLOTS && up_info[k].name[0]; }
+#else
 static int up_used(uint32_t k) { return k < UP_SLOTS && up_valid(up_rec(k)); }
+#endif
 
 /* SID 174 is reserved in this record format and maps to no sound parameter. */
 #define UP_CATEGORY_SID 174u
 #define UP_CATEGORY_BASE 160u
 _Static_assert(SID_DCHR < UP_CATEGORY_SID && UP_CATEGORY_SID < SID_COUNT, "reserved user category SID");
+#if UP_CATALOGUE
+static void up_index(unsigned k, const up_rec_t *r)
+{
+    up_info_t *info = &up_info[k];
+    memset(info, 0, sizeof *info);
+    if (r && up_valid(r)) {
+        memcpy(info->name, r->name, sizeof info->name);
+        info->engine = r->engine;
+        info->category = r->sid[UP_CATEGORY_SID];
+    }
+    up_cached_slot = UP_SLOTS;
+}
+#endif
 static unsigned up_category(uint32_t k)
 {
+#if UP_CATALOGUE
+    unsigned value = up_info[k].category;
+#else
     unsigned value = up_rec(k)->sid[UP_CATEGORY_SID];
+#endif
     return value > UP_CATEGORY_BASE && value < UP_CATEGORY_BASE + PC_FAVORITE
            ? value - UP_CATEGORY_BASE : PC_USER;
 }
@@ -63,6 +111,7 @@ static void up_set_sound(up_rec_t *r, const int16_t *v)
 
 /* after loading bank b (len bytes, -1 = none): wrong shape -> empty; each record's pattern inside its fields, as
  * UP_PUT and SAVE store it (flash or a restored backup may hold anything there) */
+#if !UP_CATALOGUE
 static void up_bank_check(uint32_t b, int len)
 {
     up_bank_t *bk = &up_bank[b];
@@ -72,6 +121,7 @@ static void up_bank_check(uint32_t b, int len)
         if (!up_valid(&bk->r[i])) memset(&bk->r[i], 0, sizeof bk->r[i]);
 }
 
+#endif
 /* the record's values in today's P_* order (mapped by count, see above; (2.0) v6 by stored id); def = the defaults */
 static void up_params(const up_rec_t *r, int16_t *out, const int16_t *def)
 {
@@ -95,7 +145,7 @@ static int up_name_ok(const uint8_t *s, uint32_t n)   /* 1..12 printable ASCII *
 
 static void up_name(uint32_t k, char *b)
 {
-    const char *s = up_used(k) ? up_rec(k)->name : "--";
+    const char *s = up_used(k) ? UP_INFO(k)->name : "--";
     uint32_t i;
     for (i = 0; i < 12u && s[i]; i++)
         b[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i];
@@ -153,26 +203,48 @@ static void up_values(const up_rec_t *r, int16_t *v)   /* mapped and clamped for
 static void up_boot(void)                      /* persist_boot: the banks from flash */
 {
 #if UNDERTOW_FLASH
+#if !BOARD_SMK37
+    up_fault = flash_ok && upj_boot() ? 7u : 0u;
+    if (!flash_ok) upf_empty();
+#else
     uint32_t b;
-    for (b = 0; b < UP_SLOTS / UP_PER_BANK; b++)
-        up_bank_check(b, flash_ok ? st_load(OBJ_UPRESET0 + b, &up_bank[b], sizeof up_bank[b]) : -1);
-#endif
+    up_fault = 0;
+    for (b = 0; b < UP_SLOTS / UP_PER_BANK; b++) {
+        int n = flash_ok ? st_load(OBJ_UPRESET0 + b, &up_bank[b], sizeof up_bank[b]) : -1;
+        if (n < -1) up_fault |= (uint8_t)(1u << b);
+        up_bank_check(b, n);
+    }
     upf_boot();                                  /* patches follow their current user preset records */
+#endif
+#else
+    upf_boot();
+#endif
 #ifdef UNDERTOW_FAVORITES
     for (uint32_t k = 0; k < UP_SLOTS; k++)
-        if (!up_used(k)) favorite_set(NENGINES, k, 0);
+        if (!up_used(k)
+#if UNDERTOW_FLASH
+            && !(up_fault & (1u << (k / UP_PER_BANK)))
+#endif
+        ) favorite_set(NENGINES, k, 0);
 #endif
 }
 
 /* record k = *r (0: erase), then the bank to flash: 0 ok, 1 bad slot, 2 flash error or the transport runs (nothing
  * written), 3 no flash (kept in RAM) */
-static int up_put(uint32_t k, const up_rec_t *r)
+static int up_put_patch(uint32_t k, const up_rec_t *r, const uint8_t *patch)
 {
+#if !UP_CATALOGUE
     up_bank_t *bk;
+#endif
 #if UNDERTOW_FLASH
+#if !BOARD_SMK37
+    uint8_t packed[UPF_PK];
+    const uint8_t *stored_patch = 0;
+#else
     up_rec_t old;
     uint32_t magic;
     uint16_t rsize, nslot;
+#endif
 #endif
     if (k >= UP_SLOTS)
         return 1;
@@ -180,13 +252,42 @@ static int up_put(uint32_t k, const up_rec_t *r)
         ui_message("STOP TO SAVE");
         return 2;
     }
+#if UP_CATALOGUE
+    if (!flash_ok) return 2;
+#else
     bk = &up_bank[k / UP_PER_BANK];
+#endif
 #if UNDERTOW_FLASH
+    if (flash_ok && up_fault) return 2;
+#if !BOARD_SMK37
+    if (flash_ok) {
+        if (r && up_valid(r) && r->engine == ENGI_FM6) {
+            if (patch) {
+                upf_compress(patch, packed);
+                stored_patch = packed;
+#if UNDERTOW_ONDEMAND_FM6
+            } else if (!upj_patch_get(k, r, packed)) {
+                stored_patch = packed;
+#else
+            } else if (upf_fm6(k) && (upf.used & (1u << k)) &&
+                       upf.e[k].tag == upf_tag(r)) {
+                memcpy(packed, upf.e[k].pk, sizeof packed);
+                stored_patch = packed;
+#endif
+            }
+        }
+        if (upj_store(k, r, stored_patch)) return 2;
+    }
+#else
     old = *up_rec(k);
     magic = bk->magic;
     rsize = bk->rsize;
     nslot = bk->nslot;
 #endif
+#endif
+#if UP_CATALOGUE
+    up_index(k, r);
+#else
     bk->magic = UP_BANK_MAGIC;
     bk->rsize = sizeof(up_rec_t);
     bk->nslot = UP_PER_BANK;
@@ -195,13 +296,29 @@ static int up_put(uint32_t k, const up_rec_t *r)
     else
         memset(up_rec(k), 0, sizeof(up_rec_t));
 #if UNDERTOW_FLASH
+#if !BOARD_SMK37
+    if (flash_ok) {
+#if !(UNDERTOW_ONDEMAND_FM6 && !BOARD_SMK37)
+        upf.used &= ~(1u << k);
+        if (stored_patch) {
+            memcpy(upf.e[k].pk, stored_patch, UPF_PK);
+            upf.e[k].tag = upf_tag(up_rec(k));
+            upf.used |= 1u << k;
+        }
+#endif
+    }
+#else
     if (flash_ok && st_save(OBJ_UPRESET0 + k / UP_PER_BANK, bk, sizeof *bk)) {
-        *up_rec(k) = old;
-        bk->magic = magic;
-        bk->rsize = rsize;
-        bk->nslot = nslot;
+        uint32_t b = k / UP_PER_BANK;
+        int n = st_load(OBJ_UPRESET0 + b, bk, sizeof *bk);
+        if (n < -1) up_fault |= (uint8_t)(1u << b);
+        up_bank_check(b, n);
+        if (n < -1 || magic != bk->magic || rsize != bk->rsize || nslot != bk->nslot ||
+            memcmp(&old, up_rec(k), sizeof old)) up_gen++;
         return 2;
     }
+#endif
+#endif
 #endif
     if (!r) {
 #ifdef UNDERTOW_FAVORITES
@@ -219,6 +336,8 @@ static int up_put(uint32_t k, const up_rec_t *r)
 #endif
     return 3;
 }
+
+static int up_put(uint32_t k, const up_rec_t *r) { return up_put_patch(k, r, 0); }
 
 static void up_slot_label(char *b, uint32_t k)  /* "U07" */
 {
@@ -297,12 +416,22 @@ static int up_store(uint32_t k, const char *name)
         }
     }
     {
-        int rc = up_put(k, &r);                         /* the record first, then its FM6 patch (up_fm6.c) */
+        uint8_t pk[FM6_PACKED];
+        const uint8_t *patch = 0;
+        if (r.engine == ENGI_FM6) {
+            fm6_pack(fm6_patch[(uint32_t)(TSEL - trk) % NTRK], pk);
+            patch = pk;
+        }
+        int rc = up_put_patch(k, &r, patch);
+#if !UNDERTOW_FLASH || BOARD_SMK37
         if ((rc == 0 || rc == 3) && r.engine == ENGI_FM6) {
             int u = upf_store(k, (uint32_t)(TSEL - trk));
             if (u == 2)
                 rc = 2;
         }
+#else
+        if (rc == 3 && patch) upf_set(k, patch);
+#endif
         if (rc == 0 || rc == 3) {
             for (i = 0; i < NTRK; i++)                  /* (another track on the slot plays what it had: off it) */
                 if (trk[i].user == k + 1u)
@@ -321,6 +450,7 @@ static int up_rename(uint32_t k, const char *name)
     if (!up_used(k))
         return 1;
     r = *up_rec(k);
+    if (up_storage_error()) return 2;
     up_set_name(&r, k, name);
     return up_put(k, &r);
 }
@@ -328,7 +458,16 @@ static int up_rename(uint32_t k, const char *name)
 /* slot k -> the selected part's sound: engine and every parameter except the track's own (param_kept:
  * the mix, ARP, SCL, the pattern parameters, the SLICER). The steps stay. 0 ok, 1 empty, 2 refused: (Undertow phase 6)
  * an engine the track may not play (said; nothing changes) */
-static void up_apply_sound(track_t *t, uint32_t k)
+static void up_prepare_patch(uint32_t k, uint8_t *patch)
+{
+    const up_rec_t *r = up_rec(k);
+    if (r->engine == ENGI_FM6) {
+        int32_t slot = param_fit(param_desc_of(r->engine, P_E7), up_value(r, SID_E0 + 7u));
+        upf_patch(k, slot, patch);
+    }
+}
+
+static void up_apply_sound(track_t *t, uint32_t k, const uint8_t *patch)
 {
     const up_rec_t *r = up_rec(k);
     int16_t v[P_COUNT];
@@ -340,22 +479,29 @@ static void up_apply_sound(track_t *t, uint32_t k)
             t->p[i] = v[i];
     t->preset = 0;
     t->user = (uint8_t)(k + 1u);
-    upf_track_load(t, k);
+    if (r->engine == ENGI_FM6)
+        upf_track_load(t, patch);
     motion_unguard(guard);
 }
 
 static int up_load(uint32_t k)
 {
     track_t *t = TSEL;
+    uint8_t patch[FP_SIZE + 1u];
     if (!up_used(k))
         return 1;
     if (!eng_allowed(song.sel, up_engine(k))) {
         eng_refused(up_engine(k));
         return 2;
     }
+    up_prepare_patch(k, patch);
+    if (up_storage_error()) {
+        ui_message("SOUND READ ERROR");
+        return 2;
+    }
     load_begin(t, UNDO_SOUND);
     panic_req |= (uint8_t)(1u << song.sel);
-    up_apply_sound(t, k);
+    up_apply_sound(t, k, patch);
     load_end(t);
     sync_reload = 1;
     ui.force = 1;
@@ -365,7 +511,7 @@ static int up_load(uint32_t k)
 /* the engine a used slot's sound plays on (a DIGITAL record: FM6, without 0) */
 static uint32_t up_engine(uint32_t k)
 {
-    uint32_t e = up_rec(k)->engine;
+    uint32_t e = UP_INFO(k)->engine;
     return e;   /* ((custom) a retired engine's: SYNTH, DRUM) */
 }
 
@@ -407,7 +553,7 @@ static void up_ui_named(uint32_t op, uint32_t k, const char *name)   /* 0 load, 
         ui_message("EMPTY SLOT");   /* ((2.0) converted by the editor's Restore) */
         return;
     }
-    if (op && (song.playing || transport_req == 1u)) {    /* (up_put refuses too) */
+    if (op && (song.playing || transport_pending() == TRANSPORT_START)) {    /* (up_put refuses too) */
         ui_message(op == 1u ? "STOP TO ERASE" : op == 3u ? "STOP TO RENAME" : "STOP TO SAVE");
         return;
     }

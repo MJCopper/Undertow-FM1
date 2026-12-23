@@ -3,8 +3,8 @@
 #include "project_slots.h"
 /* Persistent storage on the SPI NOR.
  *
- * Settings and user sounds have A/B sector pairs. On FM-1, projects and
- * autosave share a journal; on SMK-37 they retain A/B pairs. A save picks
+ * Settings have A/B sector pairs. On FM-1, projects, autosave and user
+ * sounds use journals; on SMK-37 they retain A/B pairs. A save picks
  * a sector that is not the current copy, then programs payload pages (from offset
  * 256), then the 32-byte header at offset 0 LAST. The header is the commit
  * record (magic, seq, length, payload CRC, header CRC); on load the valid
@@ -20,11 +20,12 @@
 #define ST_PAYLOAD_OFF 256u
 #define ST_PAYLOAD_MAX (ST_SECTOR - ST_PAYLOAD_OFF)
 
-/* flash map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): settings 0xFC000, project
- * roots 0x97000..0x9EFFF and 0xBC000..0xCCFFF, pattern records 0xA0000..0xBBFFF and 0xCD000..0xDBFFF, user preset banks 0xDC000..0xDFFFF (upreset.c),
- * the user presets' FM6 patches (up_fm6.c, since 1.0.3): copy A 0x9F000, copy B 0xFE000; two more root sectors
- * at 0xE5000 and 0xE6000, above OTA staging (0xE0000..0xE4FFF); stock firmware updates may overwrite those two.
- * The FM6 patch pair is also used by the retired FM6 bank, distinguished by commit-record type. */
+/* FM-1 map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): settings 0xFC000,
+ * project roots 0x97000..0x9EFFF and 0xBC000..0xCCFFF, pattern records 0xA0000..0xBBFFF, 0xCD000..0xD7FFF
+ * and 0xE8000 / 0xEA000..0xFBFFF. With user samples enabled, 0xD8000..0xDBFFF is also the sample slot;
+ * otherwise those four sectors extend the pattern store. User sounds use 0x9F000, 0xDC000..0xDFFFF and 0xFE000;
+ * another root sector is at 0xE5000. The stock updater's staging at 0xE6000..0xE7FFF is reserved.
+ * On SMK-37 the FM6 patch pair also holds the retired FM6 bank. */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
        OBJ_AUTOSAVE, OBJ_PROJECT4, OBJ_COUNT = OBJ_PROJECT4 + (PROJECT_SLOTS - 4u) };
 
@@ -70,13 +71,9 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
         return 0xFC000u + copy * ST_SECTOR;
     if (obj == OBJ_FM6BANK || obj == OBJ_UPFM6)          /* (the same pair: see the flash map) */
         return copy ? 0xFE000u : 0x9F000u;
-    if (obj == OBJ_AUTOSAVE)
-        return 0xE5000u + copy * ST_SECTOR;
-    if (obj >= OBJ_PROJECT4)
-        return 0xBC000u + (obj - OBJ_PROJECT4) * 2u * ST_SECTOR + copy * ST_SECTOR;
-    if (obj >= OBJ_UPRESET0)
+    if (obj >= OBJ_UPRESET0 && obj < OBJ_UPRESET0 + 2u)
         return 0xDC000u + (obj - OBJ_UPRESET0) * 2u * ST_SECTOR + copy * ST_SECTOR;
-    return 0x97000u + (obj - OBJ_PROJECT0) * 2u * ST_SECTOR + copy * ST_SECTOR;
+    return 0x100000u;                           /* roots use the journal, never an A/B pair */
 }
 #endif
 
@@ -84,7 +81,7 @@ _Static_assert(OBJ_UPRESET0 == 5u && OBJ_UPFM6 == 8u && OBJ_AUTOSAVE == 9u && OB
                "legacy storage object type IDs must remain stable");
 #ifdef FL_PROJECT_EXT_LO
 _Static_assert(FL_PROJECT_EXT_LO == 0xBC000u && FL_PROJECT_EXT_HI == 0xDC000u && PROJECT_SLOTS == 20u,
-               "extended project pairs match the flash layout");
+               "extended project storage matches the flash layout");
 #endif
 static uint32_t proj_object(uint32_t slot) { return slot < 4u ? OBJ_PROJECT0 + slot : OBJ_PROJECT4 + slot - 4u; }
 static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4)));
@@ -92,7 +89,7 @@ static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4)));
 #if !BOARD_SMK37
 /* One root per sector. Twenty projects and autosave share the remaining
  * sectors as rotating spare copies. Never erase a root's last valid copy. */
-#define ST_ROOT_COUNT 27u
+#define ST_ROOT_COUNT 26u
 #define ST_ROOT_EXT_END 0x000CD000u
 static uint8_t st_root_cursor;
 
@@ -104,7 +101,7 @@ static uint32_t st_root_addr(unsigned i)
 {
     if (i < 8u) return FL_DATA_LO + i * ST_SECTOR;
     if (i < 25u) return FL_PROJECT_EXT_LO + (i - 8u) * ST_SECTOR;
-    return FL_AUTO_LO + (i - 25u) * ST_SECTOR;
+    return FL_AUTO_LO;
 }
 static int st_root_head(unsigned i, st_hdr_t *h)
 {
@@ -170,7 +167,7 @@ static int st_head(uint32_t obj, uint32_t copy, st_hdr_t *h)   /* commit record 
     if (obj >= OBJ_COUNT || copy > 1u)
         return -1;
     if (st_read(st_sector(obj, copy), h, sizeof *h))
-        return -1;
+        return -2;
     if (h->magic != ST_MAGIC || h->type != obj || h->slot != copy || h->len > ST_PAYLOAD_MAX ||
         h->hcrc != st_crc32(h, sizeof *h - 4u))
         return -1;
@@ -179,9 +176,9 @@ static int st_head(uint32_t obj, uint32_t copy, st_hdr_t *h)   /* commit record 
 
 static int st_body(uint32_t obj, uint32_t copy, const st_hdr_t *h)   /* payload -> st_buf, CRC ok: 0 */
 {
-    if (st_read(st_sector(obj, copy) + ST_PAYLOAD_OFF, st_buf, h->len) || st_crc32(st_buf, h->len) != h->crc)
-        return -1;
-    return 0;
+    if (st_read(st_sector(obj, copy) + ST_PAYLOAD_OFF, st_buf, h->len))
+        return -2;
+    return st_crc32(st_buf, h->len) == h->crc ? 0 : -1;
 }
 
 /* the current copy: the newest valid sequence (A on a tie), -1 when
@@ -193,21 +190,33 @@ static int st_current(uint32_t obj, st_hdr_t *h)
 #if !BOARD_SMK37
     if (st_is_root(obj)) return st_root_current(obj, h);
 #endif
-    int va = st_head(obj, 0, &a) == 0, vb = st_head(obj, 1, &b) == 0;
+    int va = st_head(obj, 0, &a), vb = st_head(obj, 1, &b), rc;
+    if (va < -1 || vb < -1) return -2;
+    va = va == 0; vb = vb == 0;
     if (vb && (!va || (b.seq != a.seq && b.seq - a.seq < 0x80000000u))) {
-        if (st_body(obj, 1, &b) == 0) {
+        rc = st_body(obj, 1, &b);
+        if (rc < -1) return -2;
+        if (rc == 0) {
             *h = b;
             return 1;
         }
         vb = 0;
     }
-    if (va && st_body(obj, 0, &a) == 0) {
-        *h = a;
-        return 0;
+    if (va) {
+        rc = st_body(obj, 0, &a);
+        if (rc < -1) return -2;
+        if (rc == 0) {
+            *h = a;
+            return 0;
+        }
     }
-    if (vb && st_body(obj, 1, &b) == 0) {
-        *h = b;
-        return 1;
+    if (vb) {
+        rc = st_body(obj, 1, &b);
+        if (rc < -1) return -2;
+        if (rc == 0) {
+            *h = b;
+            return 1;
+        }
     }
     return -1;
 }
@@ -311,7 +320,7 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
  * window: never touched. UNDERTOW_DATA_UNTAGGED_OK 1 would keep a store with an erased tag (0: the SMK build never
  * wrote untagged data). Called first in persist_boot (project.c), before any store read. */
 #ifndef SMK_DATA_FAMILY
-#define SMK_DATA_FAMILY "UNDERTOW"                     /* 1..7 characters: Undertow's settings bytes are its own */
+#define SMK_DATA_FAMILY "UNDERTO"                      /* 1..7 characters: Undertow's settings bytes are its own */
 #endif
 #ifndef UNDERTOW_DATA_UNTAGGED_OK
 #define UNDERTOW_DATA_UNTAGGED_OK 0

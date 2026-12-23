@@ -881,12 +881,15 @@ static int esnd_make(uint32_t k, const uint8_t *b, esnd_t *s)
     if (b[0] & 128u) {
         if (u >= UP_SLOTS || !up_used(u) || !eng_allowed(k, up_engine(u)))
             return 0;
-        up_values(up_rec(u), s->p);
+        const up_rec_t *record = up_rec(u);
+        if (up_storage_error()) return 0;
+        up_values(record, s->p);
         s->eng = (uint8_t)up_engine(u);
         s->preset = 0;
         s->user = (uint8_t)(u + 1u);
         if (s->eng == ENGI_FM6) {                  /* (its own patch, SLOT as up_load shows it) */
             upf_patch(u, s->p[P_E7], s->f6);
+            if (up_storage_error()) return 0;
             s->p[P_E7] = (int16_t)fm6_match(s->f6, s->p[P_E7]);
             s->fm6 = 1;
         }
@@ -1356,7 +1359,7 @@ static void song_rewind(void)
 static void song_top(void)
 {
     song_rewind();
-    transport_req = 1;
+    transport_request(TRANSPORT_START);
 }
 /* (2.0, #44) PLAY from stopped: a track on a chain's part past its first (NOTES' cursor went there) plays the chain
  * from its first, as a pattern from its start. ((#30, the unit 2026-10-24: A's sound a user sound, ARCADE then put on
@@ -1379,6 +1382,15 @@ static void chain_top(void)
             esnd_go(k, e);
     }
 }
+static void start_arrangement(void)
+{
+    if (lists.song == SONG_ONCE) song_top();
+    else {
+        chain_top();
+        transport_request(TRANSPORT_START);
+    }
+}
+
 /* .. NOTES, FEEL, the grid, stopped: the cursor at c, past the end of the pattern the selected track is on (c >= its
  * LEN) or before its start, on a chain: the track on the chain's next part (its first after its last) or the one
  * before (its last before its first), c the same place counted on into it; else c as it was */
@@ -2001,7 +2013,7 @@ static void song_from(void)
     fm1_irq_off();
     sl_pos = at / 12u;
     sl_on = 1;
-    transport_req = 1;
+    transport_request(TRANSPORT_START);
     fm1_irq_on();
     ui_say("FROM ", b);
 }

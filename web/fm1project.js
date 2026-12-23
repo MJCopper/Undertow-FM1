@@ -211,7 +211,8 @@ async function collect(device,source,engines,firmware,progress=()=>{}) {
   if(device.localProjects){
     const arranged=new Set(p.entries.flat().map(e=>e.pattern).filter(id=>id!==null));
     for(let id=0;id<64;id++){
-      const owned=source?project[2988+id]!==0:device.patterns[id]===1;
+      const high=project[2984]===83&&project[2985]===80&&project[2986]===76&&project[2987]===51;
+      const owned=source?(project[2988+id]!==0||(high&&!!(project[2976+(id>>3)]&(1<<(id&7))))):device.patterns[id]===1;
       if(!owned||(arranged.has(id)&&!g.patternsUsed.has(id)))continue;
       if(!patterns.has(id))patterns.set(id,await device.read(1,id));
       pool.push(id);g.patternsUsed.add(id);
@@ -219,7 +220,7 @@ async function collect(device,source,engines,firmware,progress=()=>{}) {
   }
   for(const id of [...patterns.keys()])if(!g.patternsUsed.has(id))patterns.delete(id);
   const samples=[];for(const id of g.samples){const data=await device.read(4,id);sampleImage(data);samples.push({id,blob:blob(data)});}
-  project.fill(0,2984,3052);checksum(project);
+  project.fill(0,2976,3052);checksum(project);
   return {format:'undertow-project',version:1,...(device.localProjects?{pool}:{}),firmware,engines,compat:device.compat,created:new Date().toISOString(),project:blob(project),patterns:[...patterns].map(([id,data])=>({id,blob:blob(data)})),users:[...users].map(([id,data])=>({id,blob:blob(data)})),factories:[...factories].map(([key,data])=>{const [engine,preset]=key.split(':').map(Number);return {engine,preset,blob:blob(data)};}),samples,live};
 }
 export async function exportProject(request,info,source=0,progress=()=>{}) {
@@ -262,14 +263,21 @@ function allocateLocal(items){
 // pattern layouts are identical; only the unused retired SAMPLE engine changed.
 const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
 const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
+// v1.5 changed the release signature; the FM-1 release has user samples disabled.
+const COMPAT_1_5 = [1,54,1,46,1,47,1,5,1,82,82,44,109,8];
 function compatibleProject(bundle, device, engines) {
   if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
   const withoutSamples = c => c.map((v,i)=>i===8?0:v);
   if(bundle.samples.size)return false;
   if(bundle.compat[8]===1 && device.compat[8]===0 &&
      eq(withoutSamples(bundle.compat),device.compat) && eq(bundle.engines,engines))return true;
-  if(!eq(bundle.compat,SHIPPED_COMPAT)||
-     !(eq(device.compat,COMPAT_1_2)||eq(device.compat,withoutSamples(COMPAT_1_2))))return false;
+  const knownTarget =
+    eq(device.compat,COMPAT_1_2) ||
+    eq(device.compat,withoutSamples(COMPAT_1_2)) ||
+    eq(device.compat,COMPAT_1_5) ||
+    eq(device.compat,withoutSamples(COMPAT_1_5));
+  if(!(eq(bundle.compat,COMPAT_1_2)||eq(bundle.compat,SHIPPED_COMPAT))||
+     !knownTarget)return false;
   if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
   return !bundle.graph.enginesByTrack.some(used=>used.has(4));
 }
@@ -312,7 +320,7 @@ export async function prepareProjectImport(request,info,input,slot) {
     for(const id of bundle.pool||[])patternItems.set(`pool:${id}`,remapPattern(bundle.patterns.get(id),[],info.engines,d.compat));
     const patternPlan=d.localProjects?allocateLocal(patternItems):allocate(patternItems,d.patterns,existingPatterns,data=>data);
     for(const ref of refs)project[ref.at]=patternPlan.map.get(ref.key)+1;
-    project.fill(0,2984,3052);checksum(project);parseProject(project,d.compat);
+    project.fill(0,2976,3052);checksum(project);parseProject(project,d.compat);
     // Firmware dry-runs the project, sounds and patterns; sample bytes were checked above.
     for(const s of userPlan.writes)await d.write(3,s.id,s.data,()=>{},true);
     for(const p of patternPlan.writes)await d.write(1,p.id,p.data,()=>{},true);

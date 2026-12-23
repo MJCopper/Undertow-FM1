@@ -6,6 +6,12 @@ undertow está hecho para tocarse en vivo, como una groovebox de hardware: los p
 entran juntos, las perillas "lanzan" valores que regresan solas, hay una capa de efectos sobre el master que suenan
 mientras los mantienes, y las condiciones de trig, la probabilidad y los p-locks mantienen vivo un loop sin tocarlo.
 
+## Controles del panel
+
+Pulsa PLAY para entrar en [Performance generativo](generative-performance.md). Gira SELECT para cambiar de fila y avanzar de página. Pulsa el botón de la sección para saltar a la página siguiente. GLO + SELECT cambia el tempo. La segunda fila de PATTERN controla la dirección y la velocidad de las repeticiones. K1 de la última fila ajusta MIX en INSERT y MODE en DELAY. SEND afecta a una pista y MASTER a todas.
+
+PRESETS abre el navegador. SELECT o ALGORITHM eligen la categoría. K1 permite escuchar sonidos, K2 filtra motores, K3 marca favoritos y K4 filtra la lista. OCT− cancela. OCT+ o tres segundos de pausa al explorar confirman el sonido. Los filtros y favoritos detienen la cuenta. SAV abre PROJECT, USER SOUNDS y PATTERNS en ese orden. Mantén HOME y abre MIDI → TRACK CHANNELS con OCT+ para editar los seis canales.
+
 ## Lo básico
 
 - **Capas:** mantén presionado un botón de página (FX, GLO, ARP, SEQ...) y su capa se abre sobre la pantalla: las teclas
@@ -102,12 +108,11 @@ En **SEQ › NOTES / FEEL**, selecciona pasos y gira:
 
 ## 9. El arpegiador en vivo
 
-En **ARP / ARP 2**: MODE, RATE (con tresillos **4T, 8T, 16T, 32T**), OCTAVE, GATE, SWING, HOLD. La página **ARP STEP**
+Usa SELECT en **ARP** para cambiar de fila. OCT− cancela la vista previa y desactiva el modo. OCT+ aplica la secuencia. Las tres primeras filas incluyen MODE, RATE (con tresillos **4T, 8T, 16T, 32T**), OCTAVE, GATE, SWING, HOLD. La cuarta fila, **ARP STEP**,
 agrega un patrón de pasos al arpegiador: **perilla 1 STEPS** (1–16; corre contra el ciclo de las notas: polimetría),
-**perilla 2 STEP** (el paso a editar; PRESETS también), **perilla 3 TRANSP** (−24…+24 semitonos), **perilla 4 STATE**
+**perilla 2 STEP** (el paso a editar), **perilla 3 TRANSP** (−24…+24 semitonos), **perilla 4 STATE**
 (**ON**, **OFF** = silencio, **STACC** = un cuarto del gate). 16 pasos ON en 0 es el arpegiador de siempre. Se guarda con
-el proyecto y se edita también en el editor web (pestaña Sound, ARP STEP). Muchos presets de SYNTH traen su propio
-arpegiador y LFO.
+el proyecto y se edita también en el editor web (pestaña Sound, ARP STEP). Al cambiar de sonido se conserva el arpegiador.
 
 **Guarda lo que toca el arpegiador.** Arma el track (REC) y toca: las notas del arpegiador quedan en los pasos, con su
 GATE copiado al GATE de los pasos (si el arpegiador va más rápido que el DIV del track, escribe una nota por paso).
@@ -116,7 +121,7 @@ desde el cursor (un silencio por cada ARP STEP OFF) mientras la mantengas.
 
 ## 10. Sonidos grandes y el master
 
-- **UNISON con STACK** (EDIT › VOICE 2): un lead o un drop con una tecla. **STD** es un supersaw (el spread de
+- **UNISON con STACK** (EDIT › VOICE, fila 2): un lead o un drop con una tecla. **STD** es un supersaw (el spread de
   DETUNE); **PWR** y **2PWR** ponen power chords bajo un dedo, **C-12** / **C-24** una octava grave bajo el centro, y
   **OCT**, **MAJ**, **MIN**, **HARM** y **ODD** los otros apilados. Con el segundo núcleo encendido y los dos osciladores
   de SYNTH, UNISON usa 16 voces (todo el presupuesto del equipo: los otros tracks ceden voces mientras suena); con un

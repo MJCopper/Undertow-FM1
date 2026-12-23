@@ -360,7 +360,7 @@ static int ed_flash_stop(void)
     uint32_t t0 = fm1_ms;
     if (!transport_busy())
         return 0;
-    transport_req = 2;
+    transport_request(TRANSPORT_STOP);
     while (song.playing && fm1_ms - t0 < 100u)       /* the audio ISR stops it at its next block */
         fm1_wdt_feed();
     return song.playing;
@@ -878,9 +878,9 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             char nm[13] = {0};
             uint32_t j, u = (uint32_t)up_used(i);
             for (j = 0; u && j < 12u; j++)
-                nm[j] = up_rec(i)->name[j];
+                nm[j] = UP_INFO(i)->name[j];
             ed_b(u);
-            ed_b(u ? up_rec(i)->engine : 0u);
+            ed_b(u ? UP_INFO(i)->engine : 0u);
             ed_str(nm, 12);
         }
         break;
@@ -894,7 +894,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         if (na < 1u || a[0] >= UP_SLOTS)
             return;
         r = up_rec(a[0]);
-        u = (uint32_t)up_used(a[0]);
+        u = (uint32_t)up_used(a[0]) && !up_storage_error();
         if (u)
             up_values(r, v);                               /* today's P_* order, clamped */
         for (i = 0; u && i < 12u; i++)
@@ -1111,7 +1111,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     }
     case ED_SONG:                                          /* (Undertow phase 5: no project-slot song) always empty: */
         if (!na || a[0] > 3u) return;                      /* a set or PLAY refused (rc 1), STOP stops */
-        if (a[0] == 3u) transport_req = 2;
+        if (a[0] == 3u) transport_request(TRANSPORT_STOP);
         ed_b(a[0]); ed_b(a[0] == 1u || a[0] == 2u); ed_b(0);
         ed_b(0); ed_b(0); ed_b(0);
         break;

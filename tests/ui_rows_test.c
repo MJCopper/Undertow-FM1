@@ -1,0 +1,99 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#define UI_TEST_NO_MAIN 1
+#include "ui_test.c"
+#include <assert.h>
+
+/* Optional output directory for the exact RGB565 frames used for manual review. */
+static void capture(const char *dir, unsigned id)
+{
+    if (!dir) return;
+    char path[256];
+    snprintf(path,sizeof path,"%s/%02u.rgb565",dir,id);
+    FILE *f = fopen(path,"wb");
+    assert(f && fwrite(host_screen,sizeof host_screen,1,f)==1);
+    fclose(f);
+}
+int main(int argc,char **argv)
+{
+    const char *dir = argc>1 ? argv[1] : NULL;
+    unsigned visits = 0;
+    for (unsigned e=0;e<NENG_SHOWN;e++) {
+        ui_power_on();
+        set_engine_of(TSEL,eng_vis(e));
+        TSEL->engine = TSEL->eng_req;
+        for (unsigned i=0;i<NPAGES;i++) {
+            if (!page_visible(i)) continue;
+            ui.home=0; ui.page=i; page_entered();
+            if (page_step(1)) { assert(page_step(-1)); assert(ui.page==i); }
+            if (page_step(-1)) { assert(page_step(1)); assert(ui.page==i); }
+            if (!cur_page()->editor) continue;
+            visits++;
+            for (unsigned k=0;k<4;k++) {
+                int16_t *v;
+                const param_desc_t *d = page_desc(cur_page(),k,&v);
+                int16_t tr[P_COUNT], gl[G_COUNT];
+                memcpy(tr,TSEL->p,sizeof tr);
+                memcpy(gl,song.g,sizeof gl);
+                ui.ml.on = 1;
+                ui.ml.pick = 0;
+                if (d) {
+                    unsigned id=cur_page()->id[k];
+                    assert(v==(cur_page()->scope==SC_GLOBAL ? song.g : TSEL->p)+id);
+                    for (int j=0;j<3;j++) {
+                        *v = d->min+(d->max-d->min)*j/2;
+                        ui_prefs = j==2 ? PREF_LARGE : 0;
+                        ui_hints_off = j==1;
+                        ui.force=1; ui_draw();
+                        assert(graph_y()+graph_h()==foot_y()-4);
+                        edit_param(k,j==2?-1:1);
+                        assert(*v>=d->min && *v<=d->max);
+                    }
+                    if (d->min < d->max && cur_page()->scope == SC_TRACK) {
+                        assert(ui.ml.pick && ui.ml.id == id && ui.ml.trk == song.sel);
+                        if (motion_param(id)) {
+                            song.playing = song.rec = 1;
+                            memset(&motion,0,sizeof motion);
+                            edit_param(k,-1);
+                            assert(motion.count==1 && MOTION_ID(&motion.event[0])==id);
+                            memset(&motion,0,sizeof motion);
+                            song.playing = song.rec = 0;
+                        }
+                    } else assert(!ui.ml.pick);
+                    *v = (cur_page()->scope==SC_GLOBAL ? gl : tr)[id];
+                } else {
+                    edit_param(k,1);
+                    assert(!ui.ml.pick);
+                }
+                ui.ml.on = 0;
+                assert(!memcmp(tr,TSEL->p,sizeof tr) && !memcmp(gl,song.g,sizeof gl));
+            }
+        }
+    }
+    ui_power_on();
+    for (unsigned i=0;i<NPAGES;i++) {
+        if (!PAGES[i].editor || !page_visible(i)) continue;
+        ui.home=0; ui.page=i; page_entered(); frame();
+        capture(dir,i);
+        printf("%02u %s\n",i,cur_page()->title);
+    }
+    go_page(GR_TFLT); turn(EN_SELECT,1);
+    unsigned filter=ui.page;
+    press(B_HOME); press(B_FX);
+    assert(ui.page==filter);
+    turn(EN_PRESET,1); assert(pb.open);
+    turn(EN_K2,1); assert(pb.filter && pb.paused && pb.count[PC_ALL]);
+    capture(dir,90);
+    press(B_OCTDN); assert(ui.page==filter && !pb.open);
+    go_page(GR_SLOTS); frame();
+    int slot = song.g[G_SLOT];
+    btn_down(B_HOME); turn(EN_PRESET,1); btn_up(B_HOME);
+    assert(pb.open && pb.paused && song.g[G_SLOT]==slot);
+    press(B_OCTDN); assert(!pb.open && !ui.menu && cur_page()->graph==GR_SLOTS);
+    go_page(GR_ARPSEQ);frame();capture(dir,91);
+    hold(B_HOME);ui.menu_sel=MI_TCH1;press(B_OCTUP);assert(ui.menu==4);
+    turn(EN_PRESET,5); assert(ui.menu_sel==MI_TCH6);
+    capture(dir,92);
+    press(B_OCTDN);assert(ui.menu==1 && ui.menu_sel==MI_TCH1);
+    printf("%u engine/editor combinations passed\n",visits);
+    return 0;
+}

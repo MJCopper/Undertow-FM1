@@ -153,6 +153,13 @@ static void graph_adsr(const track_t *t, uint16_t c)
     cv_rect(PANEL_X0, top, PANEL_W, 1, T_LINE);      /* (Undertow) as the B mockup: three guides, its top, middle, foot */
     cv_rect(PANEL_X0, (top + bot) / 2, PANEL_W, 1, T_LINE);
     cv_rect(PANEL_X0, bot, PANEL_W, 1, T_LINE);
+    if (pg->editor == ED_ENV && !drum_engine(t->eng_req)) {
+        const uint8_t *p = PAGES[editor_first(ui.page) + (pg->id[0] == P_ATK)].id;
+        int32_t xa, xd, xr;
+        env_fill4(t->p[p[0]], t->p[p[1]], t->p[p[2]], t->p[p[3]], eg_lv, 214, &xa, &xd, &xr);
+        for (i = 1; i <= 214; i++)
+            cv_line(x0+i-1, EGY(eg_lv[i-1]), x0+i, EGY(eg_lv[i]), T_MID);
+    }
     cv_line_t(x0, bot, x1, top, c, 2);                                  /* attack: linear */
     px = x1;
     py = top;
@@ -282,38 +289,6 @@ static int32_t bar_x(uint32_t i) { return 12 + (int32_t)(i % 16u) * 13 + (int32_
  * empty: a stub), the cursor and the playhead under them ((2.5) a FREE TAKE's picker: no cursor, no DIR) */
 static void knob_arc(int32_t x, int32_t y, int32_t r, const uint8_t *cov, const uint8_t *ang, int32_t lo, int32_t hi,
                      uint16_t tr, uint16_t vc, uint16_t bg);
-/* (2.5) the PRESETS knob, 20 px, top left (x, y): its ring's track MID, the arc to the value (pos of n) c, a pointer
- * to it TEXT, as a knob's notch; bg what is under it */
-static void pr_knob(int32_t x, int32_t y, int32_t pos, int32_t n, uint16_t c, uint16_t bg)
-{
-    static const int8_t PT[7][2] = {{-5, 5}, {-7, 0}, {-5, -5}, {0, -7}, {5, -5}, {7, 0}, {5, 5}};   /* -135 .. 135 */
-    int32_t a = n > 1 ? -384 + pos * 768 / (n - 1) : 0, k = (a + 384 + 64) / 128;   /* (KA_END 384: 135 degrees) */
-    int32_t cx = x + KNOB_SMALL_R, cy = y + KNOB_SMALL_R;
-    knob_arc(x, y, KNOB_SMALL_R, KNOB_SMALL_COV, KNOB_SMALL_ANG, -384, a, T_MID, c, bg);
-    cv_line(cx, cy, cx + PT[k][0], cy + PT[k][1], T_TEXT);
-}
-/* (2.5, the user's 5B) a setting PRESETS turns on this page, as a card of its own in the panel, its top right at
- * (xr, y), 84 x 40: PRESETS (the SMK-37's K4) and its knob, the value (pos of n) in c, the job DIM; one line (lo:
- * 22 px, 112 wide, where 40 don't fit): PRESETS, the value, the knob */
-#define PR_CARD_W 84
-#define PR_CARD_H 40
-#define PR_LINE_W 112
-#define PR_LINE_H 22
-static void pr_card(int32_t xr, int32_t y, const char *job, const char *val, int32_t pos, int32_t n, uint16_t c, int lo)
-{
-    int32_t x0 = xr - (lo ? PR_LINE_W : PR_CARD_W), x;
-    cv_rrect(x0, y, lo ? PR_LINE_W : PR_CARD_W, lo ? PR_LINE_H : PR_CARD_H, 2, T_RAISE, T_SURF);
-    if (lo) {
-        x = cv_text(x0 + 5, y + 15 - AF_S.asc, &AF_S, kc_name(KC_PRESETS), T_MID) + 5;
-        cv_text(x, y + 18 - AF_M.asc, &AF_M, val, c);
-        pr_knob(xr - 2 * KNOB_SMALL_R - 3, y + 1, pos, n, c, T_RAISE);
-        return;
-    }
-    cv_text(x0 + 5, y + 13 - AF_S.asc, &AF_S, kc_name(KC_PRESETS), T_MID);
-    pr_knob(xr - 2 * KNOB_SMALL_R - 4, y + 3, pos, n, c, T_RAISE);
-    cv_text(x0 + 5, y + 35 - AF_M.asc, &AF_M, val, c);
-    cv_text_r(xr - 4, y + 35 - AF_S.asc, &AF_S, job, T_DIM, T_RAISE);
-}
 static void graph_steps(const track_t *t, uint16_t c)
 {
     uint32_t i, len = (uint32_t)t->p[P_SLEN], cur = fr.on ? NSTEP : ui.cursor;
@@ -356,16 +331,12 @@ static void graph_steps(const track_t *t, uint16_t c)
         else if (song.playing && i == t->seq_idx)
             cv_rect(x, y + bh + 2 - sm, 9, 2, UI_CRYPT_ART ? CR_GOLD : T_TEXT);
     }
-    if (!sm && !fr.on) {                             /* ((Undertow 2.0) the track's DIR, PRESETS': (2.5, 5B) its card, under
-                                                      * the rows, right (a short pattern: where the rows' fourth is) */
-        int32_t y = y0 + (int32_t)((len + 15u) / 16u) * pitch - (pitch - bh) + 5, bot = (int32_t)graph_h() - cv_oy - 2;
-        uint32_t d = (uint32_t)t->p[P_DIR] % NELEM(N_DIR);   /* (bot: the panel's foot, on this scale) */
-        int lo = y + PR_CARD_H > bot;
-        if (y < 66)
-            y = 66;
-        if (y > bot - (lo ? PR_LINE_H : PR_CARD_H))
-            y = bot - (lo ? PR_LINE_H : PR_CARD_H);
-        pr_card(228, y, "DIR", N_DIR[d], (int32_t)d, (int32_t)NELEM(N_DIR), c, lo);
+    if (!sm && !fr.on) {
+        int32_t ramp = t->p[P_RTVEL];
+        for (int j = 0; j < 8; j++) {
+            int h = 7 + ramp * (j * 2 - 7) / 80;
+            cv_rect(144 + j * 10, 116 - h, 8, h, c);
+        }
     }
 }
 
@@ -1513,7 +1484,7 @@ static void page_title(char *ti)
     uint32_t i, n = 0, k = 0;
     const char *pt = pg->scope == SC_ENGINE ? e->page_title[pg->id[0] != P_E0] : 0;   /* EDIT: the engine's */
     for (i = 0; i < NPAGES; i++)                     /* ((Undertow U3, N6) GLO's: MIXER first, then the others) */
-        if (page_group(i) == page_group(ui.page) && page_visible(i)) {
+        if (page_group(i) == page_group(ui.page) && editor_first(i) == i && page_visible(i)) {
             n++;
             if (page_order(i) <= page_order(ui.page))
                 k++;
@@ -1536,7 +1507,7 @@ static void page_pos(char *ti)
     uint32_t i, n = 0, k = 0;
     ti[0] = 0;
     for (i = 0; i < NPAGES; i++)
-        if (page_group(i) == page_group(ui.page) && page_visible(i)) {
+        if (page_group(i) == page_group(ui.page) && editor_first(i) == i && page_visible(i)) {
             n++;
             if (page_order(i) <= page_order(ui.page))
                 k++;
@@ -1664,6 +1635,7 @@ static uint32_t graph_signature(void)
                                                       * page: PRESETS' MODE card, the echoes, the tail) */
         for (i = 0; i < G_COUNT; i++)
             h = (h ^ (uint16_t)song.g[i]) * 16777619u;
+    if (pg->graph == GR_MB) h = fnv(h, mb.g, sizeof mb.g) ^ mb.on;
     if (pg->graph == GR_VOICE2) {                    /* (Undertow U5) the voices sounding, the next one */
         for (i = 0; i < NVOICE; i++)
             h = (h ^ t->v[i].active << i) * 16777619u;
@@ -1787,37 +1759,6 @@ static void panel_alert(uint32_t id, const char *a)
 
 /* preset browser: the global list (every engine), the current one selected; tag DIM, name TEXT,
  * favourites starred (the accent), the selected row's suggested pattern at its right */
-static void graph_browse(void)
-{
-    uint32_t total, cur = preset_pos(&total), e, k;
-    int32_t row;
-    if (!total) {
-        panel_note(ui_ptag ? "NO SOUNDS" : "NO FAVORITES", ui_ptag ? "list ALL" : "list ALL to add sounds", 0);
-        return;
-    }
-    for (row = -3; row <= 3; row++) {
-        int32_t y = LIST_Y(row + 3);
-        char tag[6], nm[13];
-        uint32_t index = preset_visible(cur, total, (uint32_t)(row + 3));
-        int sel = index == cur;
-        if (index >= total) continue;
-        e = preset_at(index, &k);
-        if (e == NENGINES) {                             /* user preset: "U07" and its name */
-            up_slot_label(tag, k);
-            up_name(k, nm);
-        } else {
-            str_cpy(tag, eng_abbr(ENGINES[e]->name), sizeof tag);
-            str_cpy(nm, ENGINES[e]->presets[k].name, sizeof nm);
-        }
-        list_row(y, sel, tag, T_DIM, nm, T_TEXT, 212);
-        if (favorite_has(e, k)) {
-            GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row star centred up/down");
-            cv_icon_in(214, y, 0, 16, 12, ICON_X_STAR, sel ? T_INK : T_ACCENT, sel ? T_THEME : T_SURF);
-        }
-    }
-}
-/* the EDIT layer (ui_layer.c): the sound loaded, as the browser's selected row: "03" (its place in KNOB 2's list,
- * the engine's sounds) or "U07", the name, the star of a favourite */
 static void engine_sound_row(int32_t y)
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
@@ -2733,14 +2674,15 @@ static void draw_graph(void)
                 graph_roll(t, c);
             break;
         case GR_SCALE:
+            cv_oy = pad;
             graph_scale(t, c);
             break;
         case GR_CHORD:
-            cv_oy = pad;
+            cv_oy = 0;
             graph_chord(t, c);
             break;
         case GR_FOLLOW:                              /* ((2.1) as CHORD's) */
-            cv_oy = pad;
+            cv_oy = 0;
             graph_follow(t);
             break;
         case GR_FX:
@@ -2755,10 +2697,6 @@ static void draw_graph(void)
         case GR_MOD:                                 /* ((2.0, D 1A) from the panel's top, as the mockup) */
             cv_oy = 0;
             graph_mod(t, c);
-            break;
-        case GR_BROWSE:
-            cv_oy = pad;
-            graph_browse();
             break;
         case GR_SLOTS:
             cv_oy = pad;

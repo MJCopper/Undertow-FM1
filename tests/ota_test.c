@@ -134,7 +134,7 @@ static void ota_idle(void) { now_ms += 1; }
 #if T_SMK
 #define T_POOL(off, n) 0
 #else
-#define T_POOL(off, n) (((off) >= 0xE7000u && (off) + (n) <= 0xE9000u) || ((off) >= 0xEA000u && (off) + (n) <= 0xFC000u))
+#define T_POOL(off, n) (((off) >= 0xE8000u && (off) + (n) <= 0xE9000u) || ((off) >= 0xEA000u && (off) + (n) <= 0xFC000u))
 #endif
 static uint32_t pool_erases;
 static int ota_erase(uint32_t off)
@@ -365,9 +365,10 @@ int main(int argc, char **argv)
                      ota_crc16(nor + 0xEA000u, usr_len, 0) == usr_crc && ff);
         bad += check("V15: the factory voices' two copies equal (0xEA000, 0xEE000)",
                      !memcmp(nor + 0xEA000u, nor + 0xEE000u, 0x4000));
-        for (k = 0xE7000u; k < 0xE9000u; k++)
+        for (k = 0xE8000u; k < 0xE9000u; k++)
             pre |= nor[k] != 0xFF;
-        bad += check("V15: pattern chunks at 0xE7000 / 0xE8000 erased", !pre);
+        bad += check("V15: pattern chunk at 0xE8000 erased, updater staging preserved",
+                     !pre && !memcmp(nor + 0xE7000u, pool_before, 0x1000u));
         bad += check("V15: BTIF 0xE9000, Undertow's globals 0xFC000.. untouched",
                      !memcmp(nor + 0xE9000u, pool_before + 0x2000u, 0x1000) &&
                      !memcmp(nor + 0xFC000u, pool_before + 0x15000u, 0x3000));
@@ -404,6 +405,19 @@ int main(int argc, char **argv)
     } else
         bad += check("not V15's package: the pool untouched", pool_erases == 0 &&
                      !memcmp(nor + 0xE7000u, pool_before, sizeof pool_before));
+#if OTA_USR
+    {
+        uint8_t header[4];
+        fill_pool();
+        memset(nor + 0xE8000u, 0xFF, 0x1000u);
+        memcpy(nor + 0xE8600u, "SPR2", 4);
+        rc = ota_clear_pattern_sector(header);
+        uint32_t erased = 1;
+        for (uint32_t k = 0xE8000u; k < 0xE9000u; k++) erased &= nor[k] == 0xFF;
+        bad += check("stock restore clears new pattern records but preserves stock staging",
+                     !rc && erased && !memcmp(nor + 0xE7000u, pool_before, 0x1000u));
+    }
+#endif
 
     /* 1.6.1: another board's package (flash.bin not this board's app area size): refused in step 1, nothing erased;
      * ((2.0.2) after the header's 2 reads exactly: web/fm1ota.js stockRefusal counts on it) */

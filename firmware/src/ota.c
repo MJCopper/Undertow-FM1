@@ -64,19 +64,19 @@ _Static_assert(8u + sizeof OTA_PARM_ID - 2u <= 0x27u, "UPDATA_PARM: the identity
 #define OTA_LDR_LEN 0x4DE1u
 #define OTA_FRAME_MAX 640u                       /* 512-B response = 605 wire bytes */
 #if !BOARD_SMK37 && !defined(UNDERTOW_LOADER)
-/* (Undertow) the way back to V15. Undertow's pattern pool (bank.c bk_sector: 0xE7000..0xE8FFF, 0xEA000..0xFBFFF) is V15's
+/* (Undertow) the way back to V15. Undertow's pattern pool (0xE8000, 0xEA000..0xFBFFF) is V15's
  * USR region: its factory DX7 voices from 0xEA000 (A/B), its run-time records from 0xF2000, its factory table at
  * 0xFA000, all from the package's USR entry (type 50, 73,226 bytes for 0xEA000), and its system record at 0xE8000.
  * Nothing on the way back rewrites that region, so V15 found Undertow's leftovers there (seen on a unit: most voices mono
  * and legato after Undertow, through every reinstall, until 0xF2000..0xFBFFF was reset from the package). For V15's
- * package the app writes the USR entry back over the pool, and erases a pool sector at 0xE7000 / 0xE8000 that holds a
+ * package the app writes the USR entry back over the pool, and erases the pool sector at 0xE8000 if it holds a
  * pattern chunk (V15 rebuilds its system record when it finds it erased), before the host's confirmation. */
 #define OTA_USR 1
 #define OTA_USR_TYPE 50u
 #define OTA_USR_LO 0xEA000u                      /* the USR entry's place (fm1_flash_map.h FL_USR) */
 #define OTA_USR_HI 0xFC000u
 #define OTA_USR_KEY 0x980Fu                      /* its cipher: JieLi ENC, key ^ (image offset >> 2) per 32-byte block */
-#define OTA_POOL_LO 0xE7000u                     /* the pool's two sectors below BTIF (FL_BANK) */
+#define OTA_POOL_LO 0xE8000u                     /* the pool sector below BTIF, above stock updater staging */
 #define OTA_POOL_HI 0xE9000u
 static uint32_t ota_usr_off, ota_usr_len, ota_usr_crc;   /* (ota_ufw) the USR entry; len 0: none */
 #else
@@ -360,6 +360,18 @@ static int ota_usr_get(uint32_t at, uint8_t *p)
  * is written again). -16 on any failure: the app stays on Undertow (it reads the pool's sectors without its commit records
  * as empty), so a bad image never reaches V15 */
 #define OTA_USR_NS ((OTA_USR_HI - OTA_USR_LO) / 0x1000u)
+static int ota_clear_pattern_sector(uint8_t *b)
+{
+    for (unsigned i = 0; i < 8u; i++) {
+        if (ota_fread(OTA_POOL_LO + i * 512u, b, 4))
+            return -16;
+        uint32_t magic = ota_rd32(b);
+        if (magic == 0x31525053u || magic == 0x32525053u || magic == 0x32435053u ||
+            (!i && magic == 0x31424B53u))
+            return ota_erase(OTA_POOL_LO) ? -16 : 0;
+    }
+    return 0;
+}
 static int ota_usr_restore(uint8_t *b, uint8_t *mine)
 {
     uint32_t s, n, i, at, crc = 0, got, d, dirty = 0, tries;
@@ -396,10 +408,7 @@ static int ota_usr_restore(uint8_t *b, uint8_t *mine)
         if (d)
             return -16;
     }
-    for (s = OTA_POOL_LO; s < OTA_POOL_HI; s += 0x1000u)   /* a pattern chunk's commit record ("SKB1", bank.c) */
-        if (ota_fread(s, b, 4) || (ota_memeq(b, (const uint8_t *)"SKB1", 4) && ota_erase(s)))
-            return -16;
-    return 0;
+    return ota_clear_pattern_sector(b);
 }
 #endif
 

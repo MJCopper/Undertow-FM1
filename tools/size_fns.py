@@ -18,7 +18,10 @@ SRC = _ROOT / "firmware" / "src" if (_ROOT / "firmware" / "src").is_dir() else _
 # the UI, the stores, the editor and the console: main loop only, never called by sound code; and (1.1) every
 # other file without DSP: USB, MIDI, the sequencer, the drawing, the LCD, OTA, ... Of those, what an interrupt
 # reaches (ISR_ROOTS and everything they call or name, from the IR) keeps -Os (isr_reach)
-SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_menu.c", "ui_input.c",
+SIZE_FILES = ["preset_sound.c", "undo_history.c", "arrangement.c", "transport_control.c", "step_edit.c",
+              "ui_pages.c", "ui_calibration.c", "ui_leds.c", "ui_project_actions.c", "project_runtime.c", "sound_change.c", "project_codec.c", "project_save.c", "project_transfer.c", "engine_catalog.c",
+              "transport_block.c", "performance_events.c", "performance_settings.c", "performance_audio.c", "arp_pattern.c", "sound_audition.c",
+              "ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_menu.c", "ui_input.c",
               "storage.c", "upreset.c", "project.c", "settings_persist.c",
               "editor.c", "editor_preferences.c", "editor_backup.c", "editor_menu.c", "console.c",
               "usb.c", "midi_uart.c", "midi_control.c", "midi_clock.c", "seq.c", "chord.c", "motion.c",
@@ -32,8 +35,8 @@ SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "u
               "midi_learn.c", "launch.c", "throw.c", "follow.c", "undertow.c",
               # (custom) the fork's: ARP STEP's page, the screen mirror, the retired engines' conversions
               "ui_arp.c", "ui_arp_seq.c", "ui_preset_browser.c", "ui_controls.c", "ui_control_dispatch.c", "mirror.c", "retire.c", "generative.c",
-              "ui_generative.c", "ui_generative_graph.c", "project_patterns.c",
-              "cast.c", "editor_project_file.c", "editor_samples.c", "smk_ui.c"]
+              "ui_generative.c", "ui_generative_graph.c", "project_patterns.c", "user_journal.c",
+              "cast.c", "editor_project_file.c", "editor_samples.c", "eng_sample.c", "smk_ui.c"]
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",

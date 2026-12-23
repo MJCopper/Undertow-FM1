@@ -47,6 +47,7 @@ static unsigned char host_default_samples[16384];
 #endif
 #include "../firmware/src/engines.c"
 #include "../firmware/src/params.c"
+#include "../firmware/src/ui_pages.c"
 #include "../firmware/src/mod.c"
 #include "../firmware/src/voice.c"
 #include "../firmware/src/slicer.c"
@@ -119,7 +120,7 @@ static void host_preset_values(track_t *t, uint32_t e, uint32_t pi, const preset
     t->p[P_VOICE] = p->mono ? V_LEGATO : V_POLY;
     for (i = 0; i < 4u; i++)
         t->p[P_DIST + i] = (int16_t)(p->fx[i] ? p->fx[i] - 1 : FX_DEF[i]);
-    for (i = 0; i < NELEM(p->more) && p->more[i].id; i++)   /* (Undertow) its LFO, GLIDE, .. */
+    for (i = 0; p->more && i < PRESET_MORE_N && p->more[i].id; i++)
         t->p[p->more[i].id] = p->more[i].v;
     if (e == ENGI_DRUM && drum_pkit(pi))           /* ((Undertow phase 9) its kit: ui.c apply_preset_to; (custom) DRUM's DX */
         memcpy(dx_kit_of(t), DX_KITS[drum_pkit(pi) - 1u], sizeof DX_KIT_DEF);   /* presets) */

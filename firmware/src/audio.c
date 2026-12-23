@@ -65,7 +65,8 @@ static void core_peaks(uint32_t now, uint32_t latest, unsigned peak[2])
     }
 }
 #if UNDERTOW_PEAK_TRACE
-static uint32_t peak_detail[5];
+static uint32_t peak_detail[5], peak_mask;
+static int peak_bias;
 #endif
 static volatile uint32_t audio_halves, audio_max_us, audio_elapsed_ticks;
 static volatile uint32_t t5_nested_ticks;              /* TIMER4 ticks TIMER5 spent nested in this ISR (main.c) */
@@ -246,6 +247,11 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         audio_route_begin();
 #if defined(UNDERTOW_DEVICE_CPU_TIMING)
         worker_ticks = worker_wait_ticks = 0;
+        sched_parallel = sched_mask = sched_longest = 0;
+#if UNDERTOW_ADAPTIVE
+        /* Measure the last complete control block on both cores. */
+        sched_sample_block = dblock + HALF_FRAMES/CTL;
+#endif
 #if UNDERTOW_PEAK_TRACE
         peak_track_ticks = peak_shared_ticks = 0;
 #endif
@@ -256,6 +262,9 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         }
         fm1_audio_ack_half();
         audio_halves++;
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+        if (worker_ticks && C1_ON() && dblock == sched_sample_block) sched_train();
+#endif
         uint32_t elapsed = fm1_ticks() - t0;
 #if defined(UNDERTOW_DEVICE_CPU_TIMING)
         core_peak_record(elapsed > worker_wait_ticks ? elapsed - worker_wait_ticks : 0, worker_ticks);
@@ -270,10 +279,18 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
             peak_detail[2] = worker_wait_ticks;
             peak_detail[3] = peak_shared_ticks;
             peak_detail[4] = t5_nested_ticks;
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+            peak_bias = SCHED_BIAS;
+            peak_mask = sched_mask;
+#endif
 #endif
         }
 #if UNDERTOW_PROFILE
         opt_record(5, elapsed);
+#endif
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+        /* A failed handoff holds the worker offline until restart. */
+        sched_observe(C1_ON() ? sched_parallel : 0, worker_ticks, worker_wait_ticks, elapsed);
 #endif
         us = shed_check(elapsed);
         uni_load(us);                                   /* ((custom) UNISON's room) */

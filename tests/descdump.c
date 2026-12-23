@@ -99,7 +99,7 @@ int main(void)
             printf(",\"env\":");
             js_ints(v, 4);
             printf(",\"mono\":%d,\"more\":[", p->mono);   /* (Undertow) its other values: [id, value] pairs */
-            for (i = 0; i < NELEM(p->more) && p->more[i].id; i++)
+            for (i = 0; p->more && i < PRESET_MORE_N && p->more[i].id; i++)
                 printf("%s[%d,%d]", i ? "," : "", p->more[i].id, p->more[i].v);
             printf("]}");
         }

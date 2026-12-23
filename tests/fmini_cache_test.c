@@ -8,6 +8,23 @@ int main(void)
 {
     uint64_t hash=1469598103934665603ull;
     host_tracks_init();
+    /* Baseline includes all fields consumed by the engine across its 192 selectable records. */
+    for (uint32_t slot=0;slot<FMINI_NSLOT;slot++) {
+        for (uint32_t i=0;i<6;i++) {
+            uint8_t v=FMINI_FACTORY[slot][i%3];
+            hash^=i<3 ? v&7u : v>>3;hash*=1099511628211ull;
+        }
+        for (uint32_t i=3;i<FG_SIZE;i++) {
+            hash^=FMINI_FACTORY[slot][i];hash*=1099511628211ull;
+        }
+    }
+    assert(FG_SIZE==16 && sizeof FMINI_FACTORY==3072);
+    assert(hash==0x696750a476f5f692ull);
+    for (int32_t slot=-1;slot<=(int32_t)FMINI_NSLOT;slot++) {
+        trk[0].p[P_E7]=(int16_t)(slot-64);
+        assert(fmini_g(&trk[0])==FMINI_FACTORY[slot<0 ? 0 : slot>=(int32_t)FMINI_NSLOT ? FMINI_NSLOT-1 : (uint32_t)slot]);
+    }
+    hash=1469598103934665603ull;
     for(uint32_t slot=0;slot<FMINI_NSLOT;slot++) {
         uint32_t k=slot%NTRK;track_t *t=&trk[k];
         host_preset(t,ENGI_FMINI,0);t->p[P_E7]=(int16_t)slot-64;

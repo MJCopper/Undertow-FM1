@@ -239,10 +239,24 @@ static uint32_t menu_tab(void) { return MI_TAB[ui.menu_sel % MI_COUNT]; }
 /* the shown tab's rows: 24 px (LARGE 28, a tab of up to 5 rows), 2 px apart (a tab of 6: 1 px, its panel then ends
  * 6 px above the key hints as the others do; the rule between two rows is that gap row). (1.3) A tab of more shows
  * MTAB_ROWS of them from mr_top, so the cursor's row is the last shown once past them (MIDI's ten) */
-static uint32_t mr_n(void) { return mtab_rows(menu_tab()) < MTAB_ROWS ? mtab_rows(menu_tab()) : MTAB_ROWS; }
+/* Compress channel IDs only in the panel list. Web and storage use real IDs. */
+static unsigned menu_index(unsigned row)
+{
+    return row > MI_TCH6 && row < mtab_first(MTAB_MIDI)+mtab_rows(MTAB_MIDI) ? row-5 : row;
+}
+static unsigned menu_id(unsigned index)
+{
+    return menu_tab() == MTAB_MIDI && index > MI_TCH1 ? index+5 : index;
+}
+static unsigned menu_rows(unsigned t)
+{
+    return mtab_rows(t) - (t == MTAB_MIDI ? 5 : 0);
+}
+static int channel_group(unsigned row) { return row == MI_TCH1 && ui.menu != 4; }
+static uint32_t mr_n(void) { return menu_rows(menu_tab()) < MTAB_ROWS ? menu_rows(menu_tab()) : MTAB_ROWS; }
 static uint32_t mr_top(void)
 {
-    uint32_t k = ui.menu_sel - mtab_first(menu_tab());
+    uint32_t k = menu_index(ui.menu_sel) - mtab_first(menu_tab());
     return k < MTAB_ROWS ? 0u : k + 1u - MTAB_ROWS;
 }
 static int32_t mr_h(void) { return menu_large() && mr_n() <= 5u ? 28 : 24; }
@@ -330,7 +344,7 @@ static void menu_row(uint32_t k, uint32_t row)
     uint16_t fg = sel && !UI_QUARK_ART ? T_INK : T_TEXT, val = sel ? (UI_QUARK_ART ? T_ACCENT : T_INK) : UI_NEON_ART ? T_ACCENT : T_THEME;
     uint16_t sk = sel && !UI_QUARK_ART ? T_INK : T_MID;    /* (the chevron, a unit) */
     int lead = UI_CRYPT_ART || UI_NEON_ART ? !sel : UI_QUARK_ART;  /* (the dotted leaders: QUARK's every row) */
-    const char *v = row < MI_VALUES ? menu_vname(row, menu_get(row)) : "";   /* ((1.3) LEARN CLEAR: its count) */
+    const char *v = !channel_group(row) && row < MI_VALUES ? menu_vname(row, menu_get(row)) : "";   /* ((1.3) LEARN CLEAR: its count) */
     int32_t nx, ly = y + h / 2 + 3;                    /* (Undertow) CRYPT: the leader's row, by the capitals' foot */
     if (sel && UI_NEON_ART) {                              /* (Undertow N3) NEON: a sunset bar */
         uint16_t st[3] = {T_THEME, NE_VIOLET, ux_mix(NE_VIOLET, T_ACCENT, 50)};
@@ -349,12 +363,12 @@ static void menu_row(uint32_t k, uint32_t row)
         cv_text_on(MR_LX, ny, f, RANK[k % 6u], sel ? T_INK : T_TRK(k), bg);
         cv_fx_off();
         GFX_HOOK_ALIGN(0, y, 0, y + h, AL_V, "menu row name centred up/down");
-        nx = cv_text_on(MR_LX + text_w(f, "6TH") + cv_fx_w(f) + 6, ny, f, MI_NAME[row], fg, bg) + 4;
+        nx = cv_text_on(MR_LX + text_w(f, "6TH") + cv_fx_w(f) + 6, ny, f, channel_group(row) ? "TRACK CHANNELS" : MI_NAME[row], fg, bg) + 4;
     } else {
     GFX_HOOK_ALIGN(0, y, 0, y + h, AL_V, "menu row name centred up/down");
-    nx = cv_text_on(MR_LX, ny, large ? &AF_M : &AF_S, MI_NAME[row], fg, bg) + 4;
+    nx = cv_text_on(MR_LX, ny, large ? &AF_M : &AF_S, channel_group(row) ? "TRACK CHANNELS" : MI_NAME[row], fg, bg) + 4;
     }
-    if (menu_act(row)) {                               /* CALIBRATION, ABOUT: OCT+ opens them ((1.3) MIDI LEARN, LEARN
+    if (channel_group(row) || menu_act(row)) {                               /* CALIBRATION, ABOUT: OCT+ opens them ((1.3) MIDI LEARN, LEARN
                                                         * CLEAR: does them, its value before the chevron) */
         x0 = MR_VR - 16;
         GFX_HOOK_ALIGN(0, y, 0, y + h, AL_V, "menu row chevron centred up/down");
@@ -414,6 +428,18 @@ static uint32_t menu_split(uint32_t n)
         s = mr_y(--k) - 1;
     return (uint32_t)(s < 240 - 124 ? 240 - 124 : s);
 }
+static void diagnostic_footer(void)
+{
+    char hint[] = "1/1 PRESETS   OCT- BACK  OCT+ RESET";
+    hint[0] += ui.menu_scroll;
+#if UNDERTOW_PEAK_TRACE
+    hint[2]++;
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+    hint[2]++;
+#endif
+#endif
+    cv_text(8,106,&AF_S,hint,T_TEXT);
+}
 static void draw_diagnostics(void)
 {
     static uint32_t last;
@@ -437,28 +463,83 @@ static void draw_diagnostics(void)
     };
 #if UNDERTOW_PEAK_TRACE
     if (ui.menu_scroll) {
-        uint32_t snapshot[5], total;
+        int v[12];
         fm1_irq_off();
-        memcpy(snapshot, peak_detail, sizeof snapshot);
-        total = audio_elapsed_ticks;
-        fm1_irq_on();
-        static const char *const stages[] = {
-            "TOTAL", "CORE 1 TRACKS", "CORE 2 TRACKS", "CORE 2 WAIT", "SHARED FX / MIX", "INTERRUPTS"
-        };
-        cv_begin(240, 120, T_BG);
-        cv_text(8, 0, &AF_M, "WORST BUFFER US", T_TEXT);
-        for (unsigned i = 0; i < 6; i++) {
-            char value[16];
-            int y = 22 + (int)i * 15;
-            fmt_int(value, (int32_t)((i ? snapshot[i-1] : total) / FM1_TICKS_PER_US));
-            cv_text(8, y, &AF_S, stages[i], T_MID);
-            cv_text_r(230, y, &AF_S, value, T_TEXT, T_BG);
+        v[0] = audio_elapsed_ticks / FM1_TICKS_PER_US;
+        for(unsigned i=0;i<5;i++) v[1+i] = peak_detail[i] / FM1_TICKS_PER_US;
+        v[6] = peak_bias;
+        v[7] = peak_mask;
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+        v[8] = SCHED_BIAS;
+        v[9] = worker_wait_ticks / FM1_TICKS_PER_US;
+        v[10] = sched_mask;
+#else
+        v[8] = v[9] = v[10] = 0;
+#endif
+        v[11] = 0;
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+        v[11] = sched_state.changes;
+        if (ui.menu_scroll == 2) {
+            v[0] = v[8]; v[1] = v[11]; v[2] = sched_state.rollbacks;
+            v[3] = sched_state.avg_wait / FM1_TICKS_PER_US;
+            v[4] = sched_state.peak_wait / FM1_TICKS_PER_US;
+            v[5] = v[10];
+            for(unsigned i=0;i<NPART;i++) {
+                unsigned q = sched_track[i].scale;
+                v[6+i] = ((unsigned)part_cost[i]<<10) | (q ? q : 256u);
+            }
         }
-        cv_blit(0, 0);
-        cv_begin(240, 120, T_BG);
-        cv_text(8, 8, &AF_S, "PRESETS: COUNTERS", T_TEXT);
-        cv_text(8, 109, &AF_S, "OCT- BACK    OCT+ RESET", T_TEXT);
-        cv_blit(0, 120);
+#endif
+        fm1_irq_on();
+        static const char *const labels_worst[] = {
+            "TOTAL", "CORE 1 TRACKS", "CORE 2 TRACKS", "CORE 2 WAIT", "SHARED FX / MIX",
+            "INTERRUPTS", "PEAK BIAS", "PEAK C1 / C2",
+#if UNDERTOW_ADAPTIVE
+            "AUTO BIAS",
+#else
+            "FIXED BIAS",
+#endif
+            "WAIT US", "NOW C1 / C2", "CHANGES"
+        };
+        const char *const *names = labels_worst;
+        const char *title = "WORST BUFFER US";
+        unsigned detail = ui.menu_scroll == 2;
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+        static const char *const labels_sched[] = {
+            "CURRENT BIAS","ADJUSTMENTS","ROLLBACKS","AVG WAIT US","PEAK WAIT US","NOW C1 / C2"
+        };
+        if (detail) { names=labels_sched; title="SCHEDULER"; }
+#endif
+        for(unsigned half=0;half<2;half++) {
+            cv_begin(240,120,T_BG);
+            if (!half) cv_text(8,0,&AF_M,title,T_TEXT);
+            if (half && detail) cv_text(8,0,&AF_S,"TRACK          COST           SCALE",T_MID);
+            for(unsigned j=0;j<6;j++) {
+                unsigned i=6*half+j;
+                int y=(!half?22:detail?14:0)+(int)j*15;
+                char value[16];
+                if (half && detail) {
+                    char track[]={'T',(char)('1'+j),0};
+                    cv_text(8,y,&AF_S,track,T_MID);
+                    fmt_int(value,v[i]>>10);
+                    cv_text_r(130,y,&AF_S,value,T_TEXT,T_BG);
+                    fmt_fix(value,((v[i]&1023)*100+128)/256,2);
+                    str_cpy(value+str_len(value),"x",2);
+                } else {
+                    cv_text(8,y,&AF_S,names[i],T_MID);
+                    if (detail ? i==5 : i==7 || i==10) {
+                        for(unsigned k=0;k<6;k++) {
+                            value[k] = v[i]>>k&1 ? '-' : '1'+k;
+                            value[k+7] = v[i]>>k&1 ? '1'+k : '-';
+                        }
+                        value[6]='/';value[13]=0;
+                    } else fmt_int(value,v[i]);
+                }
+                cv_text_r(230,y,&AF_S,value,T_TEXT,T_BG);
+            }
+            if (half) diagnostic_footer();
+            cv_blit(0,half*120);
+        }
         return;
     }
 #endif
@@ -475,6 +556,13 @@ static void draw_diagnostics(void)
             }
             cv_text(8, 4, &AF_M, "DIAGNOSTICS", T_TEXT);
             cv_text_r(230, 7, &AF_S, clock, T_TEXT, T_BG);
+#if defined(UNDERTOW_DEVICE_CPU_TIMING)
+        } else {
+            char room[16];
+            fmt_int(room, 100-(int)(values[0]*100u/(SCHED_DEADLINE/FM1_TICKS_PER_US)));
+            cv_text(8, 6, &AF_S, "PEAK HEADROOM %", T_MID);
+            cv_text_r(230, 6, &AF_S, room, T_TEXT, T_BG);
+#endif
         }
         for (unsigned i = half*4; i < (half ? 7u : 4u); i++) {
             char value[16];
@@ -504,9 +592,9 @@ static void draw_diagnostics(void)
 #endif
         }
         #if UNDERTOW_PEAK_TRACE
-        if (half) cv_text(8, 83, &AF_S, "10S PEAK     PRESETS: WORST BUFFER", T_TEXT);
+        if (half) cv_text(8, 83, &AF_S, "10S PEAK LOAD", T_TEXT);
 #endif
-        if (half) cv_text(8, 109, &AF_S, "OCT- BACK    OCT+ RESET", T_TEXT);
+        if (half) diagnostic_footer();
         cv_blit(0, half*120);
     }
 }
@@ -543,7 +631,7 @@ static void draw_menu(void)
     }
     ui.menu_sig = sig;
     menu_head();
-    if (ui.menu >= 2) {
+    if (ui.menu == 2) {
         int32_t scroll = ui.menu_scroll, max = menu_scroll_max();
         int32_t thumb = MENU_DOC_H * MENU_DOC_H / (max + MENU_DOC_H);
         if (thumb < 12) thumb = 12;
@@ -563,15 +651,17 @@ static void draw_menu(void)
         cv_blit(0, H_HEAD + MENU_DOC_H);
         return;
     }
-    first = mtab_first(menu_tab()) + mr_top();
+    first = ui.menu == 4 ? MI_TCH1 : mtab_first(menu_tab()) + mr_top();
     n = mr_n();
     split = menu_split(n);
     for (pass = 0; pass < 2u; pass++) {
         int32_t top_y = pass ? (int32_t)split : H_HEAD;
         cv_begin(240, pass ? 240u - split : split - H_HEAD, T_BG);
         cv_oy = -top_y;                               /* drawn in screen rows */
-        if (!pass)
-            menu_tabs();
+        if (!pass) {
+            if (ui.menu == 4) cv_text(8,MT_Y,&AF_M,"TRACK CHANNELS",T_THEME);
+            else menu_tabs();
+        }
         if (UI_CRYPT_ART) {                               /* (Undertow) CRYPT: the rows' panel stone, a double frame */
             cr_stone(4, MP_Y, 232, mr_y(n) - mr_gap() + MP_PAD - MP_Y, T_SURF);
             cr_frame2(4, MP_Y, 232, mr_y(n) - mr_gap() + MP_PAD - MP_Y, T_LINE);
@@ -579,18 +669,20 @@ static void draw_menu(void)
             cv_rrect(4, MP_Y, 232, mr_y(n) - mr_gap() + MP_PAD - MP_Y, 8, T_SURF, T_BG);   /* the rows' panel */
         for (k = 0; k < n; k++)
             if (mr_y(k) + mr_h() > top_y && mr_y(k) - 1 < top_y + (int32_t)cv_h)
-                menu_row(k, first + k);
-        if (mtab_rows(menu_tab()) > n) {              /* ((1.3) more rows than shown: where they are, at the right) */
-            int32_t y0 = mr_y(0), hh = mr_y(n) - mr_gap() - y0, all = (int32_t)mtab_rows(menu_tab());
+                menu_row(k, ui.menu == 4 ? first+k : menu_id(first+k));
+        if (ui.menu != 4 && menu_rows(menu_tab()) > n) {              /* ((1.3) more rows than shown: where they are, at the right) */
+            int32_t y0 = mr_y(0), hh = mr_y(n) - mr_gap() - y0, all = (int32_t)menu_rows(menu_tab());
             cv_rect(233, y0, 2, hh, T_LINE);
             cv_rect(233, y0 + hh * (int32_t)mr_top() / all, 2, hh * (int32_t)n / all, T_MID);
         }
         if (pass) {                                   /* ((1.3) MIDI LEARN: START / STOP, LEARN CLEAR: CLEAR) */
             khint_t kh[3];
-            memcpy(kh, KEYS[menu_act(ui.menu_sel)], sizeof kh);
+            memcpy(kh, KEYS[channel_group(ui.menu_sel) || menu_act(ui.menu_sel)], sizeof kh);
             if (ui.menu_sel == MI_LEARN || ui.menu_sel == MI_LCLEAR)
                 kh[2].act = ui.menu_sel == MI_LCLEAR ? "CLEAR" : ui.ml.on ? "STOP" : "START";
-            cv_key_row(8, 232, MK_Y, kh, 3, 7u, T_BG);
+            if (ui.menu == 4)
+                cv_text(8, MK_Y, &AF_S, "PRESETS TRACK   K1-4 CHANNEL", T_TEXT);
+            else cv_key_row(8, 232, MK_Y, kh, 3, 7u, T_BG);
         }
         cv_oy = 0;
         cv_blit(0, (uint32_t)top_y);
@@ -598,6 +690,7 @@ static void draw_menu(void)
 }
 static void menu_close(void)
 {
+    if (ui.menu == 4) ui.menu_sel = MI_TCH1;
     settings_save();                                   /* palette / panel table, if changed */
     ui.menu = 0;
     ui.force = 1;
@@ -613,23 +706,37 @@ static void menu_close(void)
  * (ui_input.c). (The footer says ALGO TAB only: a fourth hint would not fit) */
 static void menu_move(int32_t s)                       /* PRESETS: the next / previous row of the tab */
 {
-    uint32_t t = menu_tab(), f = mtab_first(t), n = mtab_rows(t);
-    uint32_t k = (uint32_t)((int32_t)(ui.menu_sel - f) + s % (int32_t)n + (int32_t)n) % n;
-    ui.menu_sel = (uint8_t)(f + k);
+    uint32_t t = menu_tab(), f = mtab_first(t), n = menu_rows(t);
+    uint32_t k = (uint32_t)((int32_t)(menu_index(ui.menu_sel) - f) + s % (int32_t)n + (int32_t)n) % n;
+    ui.menu_sel = menu_id(f + k);
     ui.menu_row[t] = (uint8_t)k;
 }
 static void menu_tab_go(int32_t s)                     /* ALGORITHM, SELECT: the next / previous tab, at its last row */
 {
     uint32_t t = menu_tab(), k;
-    ui.menu_row[t] = (uint8_t)(ui.menu_sel - mtab_first(t));
+    ui.menu_row[t] = (uint8_t)(menu_index(ui.menu_sel) - mtab_first(t));
     t = (uint32_t)((int32_t)t + s % (int32_t)MTAB_COUNT + (int32_t)MTAB_COUNT) % MTAB_COUNT;
-    k = ui.menu_row[t] < mtab_rows(t) ? ui.menu_row[t] : 0u;
-    ui.menu_sel = (uint8_t)(mtab_first(t) + k);
+    k = ui.menu_row[t] < menu_rows(t) ? ui.menu_row[t] : 0u;
+    ui.menu_sel = mtab_first(t);
+    ui.menu_sel = menu_id(ui.menu_sel + k);
 }
 static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_taps */
 {
     int32_t s;
     uint32_t k, up = (oct >> 1) & 1u, dn = oct & 1u;
+    if (ui.menu == 4) {
+        if (dn) {
+            ui.menu_sel = MI_TCH1;
+            ui.menu = 1;
+        } else {
+            s = control_take(EN_PRESET);
+            ui.menu_sel = MI_TCH1 + (ui.menu_sel - MI_TCH1 + 6 + s%6)%6;
+            for (k = 0; k < 4; k++)
+                if ((s = control_take(EN_K1+k))) menu_put(ui.menu_sel, menu_step(ui.menu_sel,s));
+        }
+        control_drop();
+        return;
+    }
     if (ui.menu >= 2) {                                /* ABOUT: PRESETS scrolls (bounded), OCT- back to the tabs */
         if (dn)
             ui.menu = 1, ui.force = 1;
@@ -645,12 +752,21 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
 #endif
 #if UNDERTOW_PEAK_TRACE
             memset(peak_detail, 0, sizeof peak_detail);
+            peak_mask = peak_bias = 0;
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+            sched_state.changes = sched_state.rollbacks = 0;
+            sched_state.avg_wait = sched_state.peak_wait = 0;
+#endif
 #endif
             fm1_irq_on();
             ui.force = 1;
 #if UNDERTOW_PEAK_TRACE
-        } else if (ui.menu == 3 && control_take(EN_PRESET)) {
+        } else if (ui.menu == 3 && (s = control_take(EN_PRESET)) != 0) {
+#if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+            ui.menu_scroll = (ui.menu_scroll + (s>0 ? 1 : 2)) % 3;
+#else
             ui.menu_scroll ^= 1u;
+#endif
             ui.force = 1;
 #endif
         } else if (ui.menu == 2 && (s = control_take(EN_PRESET)) != 0)
@@ -664,7 +780,9 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         menu_tab_go(s);
     for (s = 0, k = 0; k < 4u; k++)                    /* KNOB 1..4, any of them */
         s += control_take(EN_K1 + k);
-    if (!menu_act(ui.menu_sel)) {
+    if (channel_group(ui.menu_sel)) {
+        if (up) ui.menu = 4;
+    } else if (!menu_act(ui.menu_sel)) {
         /* a step (OCT+ the next value, OCT- the previous); COLOR previews the palette, STYLE is drawn so from the next
          * frame (FX LATCH: the latched effects are off while the menu is up) */
         s += (int32_t)up - (int32_t)dn;

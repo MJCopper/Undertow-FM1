@@ -1,8 +1,9 @@
 > Undertow is now the only theme. UI_SET theme selection and COLORS return unsupported;
 > UI_PALETTES reports only UNDERTOW. Old saved palettes and custom colors normalize to Undertow.
 > MENU theme ID 0 is retired; other exported setting IDs keep their meanings.
-> FM-1 user samples are retired; SAMPLE and GRAIN retain built-in sources. SMK-37 retains
-> its separate sample bank. The web editor no longer has sample recording or upload controls.
+> FM-1 user-sample upload, playback and restore are disabled; the former 16 KiB bank is used
+> for pattern storage. Built-in SAMPLE and GRAIN remain available. SMK-37 retains its separate
+> user-sample bank.
 > Slice editing and per-zone sample effect mixing remain unavailable. Command 89 is reserved.
 > See [storage](../docs/shared-storage.md).
 
@@ -238,19 +239,18 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 | cmd (v7) | Request args | Reply args |
 | --- | --- | --- |
 | 64 MOTION | track (query); track, 1, on 0/1 (play on / off); track, 2 (clear); track, 3, step, id, v14 (set an event); track, 4, step, id (delete an event or a lock); (1.1) track, 5, step, id, v14 (set a lock); track, 6, step (clear the step's locks; step 127: every step's); track, 7 (query with the kinds) | track, rc, on (0/1), count (this track's events and locks), max (64), then count × (step, id, v14); after ops 5..7 (1.1) then count × kind (0 automation, 1 lock), in the same order |
-| 65 BACKUP_LIST | — | 1, rc, count (11), then per object: id, size u32, crc u32 |
+| 65 BACKUP_LIST | — | protocol (FM-1: 4), rc, count, then per object: id, size u32, crc u32 |
 | 66 BACKUP_GET | id, offset u32, count lo, count hi (≤ 256) | id, rc, offset u32, count lo, count hi, pack7 data |
 | 67 BACKUP_PUT | op 0 begin: 0, id, size u32, crc u32; op 1 data: 1, id, offset u32, pack7 data; op 2 commit: 2, id; op 3 abort: 3, id | op, id, rc |
 
-On FM-1, legacy sample mutations return unavailable and cannot write flash.
+FM-1 sample commands use the relocated 16 KiB USR1 slot. Other sample slots are unavailable.
 
 **pack7:** groups of up to 7 bytes, each preceded by one byte holding their top bits
 (bit j = bit 7 of byte j). A mask must have at least one following data byte;
 unused mask bits in the last group must be zero. Oversized or incomplete transfers
 are rejected.
 
-FM-1 user-sample slots, their zone headers and per-sample mix/slice metadata are retired.
-SMK-37 retains its sample bank.
+Per-sample mix/slice editing remains unavailable.
 
 `fmt` values (`firmware/src/core.h`):
 
@@ -751,7 +751,9 @@ INFO advertises `4C 01 1` after the ratchet tag (`52 01 4`). Firmware without it
 ## Full backup (65–67)
 
 INFO advertises `42 01 caps`: bit 0 enables LIST/GET and bit 1 enables PUT. Current firmware sends 3.
-Requests name objects, never flash addresses. Only the current 29-object manifest is supported.
+Requests name objects, never flash addresses. FM-1 advertises backup protocol 5 and a 107-object manifest: the stable legacy object IDs,
+20 project slots, and 62 immutable pattern-store sectors (IDs 45–106). The four pattern
+sectors added in the UTS7 layout are appended at the end of the range.
 
 | ID | Object | Size in bytes |
 |---|---|---|
@@ -762,15 +764,16 @@ Requests name objects, never flash addresses. Only the current 29-object manifes
 | 8 | Reserved; always empty | 0 |
 | 9 | Tagged FM6 user-preset patches | 3728, or 0 |
 | 16–31 | Four-pattern bank chunks, current pattern format | 3552, or 0 |
-| 32–34 | FM-1: retired sample objects; SMK-37: sample bank and reserved objects | FM-1: 0 |
+| 32–34 | FM-1: retired sample object and reserved objects; SMK-37: sample bank and reserved objects | FM-1: 0 |
 | 10–15, 35–44 | Project slots E–T, SKF5 | 3072, or 0 |
+| 45–106 | FM-1 immutable pattern-store sectors | variable |
 
 LIST has no arguments. It stops playback, captures current music, and returns `1,rc,count`, followed by
 `id,size:u32,crc:u32` for each object in the order above. GET takes `id,offset:u32,count:u14` (1–256 bytes)
 and returns `id,rc,offset:u32,count:u14,pack7(data)`. Integers use seven-bit groups, low first; u32 uses five
 bytes and its final byte is at most 15. Check each complete object's CRC-32 against the manifest.
 
-PUT accepts IDs 0–31 and 35–44 on FM-1 (the four-slot SMK layout omits 10–15 and 35–44 and supports sample object 32). Begin is `0,id,size:u32,crc:u32`; data is
+PUT accepts project, settings, preset, reserved and pattern-store IDs on FM-1 (IDs 45–106 are pattern sectors; non-empty sample objects are rejected). The four-slot SMK layout omits 10–15 and 35–44 and supports sample object 32. Begin is `0,id,size:u32,crc:u32`; data is
 `1,id,offset:u32,pack7(data)` with sequential offsets and at most 256 decoded bytes; commit is `2,id`;
 abort is `3,id`. Replies are `op,id,rc`. Commit validates the complete object before changing flash or runtime.
 ID 0 replaces runtime music; the remaining supported objects use atomic flash storage. Empty project/preset/
@@ -780,8 +783,13 @@ versions are rejected without migration or conversion.
 The web archive is `{format:"undertow-backup",version:1,objects:[{id,size,crc,data}]}`;
 `data` is base64. Musical objects, checksums and lengths are validated before writes.
 Obsolete `sharedStorage` content in older archives is ignored without any command 89
-request. FM-1 rejects archives containing user samples before any writes. New FM-1 backups contain projects, patterns,
-sounds and settings only. Each object commits independently; interrupted restores
+request. The current web editor accepts older FM-1 archives with 58 pattern sectors when they
+contain no user samples, adding empty objects for the four sectors added in UTS7. Archives
+containing user samples are rejected before any writes. New FM-1 backups contain projects,
+patterns, sounds and settings only. Pattern restore reuses identical records, stages new ones and remaps archive keys before
+committing project references. Cleanup protects staged and reused records for the duration
+of the restore. Insufficient space for staging aborts the pattern transfer.
+Each other object commits independently; interrupted restores
 can be partial. Settings follow saved objects, and runtime music restores last.
 The installer and standalone editor embed the same maintained backup modules.
 
@@ -839,8 +847,8 @@ target:
   record as it was when the patch was stored (a rename keeps it; an `UP_PUT` that changes the record, `UP_ERASE` or another store
   drops it). `UP_STORE` / SAVE of an FM6 track stores the track's patch with it; `UP_LOAD` plays it. GET: rc 2 when
   the slot has none (not an FM6 sound, or stored without one: it then loads SLOT's factory patch, or the init voice
-  for OWN). PUT (after an `UP_PUT` of the record): rc 1 when the slot is not a used FM6 record; it writes flash (stops
-  the transport, allow 1 s).
+  for OWN); rc 4 if its patch record could not be read. PUT (after an `UP_PUT` of the record): rc 1 when the slot is
+  not a used FM6 record; it writes flash (stops the transport, allow 1 s).
 
 rc: 0 ok, 1 arguments (an unknown target, an index out of range, a record that is not 128 bytes), 2 empty (GET) or a
 flash error / transport that did not stop (PUT), 3 no bank (1.0.3, target 1 and ERASE).
@@ -1210,6 +1218,9 @@ it never replaces a different existing sample bank. Sample CRC and zone bounds a
 validated before the final header commit. Dependencies use free or
 identical destinations and the selected project commits last; imports never load it automatically.
 Matching firmware/layout signatures are required.
+The known v1.2 compatibility layouts are also accepted by the v1.5 FM-1
+release when the project has no user-sample dependencies; each referenced
+factory sound is still checked against the destination before import.
 
 ### Twenty project slots (FM-1 / Undertow)
 
@@ -1238,4 +1249,6 @@ The web Projects list offers **Clear** beside an occupied slot and confirms the 
 `SMP_INFO` reports zero banks and zero capacity. `SMP_BEGIN/WRITE/END/ERASE`
 return unavailable without writing flash; backup objects 32–34 are empty and
 portable sample dependencies are refused. The former bank at 0x93000–0x96FFF
-is part of the application. The SMK-37 retains its separate user-sample bank.
+is part of the application, and the relocated 16 KiB bank at 0xD8000–0xDBFFF
+is reclaimed for immutable pattern records. The SMK-37 retains its separate
+user-sample bank.

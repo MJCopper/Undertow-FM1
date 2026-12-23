@@ -2,42 +2,57 @@
 /* Context-specific handoff between the preset browser and the underlying view. */
 /* Resolve the owner at dispatch time. PRESETS can open the browser in
  * this frame, after the modal input pass has already run. */
+static void track_turn(int32_t steps)
+{
+    track_select((uint32_t)clamp((int32_t)song.sel + steps, 0, NTRK - 1));
+}
+
 static void algorithm_turn(int32_t steps)
 {
     if (pb.open)
         pb_select(steps);
     else
-        track_select((uint32_t)clamp((int32_t)song.sel + (steps > 0 ? 1 : -1), 0, NTRK - 1));
+        track_turn(steps);
+}
+
+static void tempo_turn(int32_t steps)
+{
+    song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, steps, 200), GP[G_BPM].min, GP[G_BPM].max);
 }
 
 /* Own only the modal controls. Existing note input and transport still run. */
-static void pb_input(uint32_t *pressed)
+static int pb_input(uint32_t *pressed)
 {
     if (!pb.open)
-        return;
+        return 0;
     uint32_t down = control_button_bit(B_OCTDN), up = control_button_bit(B_OCTUP);
     int32_t category = control_take(EN_SELECT), preset = control_take(EN_PRESET);
     int32_t algorithm = control_take(EN_ALGO);
-    for (unsigned k = 0; k < 4; k++)
-        (void)control_take(EN_K1 + k);
+    preset += control_take(EN_K1);
+    int engine = control_take(EN_K2), mark = control_take(EN_K3), list = control_take(EN_K4);
     uint32_t buttons = *pressed;
     *pressed &= ~(down | up);
-    if ((buttons & ~up) || !pb_same_context()) {
+    uint32_t oct = oct_taps(buttons, 353);
+    if ((buttons & ~(down | up)) || !pb_same_context() || (oct & 1u)) {
         pb_close(0);
-        return;
+        return 1;
     }
     if (pb.users != up_gen || !pb_still_audible()) {
         pb_close(0);
         pb_turn(0);
     }
     if (!pb.open)
-        return;
+        return 1;
     if (category || algorithm)
         pb_select(category + algorithm);
     if (preset)
         pb_turn(preset);
-    if ((buttons & up) || fm1_ms - pb.at >= PB_IDLE_MS)
+    if (engine || mark || list) pb_library(engine, mark, list);
+    if (control_buttons() & (down | up))
+        pb.at = fm1_ms;
+    if ((oct & 2u) || (!pb.paused && fm1_ms - pb.at >= PB_IDLE_MS))
         pb_close(1);
+    return 1;
 }
 
 
@@ -51,27 +66,33 @@ static void control_page_turns(uint32_t lay, uint32_t glo, uint32_t kq, int32_t 
     static uint32_t lock_ms;
     kq |= lay | pb.open;
     if (!lay && (s = control_take(EN_PRESET)) != 0) {
-        if (shift_held() && sel_shift(s)) {             /* ((2.0) SHIFT + PRESETS on NOTES, FEEL: the selection, a */
+        if (shift_held() && !ui.home && cur_page()->fam == FAM_SAVE) {
+            shift_mark();
+            pb_turn(0);
+            pb.paused = 1;
+        } else if (shift_held() && sel_shift(s)) {             /* ((2.0) SHIFT + PRESETS on NOTES, FEEL: the selection, a */
             shift_mark();                               /* SHIFT combo) */
             *home_long = 0;
         } else {
             presets_turn(s);
         }
     }
+    kq |= pb.open;
     if (!lay && (s = control_take(EN_ALGO)) != 0)
         algorithm_turn(s);
     if ((s = glo ? sel : control_take(EN_SELECT)) != 0) {   /* SELECT: the tempo with GLO held (or BPM LOCK OFF, Undertow's
                                                          * way); (Undertow phase 8, rule 3) else the pages */
         if (pb.open) { pb_select(s); s = 0; }
-        int sheet = !lay && !ui.home && sheet_of(cur_page()->graph);   /* (Undertow U1) a sheet's rows: SELECT is their
+        int sheet = !lay && !ui.home && (cur_page()->editor || sheet_of(cur_page()->graph));   /* (Undertow U1) a sheet's rows: SELECT is their
                                                                         * only way, BPM LOCK or not */
         if (!s) {
             /* SELECT was consumed by the preset browser. */
         } else if (!BOARD_SMK37 && ui.home && !lay && !glo) {
             ui.home_scope = (uint8_t)clamp((int32_t)ui.home_scope + s, HOME_VIEW_TRACKS, HOME_VIEW_SCOPE);
+            if (!ui_hints_off) ui_message(ui.home_scope ? "SCOPE" : "TRACKS");
             ui.force = 1;
-        } else if (glo || (!(ui_prefs & PREF_BPM_LOCK) && !sheet)) {
-            song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);
+        } else if (glo || (!lay && !(ui_prefs & PREF_BPM_LOCK) && !sheet)) {
+            tempo_turn(s);
             ui.bpm_t = 40;                              /* the header's BPM lights up; no message over the header */
         } else if (lay) {
             ;                                           /* (another layer held: not the page under it) */
@@ -141,7 +162,7 @@ static unsigned control_layer_turns(uint32_t glo, int32_t ks[4], int32_t *sel)
         control_take(EN_PRESET);                       /* (a stray turn would load another sound) */
     }
     if ((s = control_take(EN_ALGO)) != 0 && (ui.ly == LAYER_PERF || ui.ly == LAYER_GLO)) {   /* (one read: #102) */
-        track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+        track_turn(s);
         combo = 1;                                  /* (Undertow U1) PERFORM, GLO: ALGORITHM the track (its keys,
                                                      * GLO's four LEVELs follow; their OCT-: no one track's).
                                                      * The others drop it (OCT- puts back the layer's track) */

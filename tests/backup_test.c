@@ -4,7 +4,7 @@
  * CRC before any write, stale runtime copies, USB resets and timeouts, malformed objects, older
  * project formats, settings values and user preset banks kept byte for byte. */
 static unsigned char nor[0x100000];
-#define SMP_USER_XIP(k) (nor + 0x93000u)
+#define SMP_USER_XIP(k) (nor + SMP_USER_BASE + (k) * SMP_USER_SIZE)
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -29,16 +29,22 @@ static int erase_error;
 static int erase_fail_after=-1;
 static int program_fail_after=-1;
 static int read_fail_after=-1;
-static uint32_t erases, read_bytes;
+static int read_fail_once;
+static int read_fail_backup_record;
+static uint32_t erases, programs, read_bytes;
 static int st_read(uint32_t off, void *dst, uint32_t n) {
     read_bytes += n;
-    if (read_fail_after == 0) return -8;
+    if (read_fail_backup_record && n == (uint32_t)read_fail_backup_record) return -8;
+    if (read_fail_after == 0) {
+        if (read_fail_once) read_fail_after = -1;
+        return -8;
+    }
     if (read_fail_after > 0) read_fail_after--;
     memcpy(dst, nor + off, n);
     return 0;
 }
 static int st_erase(uint32_t off) { if (erase_error || erase_fail_after==0) return -8; if(erase_fail_after>0)erase_fail_after--; memset(nor + off, 0xFF, 4096); erases++; return 0; }
-static int st_prog(uint32_t off, const void *src, uint32_t n) { if(program_fail_after==0)return -9;if(program_fail_after>0)program_fail_after--;memcpy(nor + off, src, n); return 0; }
+static int st_prog(uint32_t off, const void *src, uint32_t n) { programs++;if(program_fail_after==0)return -9;if(program_fail_after>0)program_fail_after--;memcpy(nor + off, src, n); return 0; }
 static uint32_t irq_save(void) { return 0; }
 static void irq_restore(uint32_t f) { (void)f; }
 static uint32_t boot_jedec;
@@ -48,11 +54,13 @@ static void fl_plain_window_init(void) {}
 #include "../firmware/src/storage.c"
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/ui_project_actions.c"
 #include "../firmware/src/bank.c"                 /* (Undertow: the pattern bank, objects 16..31) */
 
 enum { ED_BACKUP_LIST = 65, ED_BACKUP_GET, ED_BACKUP_PUT };
 static uint8_t rep[4096];
 static uint32_t rep_n;
+#define ed_n rep_n
 static void ed_b(uint32_t v) { if (rep_n < sizeof rep) rep[rep_n++] = (uint8_t)(v & 127u); }
 static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)
 {
@@ -77,6 +85,11 @@ static int fl_erase4k(uint32_t off, uint32_t *took) { *took = 0; return st_erase
 static int fl_write(uint32_t off, const void *data, uint32_t n) { return st_prog(off, data, n); }
 #include "../firmware/src/editor_samples.c"
 #include "../firmware/src/editor_backup.c"
+#include <stddef.h>
+/* Keep the editor's archive preflight aligned with the firmware layouts. */
+_Static_assert(sizeof(sks_t)==656 && offsetof(sks_t,panel)==20 && offsetof(sks_t,fav_filter)==536, "backup settings layout");
+_Static_assert(offsetof(panel_t,btn)==4 && offsetof(panel_t,enc)==18 && offsetof(panel_t,dir)==25, "backup panel layout");
+_Static_assert(sizeof(up_bank_t)==3080 && sizeof(upf_t)==3728, "backup sound-bank layouts");
 
 static int check(const char *what, int ok)
 {
@@ -91,7 +104,9 @@ static void reset(void)
     sel_set(0);
     memset(trk, 0, sizeof trk);
     memset(proj_slot, 0, sizeof proj_slot);
+#if !UP_CATALOGUE
     memset(up_bank, 0, sizeof up_bank);
+#endif
     memset(&persist_saved, 0, sizeof persist_saved);
     memset(&settings, 0, sizeof settings);
     memset(&ui, 0, sizeof ui);
@@ -100,10 +115,12 @@ static void reset(void)
     host_tracks_init();
     fm1_ms = 0;
     transport_req = 0;project_transfer_busy=0;
+    ps_restore_end();
     usb.resets = 0;
-    erase_error = 0;program_fail_after=-1;erase_fail_after=-1;read_fail_after=-1;
-    erases = 0;
+    erase_error = 0;program_fail_after=-1;erase_fail_after=-1;read_fail_after=-1;read_fail_once=0;read_fail_backup_record=0;
+    erases = programs = 0;
     ed_bk_valid = ed_bk_put = 0;
+    up_boot();
     bank_boot();                                         /* (Undertow: the pattern bank, from the erased flash: empty) */
     lists_clear();                                       /* (phase 5: the lists, power-on's) */
     motion_lost = 0;
@@ -227,6 +244,38 @@ int main(void)
     saved.raw[10]^=1;
     bad+=check("corrupt project rejected",put_all(4,&saved,sizeof saved,st_crc32(&saved,sizeof saved))==2);
     bad+=check("incompatible project length refused",put_begin(4,2048,0)==1);
+#if UNDERTOW_USER_SAMPLES
+    {
+        static uint8_t sample[SMP_USER_BYTES], sample_read[SMP_USER_BYTES];
+        smp_user_hdr_t *h=(smp_user_hdr_t *)sample;
+        reset();memset(sample,0,sizeof sample);
+        h->magic=SMP_USER_MAGIC;h->version=1;h->nz=1;h->data_len=1;
+        h->zone[0]=(smp_zone_t){.n=2,.ls=0,.le=1,.rate=32768,.lo=0,.hi=127};
+        sample[SMP_USER_DATA]=0x42;h->crc=st_crc32(sample+SMP_USER_DATA,h->data_len);
+        nor[FL_APP_HI-1]=0x53;nor[FL_SLOT_LO-1]=0x37;nor[FL_SLOT_HI]=0x42;
+        bad+=check("sample archive commits in the relocated slot",
+                   !put_all(32,sample,sizeof sample,st_crc32(sample,sizeof sample)) && usr_nz[0]);
+        bad+=check("sample archive manifest reports its full image",
+                   !list(32,&len,&crc)&&len==sizeof sample&&crc==st_crc32(sample,sizeof sample));
+        bad+=check("sample archive downloads unchanged",
+                   !get_all(32,sample_read,sizeof sample_read)&&!memcmp(sample,sample_read,sizeof sample));
+        usr_nz[0]=0;smp_user_scan(0);
+        bad+=check("sample scan reloads the relocated bank",usr_nz[0]&&usr_zone[0][0].n==2);
+        bad+=check("sample archive leaves adjacent regions unchanged",
+                   nor[FL_APP_HI-1]==0x53&&nor[FL_SLOT_LO-1]==0x37&&nor[FL_SLOT_HI]==0x42);
+        const int cuts[]={0,1,60,61,62};int safe=1;
+        for(unsigned i=0;i<sizeof cuts/sizeof cuts[0];i++){
+            reset();usr_nz[0]=0;
+            nor[FL_APP_HI-1]=0x53;nor[FL_SLOT_LO-1]=0x37;nor[FL_SLOT_HI]=0x42;
+            program_fail_after=cuts[i];
+            int rc=put_all(32,sample,sizeof sample,st_crc32(sample,sizeof sample));
+            program_fail_after=-1;smp_user_scan(0);
+            safe&=rc&&!usr_nz[0]&&nor[FL_APP_HI-1]==0x53&&
+                  nor[FL_SLOT_LO-1]==0x37&&nor[FL_SLOT_HI]==0x42;
+        }
+        bad+=check("interrupted sample imports cannot touch adjacent storage",safe);
+    }
+#endif
     return !!bad;
 }
 

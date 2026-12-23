@@ -20,16 +20,17 @@ static const uint16_t DLY_6TH[] = {24, 12, 6, 3, 8, 4, 48, 96, 192, 384, 18, 9, 
                                                                                        * ((1.3) the dotted ones too) */
 static void graph_delay(uint16_t c)
 {
+    int32_t dy = editor_extra();
     uint32_t tap = DLY_6TH[song.g[G_DTIME] % 13], win = tap * 4u > 96u ? tap * 4u : 96u, unit = win > 96u ? 96u : 24u;
     int32_t lvl = 1000, i, n = (int32_t)(win / unit), w = (int32_t)(tap * 208u / win) - 3;
     int32_t send = cur_page()->graph == GR_FXDLY ? TSEL->p[P_DLY] : 127;   /* ((2.5) FX > DELAY: the track's echoes */
     char b[8];
     for (i = 0; i < n; i++) {                        /* the beats (bars), every one named up to 8, else every 4th */
         int32_t x = 14 + (int32_t)((uint32_t)i * unit * 208u / win);
-        cv_rect(x, 123, 2, 3, T_DIM);
+        cv_rect(x, 123 - dy, 2, 3, T_DIM);
         if (n <= 8 || i % 4 == 0) {
             fmt_int(b, i + 1);
-            pg_text(x, 136, b, T_DIM);
+            pg_text(x, 136 - dy, b, T_DIM);
         }
     }
     w = w > 13 ? 13 : w < 2 ? 2 : w;
@@ -39,7 +40,7 @@ static void graph_delay(uint16_t c)
         ne_grid(PANEL_X0, PANEL_X0 + PANEL_W, 64, 121, NE_VIOLET, T_SURF);
     }
     for (i = 0; i < 9 && lvl >= 40; i++) {
-        int32_t x = 14 + (int32_t)((uint32_t)i * tap * 208u / win), h = lvl / 10;
+        int32_t x = 14 + (int32_t)((uint32_t)i * tap * 208u / win), h = lvl * (100 - dy) / 1000;
         if (x + w > 228)
             break;
         if (UI_CRYPT_ART) {                              /* (Undertow C4) CRYPT: # columns, the dry hit under a torch, the echoes
@@ -69,12 +70,10 @@ static void graph_delay(uint16_t c)
             cv_rect(x + i, 120 - h, w, h, ux_mix(T_THEME, T_SURF, 35 + 6 * i));
             cv_rect(x, 120 - h, w, h, i ? ux_mix(T_TEXT, NE_VIOLET, 30 + 8 * i) : T_TEXT);
         } else
-        cv_rect(x, 120 - h, w, h, i ? ux_mix(c, T_SURF, 15 + 50 * (i - 1) / 6) : T_TEXT);
+        cv_rect(x, 120 - dy - h, w, h, i ? ux_mix(c, T_SURF, 15 + 50 * (i - 1) / 6) : T_TEXT);
         lvl = i ? lvl * song.g[G_DFDBK] * 230 / 32768 : song.g[G_DMIX] * 1000 / 127 * send / 127;
     }
     pg_text(14, 16, "DRY", T_MID);
-    pr_card(228, 3, "MODE", N_DMODE[(uint32_t)song.g[G_DMODE] % NELEM(N_DMODE)],   /* ((2.5, 5B) PRESETS' MODE: */
-            (int32_t)((uint32_t)song.g[G_DMODE] % NELEM(N_DMODE)), (int32_t)NELEM(N_DMODE), c, 0);   /* its card */
 }
 
 /* REVERB: the first reflections, then the tail SIZE long, its top dimmed by DAMP; SPRING: its coil over it; (Undertow
@@ -376,13 +375,6 @@ static void val_unit(char *b, const param_desc_t *d, int32_t v)
     }
 }
 static void graph_ins_filter(const track_t *t, uint16_t c);   /* (2.5) FILTR's (by ANALOG's FLT, below) */
-/* (2.5) INSERT's MIX on the PRESETS card, top right (as DELAY's MODE): "86 %", its knob where MIX is */
-static void pr_mix_card(const track_t *t, uint16_t c)
-{
-    char v[16];
-    val_unit(v, &TP[P_IMIX], t->p[P_IMIX]);
-    pr_card(228, 3, "MIX", v, clamp(t->p[P_IMIX], 0, 127), 128, c, 0);
-}
 static int32_t pg_ins_curve(const pg_curve_t *k, int32_t x)
 {
     int32_t y;
@@ -430,7 +422,7 @@ static void graph_insert(const track_t *t, uint16_t c)
             w[i - 88u] = y;
     }
     pg_curve_graph(pg_ins_curve, &k, w, c);
-    pr_mix_card(t, c);
+
 }
 
 /* GLOBAL: a bar's 16 steps (a beat's tallest), the off steps late by SWING+ (seq: core.h swing_step_len) over a mark
@@ -678,7 +670,7 @@ static void graph_ins_filter(const track_t *t, uint16_t c)
         pg_text(xc + 5, 114, b, T_TEXT);
     else
         pg_text_r(xc - 4, 114, b, T_TEXT);
-    pr_mix_card(t, c);
+
 }
 
 /* ((custom) the track FILTER's COMB: peaks at the cutoff's harmonics (+ feedback, CHAR right of 64) or between them
@@ -782,15 +774,15 @@ static void graph_mb(uint16_t c)
 {
     static const char *const NAME[3] = {"LOW", "MID", "HIGH"};
     uint32_t b, sel = cur_page()->id[0] == G_MBMIX ? 3u : (uint32_t)(cur_page()->id[0] - G_MBAMT0) / 4u;
-    int32_t on = song.g[G_MBMIX] > 0, base = 64;
+    int32_t on = song.g[G_MBMIX] > 0, base = 42;
     char t[24];
     const char *unit;
     if (!UI_CRYPT_ART)
-        cv_rect(8, 10, 224, 104, T_RAISE);
+        cv_rect(8, 10, 224, 76, T_RAISE);
     pg_hline(12, 228, base, T_LINE);
     for (b = 0; b < 3u; b++) {
         int32_t x = 20 + (int32_t)b * 72, g = on && mb.on ? mb_log2(mb.g[b] > 0 ? mb.g[b] : 1) - (10 << 8) : 0;
-        int32_t h = clamp(g * 36 / (12 * 425 / 10), -40, 40), th = 8 + song.g[G_MBAMT0 + 4u * b] * 36 / 127;
+        int32_t h = clamp(g * 16 / (12 * 425 / 10), -18, 18), th = 3 + song.g[G_MBAMT0 + 4u * b] * 15 / 127;
         uint16_t col = !on ? T_DIM : b == sel || sel == 3u ? c : T_MID;
         if (h > 0)
             cv_rect(x, base - h, 56, h, col);
@@ -799,7 +791,7 @@ static void graph_mb(uint16_t c)
         else
             cv_rect(x, base - 1, 56, 3, col);
         cv_rect(x - 4, base + th, 3, 2, on ? T_TEXT : T_DIM);   /* (the threshold: deeper, more AMOUNT) */
-        pg_text(x + 28 - text_w(&AF_S, NAME[b]) / 2, 122, NAME[b], b == sel ? T_TEXT : T_DIM);
+        pg_text(x + 28 - text_w(&AF_S, NAME[b]) / 2, 85, NAME[b], b == sel ? T_TEXT : T_DIM);
         if (on) {                                    /* (its gain in dB, 0.1: under the column) */
             int32_t d10 = g * 15413 / 65536, w;
             fmt_fix(t, d10, 1);
@@ -810,7 +802,7 @@ static void graph_mb(uint16_t c)
                 str_cpy(t, u, 16);
             }
             w = text_w(&AF_S, t);
-            pg_text(x + 28 - w / 2, 108, t, b == sel || sel == 3u ? T_TEXT : T_DIM);
+            pg_text(x + 28 - w / 2, 72, t, b == sel || sel == 3u ? T_TEXT : T_DIM);
         }
     }
     for (b = 0; b < 2u; b++) {                       /* (the crossovers, between the columns) */
@@ -826,7 +818,7 @@ static void graph_mb(uint16_t c)
         pg_text(84 + (int32_t)b * 72 - text_w(&AF_S, t) / 2, 20, t, sel == 3u ? T_TEXT : T_DIM);
     }
     if (!on)
-        pg_text(120 - text_w(&AF_S, "OFF") / 2, 40, "OFF", T_DIM);
+        pg_text(120 - text_w(&AF_S, "OFF") / 2, 36, "OFF", T_DIM);
     else if (song.g[G_MBUP])
         pg_text(12, 40, "UP", T_ACCENT);
 }

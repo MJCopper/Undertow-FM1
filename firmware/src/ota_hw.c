@@ -7,7 +7,7 @@ static uint32_t ota_now_ms(void) { return fm1_ms; }
 static void ota_idle(void) { fm1_wdt_feed(); }
 #if OTA_USR
 /* (Undertow) and, for the way back to V15 (ota.c ota_usr_restore), the pattern pool: Undertow's own sectors */
-_Static_assert(OTA_USR_LO == FL_USR_LO && OTA_USR_HI == FL_USR_HI && OTA_POOL_LO == FL_BANK_LO &&
+_Static_assert(OTA_USR_LO == FL_USR_LO && OTA_USR_HI == FL_USR_HI && OTA_POOL_LO == FL_STOCK_OTA_HI &&
                OTA_POOL_HI == FL_BANK_HI && BK_MAGIC == 0x31424B53u, "ota.c's V15 USR restore: the pool's sectors");
 static int ota_in_area(uint32_t off, uint32_t n)
 {

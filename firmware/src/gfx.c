@@ -29,34 +29,17 @@ typedef struct {
 #define PX_BOLD 0x80u
 typedef struct { const char *name; uint16_t bg, surf, text, theme, accent; } ui_pal_t;
 typedef struct { uint16_t off; uint8_t w; const char *label; } kc_t;
-#ifndef UNDERTOW_THEME_ART
-#if BOARD_SMK37
-#define UNDERTOW_THEME_ART 1
-#else
+/* The Undertow palette has no decorative theme renderer. */
 #define UNDERTOW_THEME_ART 0
-#endif
-#endif
 #include "ui_fonts.h"                   /* AF_S 12 px / 400, AF_M 15 px / 500, AF_L 28 px / 600 */
-#if UNDERTOW_THEME_ART
-#include "ui_pixfont.h"
-#endif
 #include "ui_palettes.h"
 #include "ui_keycaps.h"                 /* KC_*: the keycaps / badges (tools/gen_aa_keycaps.py), KNOB_* arcs */
 #define ELLIPSIS '\x85'                 /* the ellipsis glyph of AF_S and AF_M */
 
-/* (Undertow) the theme's faces: Barlow Condensed's, or THEME CRYPT's and NEON's pixel ones (palette_set). From here on AF_S AF_M
- * AF_L AF_V name the theme's, and AF_x_CAP_Y / _CAP_H its capitals' rows (CAP_IN centres by them) */
-static const aafont_t *const UF_FACE[][4] = {{&AF_S, &AF_M, &AF_L, &AF_V}
-#if UNDERTOW_THEME_ART
-, {&AF_S_PX, &AF_M_PX, &AF_L_PX, &AF_V_PX}
-#endif
-};
+/* Font faces and capital bounds used by the layout helpers. */
+static const aafont_t *const UF_FACE[][4] = {{&AF_S, &AF_M, &AF_L, &AF_V}};
 static const uint8_t UF_CAP[][4][2] = {
     {{AF_S_CAP_Y, AF_S_CAP_H}, {AF_M_CAP_Y, AF_M_CAP_H}, {AF_L_CAP_Y, AF_L_CAP_H}, {AF_V_CAP_Y, AF_V_CAP_H}},
-#if UNDERTOW_THEME_ART
-    {{AF_S_PX_CAP_Y, AF_S_PX_CAP_H}, {AF_M_PX_CAP_Y, AF_M_PX_CAP_H}, {AF_L_PX_CAP_Y, AF_L_PX_CAP_H},
-     {AF_V_PX_CAP_Y, AF_V_PX_CAP_H}}
-#endif
 };
 static struct { const aafont_t *const *f; const uint8_t (*cap)[2]; } uf = {UF_FACE[0], UF_CAP[0]};
 #undef AF_S_CAP_Y
@@ -498,38 +481,6 @@ static void cv_alpha(int32_t x, int32_t y, uint32_t w, uint32_t h, const uint8_t
     GFX_HOOK_PIXELS(w * h);
 }
 
-/* (Undertow 2.0) a pixel face's glyph, its box w x h: S's 1x pixels (tools/gen_pixel_font.py) drawn sc & 3 times their
- * size and, PX_BOLD, each doubled to the right (a column wider); NEON's slant and chrome (cv_fx) */
-#if UNDERTOW_THEME_ART
-static uint32_t nib(const uint8_t *d, uint32_t k) { return (d[k >> 1] >> ((k & 1u) ? 0 : 4)) & 15u; }
-static void cv_alpha_px(int32_t x, int32_t y, uint32_t w, uint32_t h, const uint8_t *d, const uint16_t *rv, uint32_t sc)
-{
-    const uint32_t s = sc & 3u, b = sc >> 7, sw = (w - b) / s;
-    uint32_t gx, gy;
-    y += cv_oy;
-    for (gy = 0; gy < h; gy++) {
-        int32_t py = y + (int32_t)gy, sh = 0;
-        uint32_t k = gy / s * sw;
-        uint16_t *row, c = 0;
-        if (py < cv_cy0 || py >= cv_cy1)
-            continue;
-        row = cv_px + (uint32_t)py * cv_w;
-        if (cv_fx.on) {                              /* ((Undertow N2) NEON: slanted, chrome) */
-            sh = py < cv_fx.base ? (cv_fx.base - 1 - py) / 3 : 0;
-            c = cv_fx.col[py < cv_fx.top ? 0 : py - cv_fx.top < FX_ROWS ? py - cv_fx.top : FX_ROWS - 1];
-        }
-        for (gx = 0; gx < w; gx++) {
-            uint32_t i = gx / s, v = (i < sw ? nib(d, k + i) : 0u) | (b && gx ? nib(d, k + i - 1u) : 0u);
-            int32_t px = x + (int32_t)gx + sh;
-            if (v && (uint32_t)px < cv_w)
-                row[px] = c ? c : rv[v];
-        }
-    }
-    GFX_HOOK_PIXELS(w * h);
-}
-
-#endif
-
 /* the same from a glyph's Huffman-coded bit stream (tools/gen_aa_font.py huff_pack): canonical codes, MSB
  * first; hc = the number of codes of each length 1..15, then the symbols in code order, each a value and
  * its repeat count ((count - 1) << 4 | value: runs of zeros and 15s). Codes of up to 8 bits come from a
@@ -635,26 +586,10 @@ static uint32_t glyph(const aafont_t *f, uint32_t ch)
     return (uint32_t)k << f->psh;
 }
 
-/* ((custom) 1.2 KB) glyph i of f: its table's, or (M V L, the pixel faces with no table: gen_pixel_font.py) S's glyph
- * of the same code at f's scale, bold a pixel wider, its rows on f's capitals; in *tmp */
 static const aag_t *glyph_g(const aafont_t *f, uint32_t i, aag_t *tmp)
 {
-#if UNDERTOW_THEME_ART
-    uint32_t sc = f->sc & 3u, b = f->sc >> 7, n = f->last - f->first + 1u;
-    const aag_t *s;
-    if (f->g)
-        return &f->g[i];
-    s = &AF_S_PX_G[glyph(&AF_S_PX, i < n ? f->first + i : f->ex[i - n])];
-    tmp->off = s->off;
-    tmp->adv = (uint16_t)(s->adv * sc + 16u * b);
-    tmp->bx = s->bx;
-    tmp->by = (uint8_t)(s->bh ? (s->by - (AF_S_PX.asc - 7)) * sc + f->asc - 7u * sc : 0u);
-    tmp->bw = (uint8_t)(s->bw ? s->bw * sc + b : 0u);
-    tmp->bh = (uint8_t)(s->bh * sc);
-    return tmp;
-#else
-    (void)tmp;return &f->g[i];
-#endif
+    (void)tmp;
+    return &f->g[i];
 }
 
 static int32_t kern(const aafont_t *f, uint32_t a, uint32_t b)       /* 1/16 px */
@@ -726,10 +661,6 @@ static int32_t text_run(int32_t x, int32_t y, const aafont_t *f, const char *s, 
                 ;                                    /* (text_ink: measured only) */
             else if (f->hc)
                 cv_alpha_hc(gx, gy, g->bw, g->bh, f->data + g->off, f->hc, rv);
-#if UNDERTOW_THEME_ART
-            else if (f->sc)
-                cv_alpha_px(gx, gy, g->bw, g->bh, f->data + g->off, rv, f->sc);
-#endif
             else
                 cv_alpha(gx, gy, g->bw, g->bh, f->data + g->off, rv);
             if (gx < x0) x0 = gx;

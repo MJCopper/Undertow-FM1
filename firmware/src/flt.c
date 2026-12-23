@@ -60,6 +60,8 @@ static inline int32_t fl_sat(int32_t v) { return v < -FLT_SMAX ? -FLT_SMAX : v >
 static inline int32_t fl_q12(int32_t a, int32_t k) { return (a * k) >> 12; }
 /* the cutoff index 0..1024 -> g (Q12), linear between the table's points (the index is already integral) */
 static inline int32_t fl_g(int32_t ci) { return FLT_G[clamp(ci, 0, 1024)]; }
+/* The former FLT_POLE table stored exactly this Q16 ratio for each FLT_G entry. */
+static inline uint32_t fl_pole(int32_t g) { return ((uint32_t)g << 16) / (4096u + (uint32_t)g); }
 /* one TPT one-pole step: returns the low-pass, updates the state */
 static inline int32_t fl_op(int32_t *s, int32_t x, uint32_t G)
 {
@@ -362,15 +364,15 @@ static void flt_run(flt_t *f, int16_t *line, int32_t *b, uint32_t n, uint32_t ty
     switch (ty) {
     case FT_LPMG:                                /* k 0 .. 4.1: self-oscillates at the top; the bass kept */
         k = res * 132;
-        fl_ladder(f, b, n, FLT_POLE[f->ci], k, dq + chr * 160, 4, 0, 4096 + k / 3);
+        fl_ladder(f, b, n, fl_pole(g), k, dq + chr * 160, 4, 0, 4096 + k / 3);
         break;
     case FT_LD:
         k = res * 128;
-        fl_ladder(f, b, n, FLT_POLE[f->ci], k, dq, (uint32_t)(chr >> 5) + 1u, 0, 4096 + k / 4);
+        fl_ladder(f, b, n, fl_pole(g), k, dq, (uint32_t)(chr >> 5) + 1u, 0, 4096 + k / 4);
         break;
     case FT_OB24:                                /* softer, every stage saturating: CHAR how much */
         k = res * 126;
-        fl_ladder(f, b, n, FLT_POLE[f->ci], k, dq + chr * 120, 4, chr > 0, 4096 + k / 4);
+        fl_ladder(f, b, n, fl_pole(g), k, dq + chr * 120, 4, chr > 0, 4096 + k / 4);
         break;
     case FT_ACID:                                /* (custom) the 303's (fl_acid) */
         fl_acid(f, b, n, f->ci, res, chr, dq);
@@ -393,7 +395,7 @@ static void flt_run(flt_t *f, int16_t *line, int32_t *b, uint32_t n, uint32_t ty
         break;
     case FT_SK:
         k = res * 150;                           /* past ~2.0 the diodes hold it */
-        fl_sk(f, b, n, FLT_POLE[f->ci], k, dq, (uint32_t)(chr * 3 / 128));
+        fl_sk(f, b, n, fl_pole(g), k, dq, (uint32_t)(chr * 3 / 128));
         break;
     case FT_COMB:
         if (!line)

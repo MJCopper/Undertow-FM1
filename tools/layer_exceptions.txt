@@ -1,0 +1,22 @@
+# The vector enters the image-specific fault handler. Target link and noinit checks cover it.
+hal/fm1_irq.h fm1_fault
+# Legacy bank actions combine list edits and panel feedback. Covered by bank, project_ui and ui.
+src/bank.c confirm_open esnd_name launch_mode pat_num seq_is_empty song_pick take_notes ui_message ui_say ui_way user_of
+# Boot recovery and late-audio telemetry publish through optional cast hooks. Covered by runtime protocol and target links.
+src/core.h cast_audio_late cast_boot_hold
+# The image supplies device information for updater replies. Covered by editor and loader integration.
+src/ota.c ota_reply_clocks ota_reply_info
+# Capture cancels an active audition; new/boot workflows still coordinate panel and settings state. Covered by persistence, preset_browser and backup.
+src/project.c pb_close project_restore_runtime set_engine_of ui_message ui_way user_of
+# A format reset posts one foreground notification. Covered by project_owned and shared_reset.
+src/project_patterns.c ui_message
+# Sample dependencies reuse the existing sample-image commit path. Covered by project import and SMK sample transfer.
+src/project_transfer.c ed_smp_image_commit
+# Stored control/LED values and panel mappings use existing validation. Covered by settings and persistence.
+src/settings_persist.c hold_from_stored hold_to_stored leds_from_stored leds_to_stored panel_valid
+# Legacy optional slice persistence can report its active page and save failures.
+src/slice_store.c slice_page_on ui_message
+# Momentary return duration follows the foreground return preference. Covered by feat13.
+src/sound_change.c ret_beats
+# User-preset library operations can close a preview and report refusals. Covered by upreset and preset_browser.
+src/upreset.c eng_refused pb_close ui_message ui_say user_of

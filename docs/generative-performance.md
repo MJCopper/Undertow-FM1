@@ -8,7 +8,7 @@ Performance changes are temporary. Source steps, sound parameters, song lists, p
 
 ## Keyboard
 
-Key names refer to the physical keyboard, regardless of octave transpose. Press OCT−/OCT+ to cycle through the keyboard guide, controls/legend guide and Performance view. SELECT adjusts tempo and ALGORITHM selects tracks. On the Performance view, turn PRESETS to open the sound browser for the selected track. Inside the browser, SELECT or ALGORITHM chooses a category and PRESETS auditions a sound on the track. Each category remembers its selected sound until the browser closes. OCT+ or three seconds of inactivity keeps it. OCT− restores the original sound. Playback continues while you browse.
+Key names refer to the physical keyboard, regardless of octave transpose. Press OCT−/OCT+ to cycle through the keyboard guide, controls/legend guide and Performance view. SELECT adjusts tempo and ALGORITHM selects tracks. On the Performance view, turn PRESETS to open the sound browser for the selected track. Inside the browser, SELECT or ALGORITHM chooses a category and PRESETS auditions a sound on the track. Each category remembers its selected sound until the browser closes. OCT+ or three seconds of inactivity keeps it. OCT− restores the original sound. K1 browses sounds, K2 filters engines, K3 marks favourites and K4 filters the list. K2–K4 pause the timeout until you browse again. Playback continues while you browse.
 
 | Key | Action |
 | --- | --- |
@@ -27,7 +27,7 @@ Key names refer to the physical keyboard, regardless of octave transpose. Press 
 | OCT− / OCT+ | Cycle the two manual pages and Performance view |
 | SAV | Open the ordinary save/project screen; hold retains normal undo behavior |
 | ALGORITHM encoder | Select the previous/next track, including untargeted tracks |
-| PRESETS encoder | Cycle the selected track’s preset through the usual sound list |
+| PRESETS encoder | Open the sound browser and preview sounds on the selected track |
 | First six black keys | Toggle individual target tracks 1–6 |
 | Last five black keys | Set cue length to 1, 2, 4, 8 or 16 bars |
 

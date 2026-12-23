@@ -7,7 +7,7 @@ Use the same groove, tempo, clock setting, core setting and effects for before/a
 The normal firmware contains no sampled profiling code. Build a diagnostic version with:
 
 ```sh
-UNDERTOW_PROFILE=1 PYTHON=/path/to/pillow-enabled/python ./build.sh --release 1.5-profile
+UNDERTOW_PROFILE=1 UNDERTOW_CAST=0 UNDERTOW_PEAK_TRACE=0 PYTHON=/path/to/pillow-enabled/python ./build.sh --release 1.5-profile
 ```
 
 The diagnostic package is `build/undertow.1.5-profile.fwsc`. The normal release uses the same 360 MHz clock and 1,024-frame audio half. Do not add `--console`: that larger developer configuration currently exceeds this build's memory/flash budgets. The profiling build uses the existing USB MIDI connection and original USB device name.
@@ -127,28 +127,59 @@ excludes time waiting for Core 2. Core 2 measures the track jobs it runs.
 AUDIO PEAK US measures the entire render interval, including the wait and
 interrupt work. Compare this with the roughly 23,220 us audio deadline.
 
-For the complex groove test, use the peak trace build
-(`UNDERTOW_PEAK_TRACE=1 UNDERTOW_CAST=0 ./build.sh --release 1.5-profile`).
-It uses the FM-1 dual-core build and omits the Studio cast feature to
-make room for the diagnostic screen. Use a regular build to benchmark
-with Studio cast enabled.
+## Adaptive scheduling on FM-1
 
-In Diagnostics, press OCT+ to reset counters before each run. Replay the same
-passage with the same effects first on headphones with USB disconnected,
-then while recording via USB. Turn PRESETS to see the worst buffer breakdown.
-Capture both pages after each run. All timings on the second page come from
-the same peak render interval. Core 2 tracks can run concurrently with
-Core 1 tracks. Interrupt time can overlap the other readings, so adding the
-rows does not give the total. The total includes setup, sequencing and output
-work that does not have a separate row. The trace adds timing reads to the
-render path, so compare its total with the normal build's peak.
+The standard dual-core build includes the worst-buffer trace. Hold HOME, open
+Diagnostics and turn PRESETS to cycle through counters, worst-buffer timings and the scheduler.
+OCT+ clears the displayed counters and peak snapshot while retaining the
+current bias. Reload the project to start learning again at 80. OCT− returns
+to the menu. No learning state is saved to flash.
 
-The revised track scheduler considers either orientation of every split.
-It uses an initial Core 1 allowance of 160 cost-model units. These are
-relative scheduling units, not microseconds. To calibrate the allowance,
-build with `UNDERTOW_EXTRA_CFLAGS=-DC1_PRIMARY_BIAS=<units>` and repeat the
-same passage. A handoff must still beat rendering the track work locally
-after accounting for its overhead. Compare both peak and late-buffer counts.
+The first page shows peak headroom as a percentage of the audio deadline.
+A negative value means a render exceeded that deadline. The six timings on
+the second page are from the same worst buffer. Track rendering overlaps,
+and interrupts can overlap any stage. The total includes other work such as
+sequencing and output. Adding the rows won't give the total.
+
+The lower half shows the live bias, number of adjustments, latest worker
+wait in microseconds and the bias used for the worst buffer. NOW and PEAK
+show track numbers on Core 1 and Core 2, separated by a slash. The split can
+change within one buffer. Each row represents the longest parallel track
+block in that buffer. With no worker jobs the display assigns all tracks to
+Core 1. A fixed comparison build shows FIXED BIAS.
+
+The scheduler page reports current bias, adjustments, rollbacks and worker
+wait in microseconds. AVG WAIT is the most recent complete observation window.
+PEAK WAIT is the largest valid wait since reset. The lower half shows each
+track’s estimated cost and learned multiplier. One block in 32 is timed
+on both cores. At least two active tracks are needed to compare measured
+time shares with cost shares. Multipliers move one eighth of the way toward
+the measured ratio, bounded between 0.50× and 2.00×. Changing the engine,
+preset or user slot resets that track’s calibration.
+
+The scheduler checks both orientations of each viable split. Positive bias
+favours sending more work to Core 2. Negative bias favours Core 1. Bias
+ranges from −320 to 640. Alternating six and five buffer halves gives an
+average observation interval of 128 ms. Two agreeing windows are required
+for a 16, 32 or 64 unit change. Average waits from 250 µs inhibit increases.
+At 750 µs and 1,500 µs the controller requests a reduction of 32 and 64
+units respectively. A sustained increase over 5% in total render time
+immediately after an adjustment triggers rollback and a cooldown.
+Shared effects contribute to total time but run after the parallel work.
+Focus on buffer headroom and late halves even if the CPU peaks differ.
+
+For fixed comparisons, substitute 160, 240 or 320 in the following command.
+Save the resulting package separately before building the next variant.
+
+```sh
+UNDERTOW_ADAPTIVE=0 UNDERTOW_EXTRA_CFLAGS=-DC1_PRIMARY_BIAS=240 ./build.sh --release 1.5
+```
+
+Use the same groove and effects for each build. Reset counters, play several
+loops including the busy transitions, then capture all three pages. Repeat with
+USB disconnected on headphones and while recording via USB. Prioritise late
+halves, voice shedding, USB underruns and peak time over matching CPU peaks.
+Use the regular release command without overrides to restore automatic mode.
 
 The SYNTH scheduler estimate also considers oscillator models, whether oscillator B
 is used, and the two filters. These are relative heuristics, not target timings;
