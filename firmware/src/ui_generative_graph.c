@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Main-loop renderer. Snapshot under a short IRQ guard; all drawing follows it. */
-enum { GEN_STEP_X=84, GEN_STEP_WIDTH=152 };
+enum {
+ GEN_STEP_X=84, GEN_STEP_WIDTH=152, GEN_LANE_Y=32, GEN_LANE_H=26,
+ GEN_LANES_H=NTRK*GEN_LANE_H, GEN_LANES_END=GEN_LANE_Y+GEN_LANES_H,
+ GEN_GRAPH_SPLIT=GEN_LANE_Y+3*GEN_LANE_H, GEN_KNOBS_Y=200
+};
 static int gen_step_center(unsigned step){return GEN_STEP_X+(int)((2u*step+1u)*GEN_STEP_WIDTH/32u);}
 typedef struct {
  gen_t g;__typeof__(gv) v;
@@ -86,11 +90,11 @@ static void gen_feathered_strip(int centre,int top,int height,uint16_t peak){
 static void gen_beat_column(const gen_screen_t*s,int offset){
  if(!s->g.running||s->g.cue==GN_TAIL)return;
  unsigned step=s->g.step%16u;
- gen_feathered_strip(gen_step_center(step),32-offset,120,T_RAISE);
+ gen_feathered_strip(gen_step_center(step),GEN_LANE_Y-offset,GEN_LANES_H,T_RAISE);
 }
 static void gen_lane_dividers(int x,int width,int offset){
- for(unsigned k=0;k<NTRK-1;k++)cv_rect(x,50+(int)k*20-offset,width,1,T_BG);
- cv_rect(x,150-offset,width,2,T_BG);
+ for(unsigned k=0;k<NTRK-1;k++)cv_rect(x,GEN_LANE_Y+GEN_LANE_H-2+(int)k*GEN_LANE_H-offset,width,1,T_BG);
+ cv_rect(x,GEN_LANES_END-2-offset,width,2,T_BG);
 }
 
 static void gen_lanes(const gen_screen_t*s,int offset){
@@ -98,7 +102,7 @@ static void gen_lanes(const gen_screen_t*s,int offset){
  if(page<GN_FORM)for(unsigned knob=0;knob<4;knob++)
   if(s->g.value[page][knob])armed|=1u<<knob;
  for(unsigned k=0;k<NTRK;k++){
-  int y=32+(int)k*20-offset;if(y<0||y>=(int)cv_h)continue;char b[8]={'T',(char)('1'+k),' ',0,0,0};
+  int y=GEN_LANE_Y+(int)k*GEN_LANE_H-offset;if(y<0||y>=(int)cv_h)continue;char b[8]={'T',(char)('1'+k),' ',0,0,0};
   b[3]=k==s->g.drums?'D':k==s->g.lead[0]?'A':k==s->g.lead[1]?'B':'S';
   uint16_t c=ux.trk[k];
   b[2]=(s->g.targets>>k)&1u?'+':' ';
@@ -132,15 +136,16 @@ static void gen_time_text(char*b,uint32_t ms){
 #endif
 static void gen_draw(void){
  uint32_t now=fm1_ms;
+ if(ui.hot_t&&!--ui.hot_t)gn.dirty=1;
  if(!ui.force&&!gn.dirty&&((!gn.running&&!gn.armed)||gn_ui.guide||now-gn_ui.draw_at<(gv.dirty?33u:67u)))return;
  int fast=!ui.force&&!gn.dirty&&gv.dirty&&!gn_ui.guide&&now-gn_ui.full_at<67u;
  gen_screen_t s;gen_snapshot(&s);gn_ui.draw_at=now;
  if(fast){
-  cv_begin(GEN_STEP_WIDTH,120,T_SURF);
-  if(s.g.running&&s.g.cue!=GN_TAIL)gen_feathered_strip(gen_step_center(s.g.step%16u)-GEN_STEP_X,0,120,T_RAISE);
-  for(unsigned k=0;k<NTRK;k++)gen_trace_at(&s,k,1+(int)k*20,GEN_STEP_X);
-  gen_lane_dividers(0,GEN_STEP_WIDTH,32);
-  cv_blit(GEN_STEP_X,32);return;
+  cv_begin(GEN_STEP_WIDTH,GEN_LANES_H,T_SURF);
+  if(s.g.running&&s.g.cue!=GN_TAIL)gen_feathered_strip(gen_step_center(s.g.step%16u)-GEN_STEP_X,0,GEN_LANES_H,T_RAISE);
+  for(unsigned k=0;k<NTRK;k++)gen_trace_at(&s,k,1+(int)k*GEN_LANE_H,GEN_STEP_X);
+  gen_lane_dividers(0,GEN_STEP_WIDTH,GEN_LANE_Y);
+  cv_blit(GEN_STEP_X,GEN_LANE_Y);return;
  }
  gn_ui.full_at=now;
  if(gn_ui.guide){
@@ -155,7 +160,7 @@ static void gen_draw(void){
   }return;
  }
 
- const gen_t*g=&s.g;char b[40];cv_begin(240,112,T_BG);
+ const gen_t*g=&s.g;char b[40];cv_begin(240,GEN_GRAPH_SPLIT,T_BG);
  cv_text(5,1,&AF_M,GN_CUE[g->cue],ux.trk[2]);
  if(g->cue==GN_TAIL)str_cpy(b,"TAIL",40);
  else if(!g->running)str_cpy(b,"PLAY / INTRO",40);
@@ -167,23 +172,27 @@ static void gen_draw(void){
  gen_time_text(b,g->time_ms);cv_text_r(235,3,&AF_S,b,T_TEXT,T_BG);
  unsigned meter=GN_METER[g->meter],pos=g->step-g->start*meter,total=(g->cue>=GN_INTRO&&g->cue<=GN_FILL?g->active_span:1)*meter;
  cv_rect(5,19,230,6,T_RAISE);if(g->running&&g->cue!=GN_TAIL)cv_rect(5,19,(int)((pos%total)*230/total),6,ux.trk[1]);
- cv_rect(2,30,236,122,T_SURF);cv_bg=T_SURF;gen_beat_column(&s,0);gen_lanes(&s,0);gen_lane_dividers(2,236,0);cv_blit(0,0);
- cv_begin(240,s.full?112:40,T_BG);cv_rect(2,30-112,236,122,T_SURF);cv_bg=T_SURF;gen_beat_column(&s,112);gen_lanes(&s,112);gen_lane_dividers(2,236,112);
- if(!s.full){cv_blit(0,112);return;}
- cv_rect(2,41,236,70,T_SURF);
- cv_text_in(0,39,240,&AF_M,GN_PAGE[g->page],ux.trk[2],T_SURF);
- /* Both independent overlay counters remain visible with a queued form cue. */
+ cv_rect(2,30,236,GEN_LANES_END-30,T_SURF);cv_bg=T_SURF;
+ gen_beat_column(&s,0);gen_lanes(&s,0);gen_lane_dividers(2,236,0);cv_blit(0,0);
+ cv_begin(240,(s.full?224:GEN_LANES_END)-GEN_GRAPH_SPLIT,T_BG);
+ cv_rect(2,0,236,GEN_LANES_END-GEN_GRAPH_SPLIT,T_SURF);cv_bg=T_SURF;
+ gen_beat_column(&s,GEN_GRAPH_SPLIT);gen_lanes(&s,GEN_GRAPH_SPLIT);gen_lane_dividers(2,236,GEN_GRAPH_SPLIT);
+ if(!s.full){cv_blit(0,GEN_GRAPH_SPLIT);return;}
+ int heading=GEN_LANES_END-GEN_GRAPH_SPLIT-2;
+ cv_rect(2,heading+2,236,GEN_KNOBS_Y-GEN_LANES_END,T_SURF);
+ const char *title=ui.hot_t?GN_LABEL[g->page][ui.hot_col]:GN_PAGE[g->page];
+ cv_text_in(0,heading-2,240,&AF_M,title,ux.trk[2],T_SURF);
  for(unsigned i=0;i<2;i++)if(g->overlay[i].active||g->overlay[i].pending){
   b[0]=i?'B':'F';b[1]=g->overlay[i].pending?'>':':';fmt_int(b+2,g->overlay[i].pending?g->overlay[i].pending:g->overlay[i].end-g->bar);
-  cv_text(i?195:5,40,&AF_S,b,ux.trk[i]);
+  cv_text(i?195:5,heading-1,&AF_S,b,ux.trk[i]);
  }
  for(unsigned c=0;c<4;c++){
-  int x=(c&1u)*120,y=56+(int)(c>>1)*28;cv_text(x+5,y,&AF_S,GN_LABEL[g->page][c],UI_EFFECT_KNOBS[c]);int value=gen_value(b,c,g);cv_text(x+5,y+10,&AF_M,b,T_TEXT);
-  if(g->page<GN_FORM){int v=value,bipolar=gen_bipolar(g->page,c),max=GN_MAX[g->page][c];
-   cv_rect(x+40,y+14,70,12,T_RAISE);int zero=x+40+(bipolar?34:0),point=zero+v*(bipolar?34:68)/max;cv_rect(point<zero?point:zero,y+14,(point<zero?zero-point:point-zero)+2,12,UI_EFFECT_KNOBS[c]);cv_rect(zero,y+14,1,12,T_DIM);
-  }
+  const char *label=g->page==GN_RHYTHM&&c==1?"ROTATE":GN_LABEL[g->page][c];
+  gen_value(b,c,g);
+  if(g->page==GN_MELODY&&c==0){label="PHRASE END";str_cpy(b+str_len(b),"%",2);}
+  knob_cell(CARD_X(c),GEN_KNOBS_Y-GEN_GRAPH_SPLIT,c,1,label,b,T_TEXT);
  }
- cv_blit(0,112);
+ cv_blit(0,GEN_GRAPH_SPLIT);
  cv_begin(240,16,T_BG);
  memcpy(b,g->locked?"LOCK ":"VARY ",5);fmt_int(b+5,g->span);unsigned n=str_len(b);b[n++]='B';b[n++]=' ';
  memcpy(b+n,((const char*const[]){"4/4 ","3/4 ","6/8 ","7/8 "})[g->meter],4);n+=4;str_cpy(b+n,g->follow?"FOLLOW":"HOLD",40-n);int status_left=cv_text_r(235,-2,&AF_S,b,T_MID,T_BG);

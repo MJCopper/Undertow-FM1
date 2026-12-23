@@ -19,6 +19,9 @@ static void gen_knob(uint32_t col, int32_t steps)
 {
     if (gn.page < GN_FORM && GN_MAX[gn.page][col] == 100)
         steps = accel(EN_K1 + col, steps, -100);
+    ui.hot_col = (uint8_t)col;
+    ui.hot_t = 40;
+    gn.dirty = 1;
     gen_adjust_setting(col, steps);
 }
 static __attribute__((noinline,minsize)) void gen_key(uint32_t key) {
@@ -56,6 +59,7 @@ static __attribute__((noinline,minsize)) void gen_track_keys(uint32_t now){
  }
 }
 static __attribute__((noinline,minsize)) void gen_view(unsigned show){
+  ui.hot_t=0;
   fm1_irq_off();gn.visible=(uint8_t)show;
   gn_ui.track_down=gn_ui.track_long=0;uint32_t held=fm1_in.notes;gn_ui.held_keys=held;
   /* Keys pressed in Performance stay silent until released in the normal view. */
@@ -72,7 +76,7 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  if(gn.visible&&!gn_ui.nav&&pressed){
   /* Every FM-1 panel button except transport and octave is a screen button. */
   gn_ui.nav=pressed&~(play|(1u<<panel.btn[B_REC])|(1u<<panel.btn[B_OCTDN])|(1u<<panel.btn[B_OCTUP]));
-  if(gn_ui.nav&(1u<<panel.btn[B_HOME])){ui.home=0;ui.home_scope=HOME_VIEW_TRACKS;}
+  if(gn_ui.nav&(1u<<panel.btn[B_HOME]))ui.home=0;
  }
  if(gn_ui.nav&&!(buttons&gn_ui.nav))ui.home=!(gn_ui.nav&(1u<<panel.btn[B_HOME]));
  /* Outside Performance, use the normal HOLD timing and consume the entire gesture. */
@@ -93,6 +97,7 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
   gn_ui.held_keys=fm1_in.notes;
   return 1;
  }
+ unsigned old_page=gn.page;
  int page=(pressed&(1u<<panel.btn[B_OCTUP]))?1:(pressed&(1u<<panel.btn[B_OCTDN]))?-1:0;
  if(page){gn_ui.guide=(uint8_t)((gn_ui.guide+3+page)%3);gn.dirty=1;}
  gn_ui.held_keys&=fm1_in.notes;keys&=~gn_ui.held_keys;
@@ -101,6 +106,7 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  fm1_irq_off();
  gen_track_keys(now);keys&=~0x252au;
  for(uint32_t k=0;k<27;k++)if((keys>>k)&1u)gen_key(k);
+ if(gn.page!=old_page)ui.hot_t=0;
  for(uint32_t k=0;k<4;k++){int32_t d=control_take(EN_K1+k);if(d)gen_knob(k,d);}
  fm1_irq_on();
  int32_t preset=control_take(EN_PRESET);if(preset)pb_turn(preset);

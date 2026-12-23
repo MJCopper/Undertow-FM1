@@ -47,7 +47,7 @@ static const char *const N_SYF2[] = {"OFF", "SER LP", "SER HP", "SER BP", "PAR L
 static const char *const N_USTK[] = {"STD", "C-12", "C-24", "OCT", "2OCT", "PWR", "2PWR", "MAJ", "MIN", "HARM",
                                      "ODD"};   /* (custom) VOICE 2's STACK: voice.c US_* (Vital's stack styles) */
 static const char *const N_SYPMD[] = {"FREQ A", "PW A", "FILTER", "FRQ+FLT", "ALL"};   /* (custom) SYNTH's POLY MOD DEST */
-static const char *const N_FTYPE[] = {"OFF", "LP MG", "LD", "SVF", "SK", "OB 12", "OB 24", "ACID", "COMB",
+static const char *const N_FTYPE[] = {"OFF", "DRIVE LP", "LD", "SVF", "SK", "MORPH 12", "OTA 24", "ACID", "COMB",
                                      "VOWEL", "ANLG"};   /* (custom) P_FTYPE: FT_* (flt.c), append only */
 static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR",
                                       "DENS", "CONS", "TAPE", "FILTR"};   /* ((custom) after Airwindows, appended: fx.c ins_aw;

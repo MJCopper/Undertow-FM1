@@ -603,7 +603,7 @@ int main(int argc, char **argv)
                      hf[1], dpos / (2 * CTL));
             ck(w, hf[1] < hf[0] * 0.85 && dpos / (2 * CTL) > 100);
         }
-        {   /* ACCENT: the same note, accented (127) and not (100), LP MG half shut: brighter, more so after a run */
+        {   /* ACCENT: the same note, accented (127) and not (100), DRIVE LP half shut: brighter, more so after a run */
             stat_t na = {0}, ac = {0};
             fresh(0);
             trk[0].p[P_FTYPE] = FT_LPMG; trk[0].p[P_FCUT] = 40; trk[0].p[P_FRES] = 40; trk[0].p[P_SYACC] = 100;
@@ -789,7 +789,7 @@ int main(int argc, char **argv)
             ns += now_ns() - t0;
             nb++;
         }
-        printf("synth: %-5s x2 + LP MG, 6 voices: %6.0f ns a block (host; a block is %.0f us)\n", N_SY_OSC[k],
+        printf("synth: %-5s x2 + DRIVE LP, 6 voices: %6.0f ns a block (host; a block is %.0f us)\n", N_SY_OSC[k],
                (double)ns / nb, CTL * 1e6 / FS);
     }
     {   /* references: other engines, the same chord */

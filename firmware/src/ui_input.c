@@ -2245,11 +2245,7 @@ static void ui_input(void)
         layer_tap(lytap);
     if (home == BT_TAP)
         layer_unlock();                                 /* ((Undertow U2) HOME tapped: a locked layer closes, as before) */
-    if (home == BT_TAP && ui.home) {                    /* HOME cycles Tracks and Scope. */
-        uint32_t last = HOME_VIEW_SCOPE;
-        ui.home_scope = ui.home_scope < last ? ui.home_scope + 1u : HOME_VIEW_TRACKS;
-        ui.force = 1;
-    } else if (home == BT_TAP)                          /* HOME acts on release: a hold opens the menu */
+    if (home == BT_TAP && !ui.home)
         go_home();
     cursor_fix();                                       /* LEN may have changed (knob, editor, load) */
     control_page_buttons(pressed, lay, rec_own, &home_long);

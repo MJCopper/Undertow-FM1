@@ -1,5 +1,5 @@
 {
-  "what": "A six-track groovebox with interactive generative performance. Shape grooves with intros, builds, drops, fills, breaks and fading outros. Combine polyphonic synths, drum kits, user samples and effects. Save 20 projects and manage your music with the web editor.",
+  "what": "A six-track groovebox with interactive generative performance. Shape grooves with intros, builds, drops, fills, breaks and fading outros. Combine polyphonic synths, PULSE drum kits and effects. Save 20 projects and manage your music with the web editor.",
   "author": "MCopper",
   "kinds": [
     "groove"
@@ -7,5 +7,5 @@
   "cheat": "https://github.com/MJCopper/Undertow-FM1/blob/main/docs/generative-performance.md",
   "image": "docs/img/splash.png",
   "color": "#22C3B4",
-  "sounds": "licensed: Versilian Studios VSCO-2 CE and VCSL instrument samples, CC0 1.0; YuE2-generated BREAK and FUNK loops and synthesised sounds, GPL-3.0-only. Sources and permissions documented in LICENSING.md and asset attribution files."
+  "sounds": "licensed: Versilian Studios VSCO-2 Community Edition flute and VCSL sax and piano samples (CC0 1.0); Felucca drum sounds, FMini-1 and OBERVAVE patches, and Undertow synthesized BREAK and FUNK loops (GPL-3.0-only). The default FM-1 build ships the flute and sax samples for GRAIN. See LICENSING.md."
 }

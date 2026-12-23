@@ -308,8 +308,8 @@ static void nm_draw_field(void)
 {
     char b[24];
     uint32_t i, empty = nm.len == 0u;
-    cv_begin(240, CARD_H, T_BG);
-    cv_rrect(3, 0, 234, CARD_H, 4, T_SURF, T_BG);
+    cv_begin(240, 44, T_BG);
+    cv_rrect(3, 0, 234, 44, 4, T_SURF, T_BG);
     nm_title(b);
     cv_text_on(9, 2, &AF_S, b, T_MID, T_SURF);
     fmt_int(b, nm.len);
@@ -320,9 +320,8 @@ static void nm_draw_field(void)
         char c[2] = {empty ? nm.ph[i] : i < nm.len ? nm.s[i] : 0, 0};
         uint16_t bg = T_SURF, fg = empty ? T_DIM : T_TEXT;
         if (i == nm.cur && nm.key) {                   /* the letter being cycled */
-            cv_rrect(x, 18, 18, 22, 3, T_THEME, T_SURF);
-            bg = T_THEME;
-            fg = T_INK;
+            cv_focus_row(x, 18, 18, 22);
+            bg = T_RAISE;
         } else if (i == nm.cur) {                      /* the cursor: a box */
             cv_rrect(x, 18, 18, 22, 4, T_ACCENT, T_SURF);
             cv_rrect(x + 2, 20, 14, 18, 2, T_SURF, T_ACCENT);
@@ -331,7 +330,7 @@ static void nm_draw_field(void)
             if (i != nm.cur)
                 cv_rrect(x + 4, 37, 10, 2, 1, T_RAISE, T_SURF);   /* an empty cell */
         } else if (c[0] == ' ') {
-            cv_rect(x + 8, 28, 2, 2, bg == T_THEME ? T_INK : T_DIM);   /* a space */
+            cv_rect(x + 8, 28, 2, 2, T_DIM);   /* a space */
         } else {
             GFX_HOOK_ALIGN(x, 18, x + 18, 40, AL_HV, "name field letter in its cell");
             cv_text_in(x, 18 + CAP_IN(M, 22), 18, &AF_M, c, fg, bg);   /* its ink across, the capitals' band up and down */
@@ -346,7 +345,7 @@ static void nm_draw_panel(void)
     static const char *const FN[5] = {"F#", "G#", "A#", "C#", "D#"};
     uint32_t i;
     uint16_t gd = T_BG, kf = T_SURF;                   /* ((Undertow) the keys SURF tiles on the ground, no panel) */
-    cv_begin(240, H_GRAPH, T_BG);
+    cv_begin(240, 122, T_BG);
     cv_bg = gd;
     if (nm.key) {                                      /* the cycling key's characters: typed THEME, next ACCENT */
         const char *g = nm_group(nm.key - 1u);
@@ -390,7 +389,7 @@ static void nm_draw_panel(void)
             cv_text_in(x, y + 18, 42, &AF_S, i == NB_SPACE ? "SPACE" : i == NB_DEL ? "DEL" : nm.num ? "ABC" : "123",
                       T_INK, T_KEY);
     }
-    cv_blit(0, Y_GRAPH);
+    cv_blit(0, Y_LABEL + 48);
 }
 static void nm_draw_foot(void)
 {

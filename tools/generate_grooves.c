@@ -12,7 +12,7 @@ typedef struct {
 } groove_t;
 static const groove_t G[]={
  {"dub-lantern","DUB LANTERN","Dub reggae","A minor",74,5,16,64,
-  {ENGI_SYNTH,ENGI_SYNTH,ENGI_FMINI},{"DEEP BASS","FULL ORGAN","MOOG FLUTE"},"STUDIO KIT",
+  {ENGI_SYNTH,ENGI_SYNTH,ENGI_FMINI},{"DEEP BASS","FULL ORGAN","SYN FLUTE"},"STUDIO KIT",
   {33,33,38,40},{{57,60,64},{57,60,64},{57,62,65},{59,64,67}},{72,76,79,76,74,72,71,69}},
  {"rain-circuit","RAIN CIRCUIT","Liquid drum & bass","F minor",172,0,16,64,
   {ENGI_FM6,2u,ENGI_FMINI},{"FM BASS","SOFT KEYS","FLUTE SOFT"},"TIGHT KIT",
@@ -21,13 +21,13 @@ static const groove_t G[]={
   {ENGI_PHYS,ENGI_FM6,ENGI_FMINI},{"UPRIGHT","TINE EP","NYLON"},"PERC KIT",
   {36,33,38,43},{{64,67,71},{60,64,67},{65,69,72},{65,69,71}},{76,74,72,71,69,67,69,71}},
  {"market-sun","MARKET SUN","Afrobeat","D Dorian",110,3,16,48,
-  {ENGI_FMINI,ENGI_FMINI,ENGI_SYNTH},{"RUBBER","CLAVINET","POLY BRASS"},"PERC KIT",
+  {ENGI_FMINI,ENGI_FMINI,ENGI_SYNTH},{"RUBBER","CLAVI","POLY BRASS"},"PERC KIT",
   {38,38,43,38},{{60,65,69},{60,65,69},{59,62,67},{60,65,69}},{74,77,79,81,84,81,79,77}},
  {"night-bus","NIGHT BUS","UK garage / 2-step","F minor",132,30,16,48,
-  {ENGI_FMINI,2u,ENGI_FM6},{"RUBBER SUB","SOFT KEYS","GLASS KEYS"},"909 KIT",
+  {ENGI_FMINI,2u,ENGI_FM6},{"RUBBER SUB","SOFT KEYS","GLASS KEYS"},"CLUB HYBRID",
   {41,37,44,39},{{60,63,68},{60,65,68},{63,67,70},{58,63,67}},{72,75,77,80,79,77,75,72}},
  {"glass-alley","GLASS ALLEY","Half-time trap","C-sharp minor",144,0,16,32,
-  {ENGI_FMINI,ENGI_FMINI,2u},{"ROUND 808","WARM PAD","PD BELL"},"808 KIT",
+  {ENGI_FMINI,ENGI_FMINI,2u},{"ROUND SUB","WARM PAD","PD BELL"},"DEEP ANALOG",
   {37,33,40,35},{{61,64,68},{61,64,69},{59,64,68},{59,63,66}},{85,80,76,73,75,76,80,78}},
  {"pixel-harbor","PIXEL HARBOR","Chiptune adventure","E major",150,0,16,48,
   {3u,3u,3u},{"TRI BASS","CHIP BELL","PULSE LD"},"RHYTHM BOX",
@@ -39,7 +39,7 @@ static const groove_t G[]={
   {ENGI_SYNTH,5u,ENGI_PHYS},{"DIRTY BASS","MONK CHANT","BOWED METAL"},"WAR DRUMS",
   {36,37,32,34},{{60,61,67},{61,65,68},{56,60,63},{58,61,65}},{72,73,79,73,72,70,68,67}},
  {"seven-stones","SEVEN STONES","Gamelan-inspired 7/8","D pentatonic",112,0,14,64,
-  {ENGI_PHYS,ENGI_FM6,ENGI_PHYS},{"MARIMBA","FM MARIMBA","KALIMBA"},"TRX PERC",
+  {ENGI_PHYS,ENGI_FM6,ENGI_PHYS},{"MARIMBA","FM MARIMBA","KALIMBA"},"CIRCUIT PERC",
   {38,41,45,43},{{62,65,69},{65,69,72},{62,69,74},{60,67,72}},{74,77,81,84,81,77,74,72}}
 };
 static uint8_t records[4][BK_REC],raw[PROJ_STORE5];

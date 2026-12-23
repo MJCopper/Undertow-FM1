@@ -9,17 +9,21 @@ import { readProjectFile } from '../web/fm1project.js';
 
 const binary = process.argv[2];
 const run = args => execFileSync(binary, args, { encoding: 'utf8' }).trim();
-const presets = run([]).split('\n');
+const presets = run([]).split('\n').map(line => {
+  const match = /^preset (\d+) (\d+) (.+) ([\da-f]{16}) (\d+)$/.exec(line);
+  assert.ok(match, line);
+  const [, engine, preset, name, pcmHash, peak] = match;
+  return { engine: Number(engine), preset: Number(preset), name, pcmHash, peakHostWindowNs: Number(peak) };
+});
 assert.equal(presets.length, 417);
-const pcm = presets.map(line => line.replace(/ \d+$/, '')).join('\n') + '\n';
+// Preset labels are editable. Audio compatibility is keyed by engine and slot.
+const pcm = presets.map(({ engine, preset, pcmHash }) => `${engine} ${preset} ${pcmHash}`).join('\n') + '\n';
 assert.equal(createHash('sha256').update(pcm).digest('hex'),
-  '7aff6b5b7f73a13a94b7a1b0c0cdb08a2928515eed41aa58819a25d65fe329b8');
+  '850e49bdf9a9c316cd54e78e0d06d63f72b1f77f006277c9fe67884b64708e47');
 console.log('Repeated notes, chords and release PCM match across all 417 factory presets');
 if (process.env.REPORT_PRESETS) {
-  const rows = presets.map(line => {
-    const [, engine, preset, name, , peak] = /^preset (\d+) (\d+) (.+) ([\da-f]{16}) (\d+)$/.exec(line);
-    return { engine: Number(engine), preset: Number(preset), name, peakHostWindowNs: Number(peak) };
-  }).sort((a, b) => b.peakHostWindowNs - a.peakHostWindowNs);
+  const rows = presets.map(({ engine, preset, name, peakHostWindowNs }) =>
+    ({ engine, preset, name, peakHostWindowNs })).sort((a, b) => b.peakHostWindowNs - a.peakHostWindowNs);
   writeFileSync(process.env.REPORT_PRESETS, JSON.stringify(rows, null, 2) + '\n');
 }
 

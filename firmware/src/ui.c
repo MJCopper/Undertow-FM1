@@ -286,17 +286,17 @@ static void fmt_kn(char *b, int32_t k, int32_t n)
     *b++ = '/';
     fmt_int(b, n);
 }
-/* layout: header 0..24, four cards 28..72 (57 px at x 3 + 59 c),
+/* layout: header 0..24, four compact cards at y 28 (57 px pitch),
  * the panel 76..198 (a SURF area; the graphs live in it), footer 202..240; BG between them */
 #define Y_HEAD 0
 #define H_HEAD 24
 #define Y_LABEL 28                    /* the cards */
-#define Y_SEP_END 72
 #define CARD_W 57
-#define CARD_H 44
+#define CARD_H 24
+#define Y_SEP_END (Y_LABEL + CARD_H)
 #define CARD_X(c) (3 + 59 * (int32_t)(c))
-#define Y_GRAPH 76                    /* the panel */
-#define H_GRAPH 122
+#define Y_GRAPH (Y_SEP_END + 4)                    /* the panel */
+#define H_GRAPH (122 + UI_GRAPH_EXTRA)
 #define Y_FOOT 202
 #define H_FOOT 38
 /* MENU > LARGE (large_kind below): on the value pages the cards are tall (28..132) and the panel a strip
@@ -307,7 +307,6 @@ static void fmt_kn(char *b, int32_t k, int32_t n)
 
 static struct {
     uint8_t home;
-    uint8_t home_scope;          /* HOME view: tracks or scope. */
     uint8_t take_t;              /* Undertow: the TAKE box's frames left (ui_take.c; a message ends it) */
     uint8_t undo_w;              /* Undertow: the undo window's frames left (ui.c undo_step; a message ends it) */
     uint8_t page;                /* index into PAGES */
@@ -377,7 +376,6 @@ static struct {
         volatile uint8_t io[2];  /* midi_control.c ml_arm, ml_heard */
     } ml;
 } ui;
-enum { HOME_VIEW_TRACKS, HOME_VIEW_SCOPE };
 
 enum { CF_NONE, CF_CLEAR_SEQ, CF_OVR_PROJ, CF_OVR_USER,
        CF_INIT_SOUND, CF_CLEAR_MOTION, CF_ERASE_USER,
@@ -565,11 +563,19 @@ static int sheet_rows(const sheet_t *sh, int32_t d)
     return 1;
 }
 
+static unsigned page_editor(const page_t *pg)
+{
+    return pg->editor == ED_SYNTH && TSEL->eng_req % NENGINES != ENGI_SYNTH ? ED_NONE : pg->editor;
+}
+
+enum { SYNTH_EDIT_ROWS = 7 };
+static int synth_editor_open(void);
+
 /* MENU > LARGE (#15, Discussion #80: what KNOB 1..4 do, in bigger type). Per page type:
  *   LK_TALL  HOME and the value pages (EDIT ENV LFO MOD FX SLICER SCL CHORD ARP VOICE PATTERN STEP's knobs, MIXER,
  *            GLOBAL, SYSTEM, TOOLS, MOTION): tall cards (a K1..K4 keycap, the icon, the label in M, the value in L,
  *            in M or S when L is too wide or lacks a glyph, the unit under it, the gauge), the panel a strip: HOME's
- *            six sounds ((2.5, #97, 8C); the scope on a HOME tap), ENV's ADSR, LFO's wave, PATTERN's 64 steps,
+ *            six sounds, ENV's ADSR, LFO's wave, PATTERN's 64 steps,
  *            MIXER's four tracks (name, state, meter) small; the
  *            page's title and number in L on the others (their charts cannot be read that small);
  *   LK_LABEL the list and graph pages (PRESETS, USER, PROJECT, PATTERNS, SONG, the piano roll and the drum grid,
@@ -586,24 +592,31 @@ static uint32_t large_kind(void)
     if (ui.home)
         return LK_TALL;
     g = cur_page()->graph;
-    return cur_page()->editor || g == GR_SLOTS || g == GR_USER || g == GR_BANK || step_page(g) ||
+    return page_editor(cur_page()) || g == GR_SLOTS || g == GR_USER || g == GR_BANK || step_page(g) ||
            g == GR_FEEL || g == GR_SLICES || g == GR_EVENTS || g == GR_SONG || sheet_of(g) ? LK_LABEL : LK_TALL;
 }
 /* the geometry of the page shown: the cards' height, the panel's top and height */
 static uint32_t card_h(void) { return large_kind() == LK_TALL ? LG_CARD_H : CARD_H; }
 static unsigned editor_extra(void)
 {
-    if (ui.home || ui.layer) return 0;
-    unsigned e = cur_page()->editor;
+    if (ui.home || ui.layer || ui.shift) return 0;
+    unsigned e = page_editor(cur_page());
+    if (synth_editor_open()) return (SYNTH_EDIT_ROWS - 2) * CARD_H;
     return e == ED_MB ? 48 : e == ED_HARMONY || e == ED_SEND_DLY ? 24 : 0;
 }
-static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH + editor_extra(); }
+static unsigned editor_graph_gap(void)
+{
+    unsigned e = page_editor(cur_page());
+    return !ui.home && !ui.layer && !ui.shift && e && (e != ED_SYNTH || synth_editor_open())
+           ? (Y_LABEL + 2 * CARD_H - Y_GRAPH) : 0u;
+}
+static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH + editor_graph_gap() + editor_extra(); }
 /* (Undertow) BLOCKS: the footer is one line, as the B mockup's (no step strip): its canvas 16 px lower, the panel 16 px
  * taller (ADSR and LFO grow into it, the fixed layouts sit centred: graph_pad) */
 #define FOOT_LINE 16u
 static uint32_t foot_less(void) { return FOOT_LINE; }
-static uint32_t graph_h(void) { return (large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH) + foot_less() - editor_extra(); }
-static int32_t graph_pad(void) { return (int32_t)foot_less() / 2; }
+static uint32_t graph_h(void) { return synth_editor_open() ? 0 : (large_kind() == LK_TALL ? LG_H_GRAPH : editor_graph_gap() ? 122u : H_GRAPH) + foot_less() - editor_extra(); }
+static int32_t graph_pad(void) { return (int32_t)(foot_less() + (!editor_graph_gap() && large_kind() != LK_TALL ? UI_GRAPH_EXTRA : 0)) / 2; }
 static uint32_t foot_y(void) { return Y_FOOT + foot_less(); }
 static uint32_t foot_h(void) { return H_FOOT - foot_less(); }
 static int32_t foot_line_y(void) { return 19 - (int32_t)foot_less(); }   /* the names' line in the footer's canvas */
@@ -854,21 +867,23 @@ static uint32_t lock_id(uint32_t k)
 
 static unsigned editor_first(unsigned i)
 {
-    unsigned e = PAGES[i].editor;
-    while (e && i && PAGES[i-1].editor == e) i--;
+    unsigned e = page_editor(&PAGES[i]);
+    if (e == ED_SYNTH) return page_first(FAM_EDIT);
+    while (e && i && page_editor(&PAGES[i-1]) == e) i--;
     return i;
 }
 static unsigned editor_resume(unsigned i)
 {
-    unsigned e = PAGES[i].editor, saved = ui.editor_row[e];
+    unsigned e = page_editor(&PAGES[i]), saved = ui.editor_row[e];
     if (!e) return i;
-    return saved < NPAGES && PAGES[saved].editor == e && page_visible(saved) ? saved : editor_first(i);
+    return saved < NPAGES && page_editor(&PAGES[saved]) == e && page_visible(saved) ? saved : editor_first(i);
 }
 static void ev_enter(void);
 static void page_entered(void)
 {
     const page_t *pg = cur_page();
-    if (!ui.home && pg->editor) ui.editor_row[pg->editor] = ui.page;
+    unsigned editor = page_editor(pg);
+    if (!ui.home && editor) ui.editor_row[editor] = ui.page;
     if (!ui.home && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD LOCK on the SEQ cursor's step */
         ev_enter();
     if (!ui.home && lock_page_ok(ui.page))
@@ -1341,6 +1356,11 @@ static void trk_bar(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 #include "sound_change.c"
 
 #include "ui_take.c"                                  /* Undertow: SHIFT + SAVE, TAKES into the track (take_commit) */
+
+static int synth_editor_open(void)
+{
+    return !ui.home && !ui.layer && !ui.shift && !fr.on && page_editor(cur_page()) == ED_SYNTH;
+}
 
 /* the editor's SET right after a load on the selected track (an audition: G_ENGSEL, then the patch's
  * values): part of that load, the copy from before it stays */

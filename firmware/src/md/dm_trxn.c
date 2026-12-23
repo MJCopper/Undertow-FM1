@@ -164,7 +164,7 @@ static void cptrx_render(track_t *t, dvoice_t *v, int32_t *out, uint32_t n)
         dm_end(v);
 }
 
-#define DM_CPTRX_DEF {"CPTRX", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 10), PD("DECAY", F_INT, 0, 127, 127), \
+#define DM_CPTRX_DEF {"C CIR", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 10), PD("DECAY", F_INT, 0, 127, 127), \
     PD("CLPY", F_INT, 0, 127, 56), PD("HARD", F_INT, 0, 127, 7), PD("RATE", F_INT, 0, 127, 43), \
     PD("ROOM", F_INT, 0, 127, 56), PD("RSIZ", F_INT, 0, 127, 0), PD("RTUN", F_INT, 0, 127, 93)}, cptrx_trigger, \
     cptrx_render}
@@ -292,7 +292,7 @@ static void matrx_render(track_t *t, dvoice_t *v, int32_t *out, uint32_t n)
         dm_end(v);
 }
 
-#define DM_MATRX_DEF {"SHTRX", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 0), PD("DECAY", F_INT, 0, 127, 64), \
+#define DM_MATRX_DEF {"SH CIR", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 0), PD("DECAY", F_INT, 0, 127, 64), \
     PD("ATT", F_INT, 0, 127, 0), PD("REV", F_INT, 0, 127, 0), PD("DAMP", F_INT, 0, 127, 0), \
     PD("RATL", F_INT, 0, 127, 0), PD("TONE", F_INT, 0, 127, 64), PD("HARD", F_INT, 0, 127, 64)}, matrx_trigger, \
     matrx_render}

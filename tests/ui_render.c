@@ -790,7 +790,7 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
        S_SIX_HOME, S_SIX_SONG, S_SIX_PERF, S_SIX_MIXER, S_SIX_GLO, S_SIX_FX,                  /* (Undertow phase 6) */
        S_SIX_EDIT, S_SIX_EDIT_SAID,
        S_MOD_GRID, S_VOICE2, S_VOICE2_UNI, S_ARP_ON, S_ARP2, S_EDIT_FLT, S_GLOBAL_SWING, S_VOICE_GLIDE,   /* (Undertow U5) */
-       S_SHIFT_ENV, S_SHIFT_STEP, S_SHIFT_HOME, S_LFO_RUN, S_HOME_SCOPE, S_HOME_SCOPE_PLAY,   /* (.. 2.5) */
+       S_SHIFT_ENV, S_SHIFT_STEP, S_SHIFT_HOME, S_LFO_RUN, S_HOME_REPEAT, S_HOME_MUTED,   /* (.. 2.5) */
        S_FM_TONE, S_FM_ENV, S_FM_KEYS, S_FM_ALGO, S_FM_PITCH, S_FM_LFO, S_FM_INIT,   /* (FM6 LAB) */
        S_DRIVE_SOFT, S_DRIVE_HARD, S_DRIVE_FOLD, S_DRIVE_CRUSH, S_DRIVE_FUZZ, S_DRIVE_TAPE, S_INS_FUZZ, S_INS_CRUSH, S_INS_FLANG,
        S_MENU_MIDI, S_MENU_MIDI_SCROLL, S_LEARN, S_LEARN_CC, S_LFO2, S_ENV2, S_LANES_TUNE, S_REVERB_HALL, S_CHORUS_FB,
@@ -836,7 +836,7 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "dx_sound", "dx_sound_2", "dx_sound_3", "confirm_init_dx",
     "six_home", "six_song", "six_perform", "six_mixer", "six_glo", "six_fx", "six_edit", "six_edit_said",
     "mod_grid", "voice_2", "voice_2_uni", "arp_on", "arp_2", "edit_flt", "global_swing", "voice_glide",
-    "shift_env", "shift_step", "shift_home", "lfo_run", "home_scope", "home_scope_play",
+    "shift_env", "shift_step", "shift_home", "lfo_run", "home_repeat", "home_muted",
     "fm_op_tone", "fm_op_env", "fm_op_keys", "fm_all_algo", "fm_all_pitch", "fm_all_lfo", "fm_init",
     "drive_soft", "drive_hard", "drive_fold", "drive_crush", "drive_fuzz", "drive_tape", "insert_fuzz", "insert_crush", "insert_flanger",
     "menu_midi", "menu_midi_scroll", "learn", "learn_cc", "lfo_2", "env_2", "lanes_tune", "reverb_hall", "chorus_feedback",
@@ -1217,37 +1217,13 @@ static void setup(int s)
         TSEL->p[P_LRATE] = 56; TSEL->p[P_LFADE] = 60; TSEL->lfo_t = LFO_WIN * 7u / 10u;
         go_title("LFO");
         break;
-    case S_HOME_SCOPE:                               /* (Undertow N8) HOME tapped on HOME: the scope, a note in it (441 Hz
-                                                      * and two harmonics, as audio.c would have left it) */
-        for (uint32_t i = 0; i < SCOPE_N; i++)
-            scope_buf[i] = (int16_t)(12000.0 * sin(6.2831853 * i / 100.0) + 4500.0 * sin(6.2831853 * i / 50.0 + 0.7) +
-                                     1800.0 * sin(6.2831853 * i / 33.3 + 1.9));
-        scope_w = 0;
-        ui.home = 1;
-        ui.home_scope = 1;
+    case S_HOME_REPEAT:
+        go_home();
         break;
-    case S_HOME_SCOPE_PLAY: {                        /* (2.5) .. the tracks playing, loud to silent (T5 muted): QUARK's
-                                                      * notes (T1's flying out, T3's chord held, T2's released and
-                                                      * fading), CRYPT's creatures, UNDERTOW's sea */
-        static const int32_t PK[NTRK] = {30000, 12000, 6000, 1500, 20000, 0};
-        static const struct { uint8_t k, i, stage; int32_t env; uint16_t ms; } V[] = {
-            {0, 0, 2, 1 << 24, 60}, {2, 0, 2, 1 << 24, 900}, {2, 1, 2, 1 << 24, 900}, {2, 2, 2, 1 << 24, 900},
-            {1, 0, 3, 1 << 20, 1500}, {4, 0, 2, 1 << 24, 300}};
-        for (uint32_t k = 0; k < NTRK; k++)
-            trk[k].peak = PK[k];
+    case S_HOME_MUTED:
+        go_home();
         trk[4].p[P_MUTE] = 1;
-        for (uint32_t n = 0; n < NELEM(V); n++) {
-            voice_t *v = &trk[V[n].k].v[V[n].i];
-            v->active = 1; v->gate = V[n].stage < 3u; v->stage = V[n].stage; v->env = V[n].env; v->note = 57;
-            v->age = 100u + n;
-            scd.id[V[n].k][V[n].i] = (uint16_t)v->age;
-            scd.t0[V[n].k][V[n].i] = (uint16_t)(fm1_ms - V[n].ms);
-        }
-        scd.last = fm1_ms;
-        ui.home = 1;
-        ui.home_scope = 1;
         break;
-    }
     case S_SHIFT_ENV:                                /* (Undertow U5, A1) HOME held: SHIFT's map of ENV, STEP, HOME */
     case S_SHIFT_STEP:
     case S_SHIFT_HOME:
@@ -2494,7 +2470,7 @@ int main(int argc, char **argv)
     sweep_columns();
     roll_frames(argc > 2 ? argv[2] : 0);
     al_off = 1;                                     /* (the alignment check is not timed) */
-    /* draw cost: a full redraw of a screen (all strips), and HOME frame by frame (the scope, every other frame) */
+    /* draw cost: a full redraw of a screen (all strips), and HOME frame by frame (the track overview) */
     {
         static const int COST[] = {S_HOME, S_PRESETS, S_STEP, S_ROLL_CHORDS, S_DRUM, S_MIXER, S_MENU, S_ABOUT_CREDITS, S_CONFIRM_PROJ};
         enum { N = 200 };

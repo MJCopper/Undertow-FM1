@@ -3,7 +3,7 @@
 /* SLICE: a sample slicer, played from the keys and the sequencer. Undertow's own design.
  *
  * Material (SRC): the built-in BREAK (tools/gen_samples.py: one bar of 16ths at 120 BPM, stored after
- * the SAMPLE sets; (Undertow phase 9) made with the YuE2 music model, assets/breaks/), a user slot USR1..3 (the
+ * the SAMPLE sets; (Undertow phase 9) original synthesized loops in assets/breaks/), a user slot USR1..3 (the
  * same slots as SAMPLE's, eng_sample.c), whose zones are played one after the other as one recording
  * (a zone that shares its data with an earlier one is skipped), PIANO (SRC 4, since 1.0.4: one
  * note, the SAMPLE engine's PIANO zone of middle C, played from its data in SMP_DATA: no copy), or

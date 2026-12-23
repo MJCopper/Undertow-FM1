@@ -9,9 +9,9 @@ static int level_bar_backgrounds(void){
  for(unsigned k=0;k<NTRK;k++)s.g.gain[k]=16384;
  int ok=1;
  for(unsigned half=0;half<2;half++){
-  int offset=half?112:0;cv_begin(240,half?40:112,T_SURF);gen_lanes(&s,offset);
-  for(unsigned k=half?4:0;k<(half?NTRK:4);k++){
-   unsigned y=34+k*20-(unsigned)offset;
+  int offset=half?GEN_GRAPH_SPLIT:0;cv_begin(240,half?GEN_LANES_END-GEN_GRAPH_SPLIT:GEN_GRAPH_SPLIT,T_SURF);gen_lanes(&s,offset);
+  for(unsigned k=half?3:0;k<(half?NTRK:3);k++){
+   unsigned y=GEN_LANE_Y+2+k*GEN_LANE_H-(unsigned)offset;
    ok&=cv_px[y*240+75]==swap16(T_RAISE);
    ok&=cv_px[y*240+45]==swap16(k==1?T_RAISE:ux.trk[k]);
    if(k==1||k==2)ok&=cv_px[y*240+53]==swap16(T_RAISE);
@@ -276,7 +276,7 @@ static int ornament_indicators(void){
  gen_screen_t view;gen_snapshot(&view);
  cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
  int passing=t->seq_notes[0]==62&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[1]);
- int indicators=host_screen[47*240+51]==swap16(UI_EFFECT_KNOBS[1])&&host_screen[67*240+51]==swap16(T_BG);
+ int indicators=host_screen[47*240+51]==swap16(UI_EFFECT_KNOBS[1])&&host_screen[(GEN_LANE_Y+GEN_LANE_H+15)*240+51]==swap16(T_BG);
  gn.value[GN_MELODY][1]=0;gn.value[GN_MELODY][3]=100;
  seq_fire(t,1,div_samples(2),0);
  gen_snapshot(&view);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
@@ -408,7 +408,7 @@ static int effect_bank_indicators(void){
   cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
   for(unsigned k=0;k<3;k++)for(unsigned knob=0;knob<4;knob++){
    int expected=k==0||(k==1&&page!=GN_MELODY)||(page==GN_SPACE&&knob==1);
-   unsigned pixel=(47+k*20)*240+41+knob*10;
+   unsigned pixel=(GEN_LANE_Y+15+k*GEN_LANE_H)*240+41+knob*10;
    ok&=host_screen[pixel]==swap16(expected?UI_EFFECT_KNOBS[knob]:T_BG);
   }
  }
@@ -501,40 +501,39 @@ int main(int argc,char**argv){
  static const char*const names[]={"rhythm","melody","dynamics","space","form","roles"};
  for(unsigned page=0;page<GN_NPAGE;page++){gn.page=(uint8_t)page;before.page=(uint8_t)page;ui.force=1;gen_draw();immutable&=!memcmp(&before,&gn,sizeof gn);if(argc>1)picture(argv[1],names[page]);}
  gn.page=GN_RHYTHM;gn.value[GN_RHYTHM][2]=45;ui.force=1;gen_draw();
- cv_begin(240,112,T_SURF);cv_text_in(0,39,240,&AF_M,GN_PAGE[GN_RHYTHM],ux.trk[2],T_SURF);
- int heading=1;
- for(unsigned y=41;y<56;y++)for(unsigned x=80;x<160;x++)
-  heading&=host_screen[(y+112)*240+x]==cv_px[y*240+x];
- bad+=check("GRAPH: effect heading sits one pixel lower",heading);
  int panels=T_BG==0&&T_SURF==0x0841;
- const unsigned panel_y[]={30,111,112,149,153,222};
+ const unsigned panel_y[]={30,GEN_GRAPH_SPLIT-1,GEN_GRAPH_SPLIT,GEN_LANES_END-3,GEN_LANES_END};
  for(unsigned i=0;i<NELEM(panel_y);i++)
   panels&=host_screen[panel_y[i]*240+3]==swap16(T_SURF);
- panels&=host_screen[152*240+3]==swap16(T_BG)&&host_screen[50*240]==swap16(T_BG)&&host_screen[160*240]==swap16(T_BG);
- bad+=check("GRAPH: black background separates the grey track and effects panels",panels);
+ bad+=check("GRAPH: the track panel and effects heading use the shared surface",panels);
  int dividers=1;
  for(unsigned k=0;k<NTRK-1;k++){
-  unsigned y=50+k*20;
+  unsigned y=GEN_LANE_Y+(k+1)*GEN_LANE_H-2;
   for(unsigned x=2;x<238;x++)dividers&=host_screen[y*240+x]==swap16(T_BG);
   dividers&=host_screen[(y-1)*240+3]==swap16(T_SURF)&&host_screen[(y+1)*240+3]==swap16(T_SURF);
  }
  bad+=check("GRAPH: one black pixel separates each track panel",dividers);
- int bottom_border=1;
- for(unsigned y=150;y<=152;y++)for(unsigned x=0;x<240;x++)
-  bottom_border&=host_screen[y*240+x]==swap16(T_BG);
- bad+=check("GRAPH: T6 has a three-pixel black bottom border",bottom_border);
- int progress=T_RAISE!=T_SURF;
+ int progress=T_RAISE!=T_SURF,cells=1;
  for(unsigned y=19;y<25;y++)progress&=host_screen[y*240+234]==swap16(T_RAISE);
- int bar_backgrounds=1;
- for(unsigned c=0;c<4;c++)
-  bar_backgrounds&=host_screen[(182+(c>>1)*28)*240+108+(c&1u)*120]==swap16(T_RAISE);
- bad+=check("GRAPH: progress and all effect bar backgrounds use the control grey",progress&&bar_backgrounds);
+ for(unsigned c=0;c<4;c++){
+  int x=CARD_X(c);
+  cells&=host_screen[(GEN_KNOBS_Y+22)*240+x]==swap16(T_TEXT);
+  cells&=host_screen[(GEN_KNOBS_Y+22)*240+x+55]==swap16(T_RAISE);
+  cells&=host_screen[(GEN_KNOBS_Y+22)*240+x+56]==swap16(T_BG);
+ }
+ bad+=check("GRAPH: all four knob cells share ARP's height, width and focus edge",progress&&cells);
+ ui.hot_col=2;ui.hot_t=2;ui.force=1;gen_draw();
+ unsigned rail=(GEN_KNOBS_Y+22)*240+CARD_X(2)+55;
+ int knob_focus=host_screen[rail]==swap16(UI_EFFECT_KNOBS[2]);
+ gen_draw();
+ knob_focus&=host_screen[rail]==swap16(T_RAISE);
+ bad+=check("GRAPH: the turned knob gets the ARP colour edge and it clears on expiry",knob_focus);
  bad+=check("GRAPH: track level bars and mute labels use the control grey",level_bar_backgrounds());
  int shaded=1;for(unsigned k=0;k<NTRK;k++){
-  unsigned y=k==NTRK-1?149:51+k*20,mid=host_screen[y*240+88],edge=host_screen[y*240+84],outside=host_screen[y*240+94];
+  unsigned y=GEN_LANE_Y+k*GEN_LANE_H+20,mid=host_screen[y*240+88],edge=host_screen[y*240+84],outside=host_screen[y*240+94];
   shaded&=(((mid>>8)|(mid<<8))&65535)==T_RAISE&&(((edge>>8)|(edge<<8))&65535)==T_SURF&&(((outside>>8)|(outside<<8))&65535)==T_SURF;
  }
- unsigned previousLuma=0;for(unsigned x=84;x<=88;x++){unsigned raw=host_screen[51*240+x];unsigned luma=ux_luma(((raw>>8)|(raw<<8))&65535);shaded&=luma>=previousLuma;previousLuma=luma;}
+ unsigned previousLuma=0;for(unsigned x=84;x<=88;x++){unsigned raw=host_screen[(GEN_LANE_Y+20)*240+x];unsigned luma=ux_luma(((raw>>8)|(raw<<8))&65535);shaded&=luma>=previousLuma;previousLuma=luma;}
  bad+=check("GRAPH: all six lanes share a beat column with smoothly faded edges",shaded);
  unsigned savedMeter=gn.meter,savedStep=gn.step;int aligned=1;
  for(unsigned m=0;m<4;m++)for(unsigned step=0;step<32;step++){
@@ -542,15 +541,16 @@ int main(int argc,char**argv){
   unsigned expected=84+(2*(step%16)+1)*152/32,peakCount=0,peak=0;
   for(unsigned x=84;x<236;x++){
    for(unsigned y=27;y<30;y++)aligned&=host_screen[y*240+x]==swap16(T_BG);
-   unsigned raw=host_screen[51*240+x],colour=((raw>>8)|(raw<<8))&65535;
+   unsigned raw=host_screen[(GEN_LANE_Y+20)*240+x],colour=((raw>>8)|(raw<<8))&65535;
    if(colour==T_RAISE){peak=x;peakCount++;}
   }
   aligned&=peakCount==1&&peak==expected;
  }
  bad+=check("GRAPH: dots stay absent and the highlight aligns at every column, meter and page wrap",aligned);
  gn.meter=(uint8_t)savedMeter;gn.step=savedStep;ui.force=1;gen_draw();
- unsigned fill=host_screen[210*240+50],empty=host_screen[210*240+60];
- bad+=check("GRAPH: Repeat bar matches the displayed twenty-percent probability",(((fill>>8)|(fill<<8))&65535)==UI_EFFECT_KNOBS[2]&&(((empty>>8)|(empty<<8))&65535)==T_RAISE);
+ char repeat_value[24];
+ gen_value(repeat_value,2,&gn);
+ bad+=check("GRAPH: Repeat readout retains the twenty-percent probability",str_eq(repeat_value,"20"));
  unsigned colours=0;for(unsigned i=0;i<240*240;i++){unsigned raw=host_screen[i],rgb=((raw>>8)|(raw<<8))&65535;for(unsigned k=0;k<NTRK;k++)if(rgb==ux.trk[k])colours|=1u<<k;}
  bad+=check("GRAPH: all six Undertow track colours appear in the rendered screen",colours==63);
  project_capture(&b);bad+=check("GRAPH: all page renderers preserve projects, playback and random state",immutable&&!memcmp(&a,&b,sizeof a)&&rng_state==rngBefore);
@@ -558,16 +558,16 @@ int main(int argc,char**argv){
  bad+=check("GRAPH: an update during snapshot release survives the draw",gn.pending==GN_DROP&&gn.dirty);
  gen_draw();bad+=check("GRAPH: preserved updates are consumed by the next draw",!gn.dirty);gn.pending=0;
  gn.page=GN_RHYTHM;gn.dirty=0;ui.force=0;fm1_ms=1000;gen_draw();unsigned rows=host_blit_rows;fm1_ms=1030;gen_draw();
- bad+=check("GRAPH: animated redraws are capped at 15 Hz",host_blit_rows==rows);fm1_ms=1067;gen_draw();bad+=check("GRAPH: all six enlarged lanes advance when the next frame is due",host_blit_rows==rows+152);
+ bad+=check("GRAPH: animated redraws are capped at 15 Hz",host_blit_rows==rows);fm1_ms=1067;gen_draw();bad+=check("GRAPH: all six enlarged lanes advance when the next frame is due",host_blit_rows==rows+GEN_LANES_END);
  rows=host_blit_rows;gv.dirty=1;fm1_ms=1084;gen_draw();int timely=host_blit_rows==rows&&gv.dirty;
- fm1_ms=1100;gen_draw();timely&=host_blit_rows==rows+120&&!gv.dirty;
+ fm1_ms=1100;gen_draw();timely&=host_blit_rows==rows+GEN_LANES_H&&!gv.dirty;
  bad+=check("GRAPH: note activity refreshes at 33 ms without waiting for the 67 ms idle interval",timely);
- uint16_t incremental[120][152];
- for(unsigned y=0;y<120;y++)memcpy(incremental[y],host_screen+(32+y)*240+84,sizeof incremental[y]);
+ uint16_t incremental[GEN_LANES_H][GEN_STEP_WIDTH];
+ for(unsigned y=0;y<GEN_LANES_H;y++)memcpy(incremental[y],host_screen+(GEN_LANE_Y+y)*240+GEN_STEP_X,sizeof incremental[y]);
  ui.force=1;gen_draw();int same_grid=1;
- for(unsigned y=0;y<120;y++)same_grid&=!memcmp(incremental[y],host_screen+(32+y)*240+84,sizeof incremental[y]);
+ for(unsigned y=0;y<GEN_LANES_H;y++)same_grid&=!memcmp(incremental[y],host_screen+(GEN_LANE_Y+y)*240+GEN_STEP_X,sizeof incremental[y]);
  bad+=check("GRAPH: note-only DMA region matches a forced complete redraw",same_grid);
- seq_stop();gen_draw();int cleared=1;for(unsigned k=0;k<NTRK;k++){unsigned y=k==NTRK-1?149:51+k*20;unsigned raw=host_screen[y*240+88];cleared&=(((raw>>8)|(raw<<8))&65535)==T_SURF;}
+ seq_stop();gen_draw();int cleared=1;for(unsigned k=0;k<NTRK;k++){unsigned y=GEN_LANE_Y+k*GEN_LANE_H+20;unsigned raw=host_screen[y*240+88];cleared&=(((raw>>8)|(raw<<8))&65535)==T_SURF;}
  bad+=check("GRAPH: stopping clears the beat-column shading",cleared);gn.dirty=0;ui.force=0;rows=host_blit_rows;fm1_ms+=1000;gen_draw();bad+=check("GRAPH: stopped unchanged screens remain idle",host_blit_rows==rows);
  if(argc>1){ui.force=1;gen_draw();picture(argv[1],"ready");gen_request(GN_INTRO);seq_start();gn.cue=GN_OUTRO;gn.step=100;gn.bar=6;gn.start=0;gn.page=GN_FORM;for(unsigned k=0;k<NTRK;k++)gn.gain[k]=gen_gain(k)*32768/127;ui.force=1;gen_draw();picture(argv[1],"outro");gn.cue=GN_TAIL;for(unsigned k=0;k<NTRK;k++)gn.gain[k]=0;ui.force=1;gen_draw();picture(argv[1],"tail");gn_ui.guide=1;ui.force=1;gen_draw();picture(argv[1],"guide");gn_ui.guide=2;ui.force=1;gen_draw();picture(argv[1],"guide-controls");}
  if(argc>1){gn_ui.guide=0;gen_restore();gn.running=1;gn.cue=GN_MAIN;gn.muted=9;gn.page=GN_RHYTHM;for(unsigned k=0;k<NTRK;k++)gn.gain[k]=((gn.muted>>k)&1u)?0:32768;ui.force=1;gen_draw();picture(argv[1],"muted");}

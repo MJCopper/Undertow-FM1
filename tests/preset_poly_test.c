@@ -4,7 +4,7 @@
 #include "backup_test.c"
 static int exception(uint32_t e,const char *name)
 {
-    return e==ENGI_SYNTH && (str_eq(name,"ACID LINE")||str_eq(name,"DEVIL ACID")||str_eq(name,"OV ACID LINE")||str_eq(name,"SOLO LEAD"));
+    return e==ENGI_SYNTH && (str_eq(name,"ACID LINE")||str_eq(name,"DRIVEN ACID")||str_eq(name,"OV ACID LINE")||str_eq(name,"SOLO LEAD"));
 }
 static uint32_t gates(track_t *t) { uint32_t n=0;for(uint32_t i=0;i<NVOICE;i++)n+=t->v[i].active&&t->v[i].gate;return n; }
 static int held(track_t *t,uint32_t note) { for(uint32_t i=0;i<NVOICE;i++)if(t->v[i].active&&t->v[i].gate&&t->v[i].note==note)return 1;return 0; }

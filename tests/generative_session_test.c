@@ -67,7 +67,7 @@ int main(void){
   btn_down(button[i]);frame();
   bad+=check("PANEL: navigation press keeps Performance visible until destination commits",gn.visible&&!memcmp(screen,host_screen,sizeof screen));
   btn_up(button[i]);frame();
-  bad+=check("PANEL: screen button opens its usual page while performance continues",!gn.visible&&gn.on&&song.playing&&(button[i]==B_HOME?ui.home&&ui.home_scope==HOME_VIEW_TRACKS:cur_page()->graph==graph&&cur_fam()==family));
+  bad+=check("PANEL: screen button opens its usual page while performance continues",!gn.visible&&gn.on&&song.playing&&(button[i]==B_HOME?home_lanes():cur_page()->graph==graph&&cur_fam()==family));
   bad+=check("PANEL: navigation preserves cue queues, effects, mutes, LOCK and timer",gn.pending==before.pending&&gn.time_ms==before.time_ms&&!memcmp(gn.overlay,before.overlay,sizeof gn.overlay)&&gn.targets==43&&gn.muted==2&&gn.locked&&gn.value[GN_SPACE][2]==35);
   press(B_PLAY);bad+=check("PANEL: PLAY returns from normal screen without toggling transport",gn.visible&&song.playing&&!transport_req&&gn.pending==before.pending);
   settings_leds=LEDS_OFF;ui_leds();unsigned q=panel.btn[button[i]];led_pos[q]=(uint8_t)q;ui_leds();
@@ -75,16 +75,16 @@ int main(void){
  }
  /* Repeat HOME from different retained pages; it must land on Tracks, without cycling to another Home view. */
  for(unsigned i=0;i<8;i++){
-  setup();if(i&1)open_family(FAM_FX);else ui.home_scope=HOME_VIEW_SCOPE;
-  press(B_HOME);bad+=check("PANEL: HOME reliably leaves Performance for Home Tracks",!gn.visible&&ui.home&&ui.home_scope==HOME_VIEW_TRACKS&&song.playing);
+  setup();if(i&1)open_family(FAM_FX);
+  press(B_HOME);bad+=check("PANEL: HOME reliably leaves Performance for Home Tracks",!gn.visible&&home_lanes()&&song.playing);
   press(B_PLAY);bad+=check("PANEL: HOME return leaves no pending gesture",gn.visible&&!ui.home_t0&&!gn_ui.nav&&!gn_ui.enter&&song.playing);
  }
  setup();gn.visible=0;open_family(FAM_FX);layer_shift_lock(1u<<panel.btn[B_FX],fm1_ticks());layer_show();press(B_PLAY);
  bad+=check("PANEL: Performance can retain a deliberately locked underlying FX layer",gn.visible&&ui.lock==LAYER_FX);
  btn_down(B_HOME);frame();bad+=check("PANEL: hidden locked FX layer cannot cause a HOME down flash",gn.visible);
  btn_up(B_HOME);frame();bad+=check("PANEL: HOME commits after unlocking FX without a stale layer frame",!gn.visible&&ui.home&&!ui.layer&&!ui.lock&&song.playing);
- setup();settings_hold=3;ui.home_scope=HOME_VIEW_SCOPE;btn_down(B_HOME);frame();frames(320);btn_up(B_HOME);frame();
- bad+=check("PANEL: HOME released after the shift preview still lands on Tracks",!gn.visible&&ui.home&&ui.home_scope==HOME_VIEW_TRACKS&&!ui.menu);
+ setup();settings_hold=3;btn_down(B_HOME);frame();frames(320);btn_up(B_HOME);frame();
+ bad+=check("PANEL: HOME released after the shift preview still lands on Tracks",!gn.visible&&home_lanes()&&!ui.menu);
  setup();btn_down(B_FX);frame();btn_up(B_FX);btn_down(B_PLAY);frame();
  bad+=check("PANEL: simultaneous page release and PLAY commits the page before returning",gn.visible&&cur_fam()==FAM_FX&&!ui.ly&&!ui.layer&&!gn_ui.nav&&!transport_req&&song.playing);
  btn_up(B_PLAY);frame();settings_leds=LEDS_OFF;ui_leds();led_pos[panel.btn[B_FX]]=0;ui_leds();

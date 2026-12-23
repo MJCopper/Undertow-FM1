@@ -111,7 +111,9 @@ static struct { const aafont_t *const *f; const uint8_t (*cap)[2]; } uf = {UF_FA
 #define AL_CELLS 32u                               /* the next cells (cv_rrect), not ink: a row of keys, a fill */
 #define AL_N(n) ((uint32_t)(n) << 8)
 
-#define CV_MAX (240u * 138u)      /* the graph strip is 240 x 124 ((Undertow) BLOCKS: the panel 138, its footer one line) */
+/* Grow the FM-1 canvas within its reserved RAM headroom. SMK-37 has less spare pool memory. */
+#define UI_GRAPH_EXTRA (BOARD_SMK37 ? 0u : 7u)
+#define CV_MAX (240u * (138u + UI_GRAPH_EXTRA))
 static uint16_t cv_px[CV_MAX] __attribute__((section(".pool")));
 static uint32_t cv_w, cv_h;
 static uint16_t cv_bg;           /* what cv_begin cleared the canvas to */
@@ -298,6 +300,18 @@ static void cv_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
     for (; y < y1; y++)
         for (i = x; i < x1; i++)
             cv_px[(uint32_t)y * cv_w + (uint32_t)i] = sc;
+}
+
+/* The ARP settings rail also marks selection in lists and cards. */
+static inline void cv_focus_edge(int32_t x, int32_t y, int32_t h)
+{
+    cv_rect(x, y, 2, h, T_TEXT);
+}
+
+static void cv_focus_row(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    cv_rect(x, y, w, h, T_RAISE);
+    cv_focus_edge(x, y, h);
 }
 
 /* a 1 px outline */

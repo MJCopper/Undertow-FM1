@@ -66,10 +66,10 @@ static void k808_trigger(track_t *t, dvoice_t *v)
     v->x[3] = 1;
 }
 
-#define DM_K808_DEF {"K808", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 0), PD("DECAY", F_INT, 0, 127, 80), \
+#define DM_K808_DEF {"K DEEP", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 0), PD("DECAY", F_INT, 0, 127, 80), \
     PD("TONE", F_INT, 0, 127, 40), PD("DIP", F_INT, 0, 127, 40), PD("DRIVE", F_PCT, 0, 127, 30), \
     PD("-", F_INT, 0, 0, 0), PD("-", F_INT, 0, 0, 0), PD("-", F_INT, 0, 0, 0)}, k808_trigger, body_render}
-#define DM_K909_DEF {"K909", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 0), PD("DECAY", F_INT, 0, 127, 64), \
+#define DM_K909_DEF {"K CLUB", 1, 0, {PD("TUNE", F_SEMI, -24, 24, 0), PD("DECAY", F_INT, 0, 127, 64), \
     PD("SWEEP", F_INT, 0, 127, 70), PD("CLICK", F_INT, 0, 127, 50), PD("SWPT", F_INT, 0, 127, 40), \
     PD("DRIVE", F_PCT, 0, 127, 20), PD("-", F_INT, 0, 0, 0), PD("-", F_INT, 0, 0, 0)}, k909_trigger, body_render}
 

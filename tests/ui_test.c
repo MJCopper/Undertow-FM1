@@ -1011,17 +1011,15 @@ static int test_home_footer(void)
     return check("#3 HOME after SEQ's first page (NOTES, a drum grid): the footer as after any other page", ok);
 }
 
-/* (#22) HOME without its lanes (MENU > LARGE's tall cards; the scope, HOME tapped on HOME): the footer names the track's
- * engine and sound, as with HINTS OFF, not HOLD [HOME] SHIFT; with the lanes the hint stays */
+/* LARGE names the sound. The standard track overview offers its navigation hint. */
 static int test_home_names(void)
 {
     static uint16_t named[240 * 240];
     uint32_t at = foot_y() * 240u, sz = 240u * foot_h() * sizeof *named, k, ok = 1;
-    for (k = 0; k < 3u; k++) {                          /* LARGE, the scope, the lanes */
+    for (k = 0; k < 2u; k++) {                          /* LARGE and the lanes */
         ui_power_on();
         ui_prefs = k == 0u ? PREF_LARGE : 0u;
-        if (k == 1u)
-            press(B_HOME);                              /* (on HOME: the scope) */
+        press(B_HOME);
         ui_hints_off = 1;
         ui.force = 1;
         frame();
@@ -1029,10 +1027,10 @@ static int test_home_names(void)
         ui_hints_off = 0;
         ui.force = 1;
         frame();
-        ok &= ui.home && ui.home_scope == (k == 1u) && !memcmp(named + at, host_screen + at, sz) == (k < 2u);
+        ok &= ui.home && !memcmp(named + at, host_screen + at, sz) == (k == 0u);
     }
     ui_prefs = 0;
-    return check("#22 HOME with LARGE or the scope: the footer names the sound (HINTS ON as OFF); the lanes keep the hint",
+    return check("#22 Repeated HOME taps keep the overview and its normal or LARGE footer",
                  ok);
 }
 
@@ -6180,7 +6178,7 @@ static int test_preset_arp(void)
         const char *name = ENGINES[ENGI_SYNTH]->presets[pi].name;
         if (str_eq(name, "MINOR STAB")) pm = pi;
         if (str_eq(name, "INIT SYNTH")) pn = pi;
-        if (str_eq(name, "SUPERSAW")) ps = pi;
+        if (str_eq(name, "STACKED SAW")) ps = pi;
     }
     for (pass = 0; pass < 4u; pass++) {
         ui_power_on(); t = TSEL;
@@ -6633,14 +6631,14 @@ static int test_click_menu(void)
     ok = transport_req == 2u;
     events_block(CTL);
     frame();
-    ok &= !seq_counting() && !song.playing && (song.rec & 1u) && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
+    ok &= !seq_counting() && !song.playing && (song.rec & 1u) && px_at(16, CI_Y + 4) != swap16(T_THEME) && px_at(16 + 56, CI_Y + 4) != swap16(T_THEME);
     bad += check("PLAY while counting in stops it: nothing plays, still armed, the page back", ok);
     transport_tap();
     events_block(CTL);
     ok = seq_counting() && cin_left == 4u;
     for (i = 0; i < 4u; i++) cin_beat();
     frame();
-    ok &= !seq_counting() && song.playing && trk[0].seq_idx == 0u && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
+    ok &= !seq_counting() && song.playing && trk[0].seq_idx == 0u && px_at(16, CI_Y + 4) != swap16(T_THEME) && px_at(16 + 56, CI_Y + 4) != swap16(T_THEME);
     bad += check("PLAY armed and stopped: the count-in again; at its end the sequencer plays from step 1, the page back", ok);
     transport_tap();
     events_block(CTL);
@@ -6731,7 +6729,6 @@ static int test_bpm_lock(void)
     ui_prefs = 0;
     frame();
     b0 = song.g[G_BPM];
-    if (!BOARD_SMK37) go_title("DRIVE"); /* HOME SELECT now browses views; unlocked tempo remains available on ordinary pages. */
     turn(EN_SELECT, 2);
     ok = song.g[G_BPM] == b0 + 2 && !msg_is("BPM LOCKED") && str_eq(menu_flag(MI_BPMLOCK)->name[0], "OFF");
     bad += check("#58 BPM LOCK OFF (the default): SELECT sets the tempo as before", ok);
@@ -6754,7 +6751,6 @@ static int test_bpm_lock(void)
     bad += check("#58 MENU > BPM LOCK: KNOB 1 right / OCT+ ON, left / OCT- OFF; SELECT in the menu is no tempo (a tab)",
                  ok && !ui.menu);
 
-#if BOARD_SMK37
     /* ON: no tempo from SELECT; on HOME "BPM LOCKED" once per burst; (Undertow phase 8) on a page it turns the pages */
     frame();
     ui.msg_t = 0; fm1_ms += 1200u;
@@ -6769,15 +6765,6 @@ static int test_bpm_lock(void)
     ok &= msg_is("BPM LOCKED");                                       /* (a new burst: said again) */
     ok &= text_w(&AF_S, "BPM LOCKED") <= 236 - 106;                   /* (fits the header's message zone) */
     bad += check("#58 BPM LOCK ON: SELECT leaves the tempo; on HOME \"BPM LOCKED\" once per turn burst", ok);
-#else
-    go_home(); ui.home_scope = HOME_VIEW_TRACKS;
-    ui.msg_t = 0; frame(); b0 = song.g[G_BPM];
-    turn(EN_SELECT, 1);
-    ok = ui.home && ui.home_scope == HOME_VIEW_SCOPE && song.g[G_BPM] == b0 && !msg_is("BPM LOCKED");
-    turn(EN_SELECT, -4);
-    ok &= ui.home_scope == HOME_VIEW_TRACKS && song.g[G_BPM] == b0;
-    bad += check("HOME SELECT browses views without changing tempo or reporting BPM LOCKED", ok);
-#endif
     for (i = 0, ok = 1; i < 2u; i++) {                                /* (Undertow phase 8, rule 3) the pages instead */
         go_title(i ? "NOTES" : "ENV"); frame();
         ui.msg_t = 0; fm1_ms += 1200u;
@@ -7712,10 +7699,10 @@ static int test_u4(void)
         ui_power_on();
         go_title("EDIT 1"); frame();
         page_pos(ti);
-        ok = str_eq(page_head(), "OSC A") && str_eq(ti, "1/8");   /* ((custom) SYNTH's, ANALOG's OSC once; its own two */
+        ok = str_eq(page_head(), "OSC A") && str_eq(ti, "1/2");   /* SYNTH settings and VOICE are the two EDIT screens. */
         go_title("ENV"); frame();
         page_pos(ti);
-        bad += check("U4 L5: the header names the page (EDIT 1 on SYNTH: OSC A), the footer only where (1/8, ENV single page)",
+        bad += check("U4 L5: the header names the page (EDIT 1 on SYNTH: OSC A), the footer only where (1/2, ENV single page)",
                      ok && str_eq(page_head(), "ENV") && !ti[0]);   /* ((2.0) ENV ENV 2: ENV DEST is MOD's) */
         set_engine_of(TSEL, ENGI_FM6);                  /* (#7) a sheet counts as any page (was SELECT: ROWS) */
         TSEL->engine = TSEL->eng_req;
@@ -7971,14 +7958,16 @@ static int test_u3(void)
     set_engine_of(TSEL, ENGI_FM6);
     ok &= throw_id(TSEL, 0) == ENGINES[ENGI_FM6]->knob[0];
     bad += check("U3 V2: PERFORM's KNOB 1 throws SAMPLE's CUT, LOFI's TONE; FM6 its HOME KNOB 1 (MLVL) as before", ok);
-    ui_power_on();                                      /* N1: HOME, every track; the selected one's lane the band */
+    ui_power_on();                                      /* N1: HOME, all six tracks and the focus edge */
     go_home(); ui.force = 1; frame();
-    ok = swap16(host_screen[(Y_GRAPH + 16u) * 240u + 234u]) == T_TRK(0) &&
+    ok = swap16(host_screen[(Y_GRAPH + 16u) * 240u + 3u]) == T_TEXT &&
+         swap16(host_screen[(Y_GRAPH + 16u) * 240u + 234u]) == T_RAISE &&
          swap16(host_screen[(Y_GRAPH + 128u) * 240u + 234u]) == T_SURF;
     track_select(NTRK - 1u); ui.force = 1; frame();
     ok &= swap16(host_screen[(Y_GRAPH + 16u) * 240u + 234u]) == T_SURF &&
-          swap16(host_screen[(Y_GRAPH + 128u) * 240u + 234u]) == T_TRK(NTRK - 1u);
-    bad += check("U3 N1: HOME shows all six, the selected one's lane the band (T1 at the top; T6 at the foot)", ok);
+          swap16(host_screen[(Y_GRAPH + 128u) * 240u + 3u]) == T_TEXT &&
+          swap16(host_screen[(Y_GRAPH + 128u) * 240u + 234u]) == T_RAISE;
+    bad += check("U3 N1: HOME moves the focus edge from the first track to the sixth", ok);
     ui_power_on();
     return bad;
 }
@@ -8139,7 +8128,7 @@ static int test_select_pages(void)
     go_home(); frame();
     ui.msg_t = 0; fm1_ms += 1200u;
     turn(EN_SELECT, 1);
-    bad += check("SELECT on HOME: views on FM-1, BPM lock hint on SMK", ui.home && (BOARD_SMK37 ? msg_is("BPM LOCKED") : !msg_is("BPM LOCKED")) && song.g[G_BPM] == b0);
+    bad += check("SELECT on HOME leaves the track overview and reports BPM LOCKED", home_lanes() && msg_is("BPM LOCKED") && song.g[G_BPM] == b0);
     go_title("ENV"); frame();
     btn_down(B_FX); frames(900);                                     /* (past the hold time: the map) */
     ok = ui.layer == LAYER_FX;
@@ -8207,10 +8196,10 @@ static int test_large(void)
     ok &= memcmp(off + foot_y() * 240, host_screen + foot_y() * 240, 240u * foot_h() * sizeof *off) != 0;   /* (its
                                                                    * pixels as HINTS OFF's: test_home_names) */
     press(B_HOME); frame();
-    ok &= ui.home_scope && lg_px(30, LG_Y_GRAPH + 1) == T_SURF;    /* (HOME tapped: the scope's panel) */
+    ok &= ui.home && lg_px(117, LG_Y_GRAPH + 4) == T_TRK(0);     /* HOME retains its tracks. */
     press(B_HOME); frame();
     bad += check("#15 LARGE ON: HOME's cards tall (a K1..K4 pill over each column), (2.5, 8C) the six sounds in the strip "
-                 "(HOME tapped: the scope), the footer the sound's", ok);
+                 "(HOME tapped: still the track overview), the footer the sound's", ok);
 
     /* the value in L: GLOBAL's BPM 124 stands about twice as tall as in M */
     go_title("GLOBAL"); frame();
@@ -8380,18 +8369,16 @@ static int px_in(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)   /
 static int test_blocks(void)
 {
     int bad = 0, ok;
-    int32_t x, y, rows = 0;
+    int32_t x, y;
     ui_power_on();
     settings.palette = UI_UNDERTOW_INDEX; palette_set(UI_UNDERTOW_INDEX);
     ui.force = 1; frame();
     turn(EN_K1, 1);                                    /* HOME: CUT just turned */
     ok = ui.home && ui.hot_t && ui.hot_col == 0u;
-    ok &= lg_px(CARD_X(0) + 1, Y_LABEL + 30) == T_ACCENT && lg_px(CARD_X(1) + 1, Y_LABEL + 30) == T_SURF;
-    ok &= lg_px(CARD_X(1), Y_LABEL + CARD_H - 1) == T_TRK(song.sel);   /* RES's gauge */
-    for (y = Y_LABEL + 14; y < Y_LABEL + 40; y++)      /* RES's value: V's capitals, not M's */
-        rows += px_in(CARD_X(1), y, CARD_X(1) + CARD_W - 1, y, T_THEME);
-    ok &= rows >= AF_M_CAP_H + 3;
-    bad += check("BLOCKS cards: the knob just turned a whole accent tile, values in V, the gauge the track's colour", ok);
+    ok &= lg_px(CARD_X(0) + 55, Y_LABEL + 18) == UI_EFFECT_KNOBS[0] &&
+          lg_px(CARD_X(1) + 55, Y_LABEL + 18) == T_RAISE &&
+          lg_px(CARD_X(0) + 56, Y_LABEL + 18) == T_BG;
+    bad += check("Knob cells: all use ARP's compact geometry and only the turned knob gets a coloured edge", ok);
 
     ui.force = 1; draw_head(); ui.force = 0;           /* stopped: 1.1 in MID */
     ok = px_in(22, 0, 50, H_HEAD - 1, T_MID) && !px_in(22, 0, 50, H_HEAD - 1, T_TEXT);
@@ -8408,11 +8395,11 @@ static int test_blocks(void)
     for (y = 0; y < 40; y++)
         frame();
     ok = ui.layer == LAYER_GLO;
-    for (y = 0; y < 4; y++)                            /* ((phase 6) the four shown: trk_top's) */
-        ok &= lg_px(CARD_X(y), Y_LABEL + CARD_H - 1) == T_TRK(trk_top() + (uint32_t)y) &&
-              px_in(CARD_X(y) + 4, Y_LABEL + 2, CARD_X(y) + 16, Y_LABEL + 15, T_TRK(trk_top() + (uint32_t)y));
+    for (y = 0; y < 4; y++)
+        ok &= lg_px(CARD_X(y), Y_LABEL + 22) == T_TEXT &&
+              lg_px(CARD_X(y) + 56, Y_LABEL + 22) == T_BG;
     btn_up(B_GLO); frame();
-    bad += check("BLOCKS GLO: the four LEVEL cards keep their track's cushion, their gauges its colour", ok);
+    bad += check("GLO LEVEL uses the same four compact knob cells", ok);
 
     press(B_HOME);                                     /* a take (one note, pass 1): the TAKE box, the header quiet */
     song.rec = 0;

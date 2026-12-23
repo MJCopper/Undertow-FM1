@@ -91,10 +91,6 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"sgossner/VSCO-2-CE", MC_GITHUB},
     {"sgossner/VCSL", MC_GITHUB},
     {"", MC_TEXT},
-    {"YUE2", MC_TITLE},                          /* (Undertow phase 9) the music model SLICE's BREAK and FUNK were made with */
-    {"Multimodal Art Projection: SLICE's BREAK and FUNK", MC_TEXT},
-    {"multimodal-art-projection/YuE", MC_GITHUB},
-    {"", MC_TEXT},
     {"VOICE", MC_TITLE},
     {"Dennis H. Klatt (1980)", MC_TEXT},
     {"doi.org/10.1121/1.383940", MC_LINK},
@@ -339,21 +335,13 @@ static void menu_row(uint32_t k, uint32_t row)
     int32_t y = mr_y(k), h = mr_h(), large = menu_large(), x0;
     int32_t ny = y + (large ? CAP_IN(M, h) : CAP_IN(S, h)), vy = y + CAP_IN(M, h);
     int sel = row == ui.menu_sel;
-    uint16_t bg = sel ? (UI_QUARK_ART ? ux_mix(T_BG, T_THEME, 18) : T_THEME) : T_SURF;   /* ((Undertow Q2) QUARK: the row
-                                                       * a cyan tint in corners, its value gold) */
-    uint16_t fg = sel && !UI_QUARK_ART ? T_INK : T_TEXT, val = sel ? (UI_QUARK_ART ? T_ACCENT : T_INK) : UI_NEON_ART ? T_ACCENT : T_THEME;
-    uint16_t sk = sel && !UI_QUARK_ART ? T_INK : T_MID;    /* (the chevron, a unit) */
+    uint16_t bg = sel ? T_RAISE : T_SURF;
+    uint16_t fg = T_TEXT, val = T_THEME, sk = T_MID;
     int lead = UI_CRYPT_ART || UI_NEON_ART ? !sel : UI_QUARK_ART;  /* (the dotted leaders: QUARK's every row) */
     const char *v = !channel_group(row) && row < MI_VALUES ? menu_vname(row, menu_get(row)) : "";   /* ((1.3) LEARN CLEAR: its count) */
     int32_t nx, ly = y + h / 2 + 3;                    /* (Undertow) CRYPT: the leader's row, by the capitals' foot */
-    if (sel && UI_NEON_ART) {                              /* (Undertow N3) NEON: a sunset bar */
-        uint16_t st[3] = {T_THEME, NE_VIOLET, ux_mix(NE_VIOLET, T_ACCENT, 50)};
-        ne_hgrad(MR_X, y, MR_W, h, st, 3);
-    } else if (sel && UI_QUARK_ART) {
-        cv_rect(MR_X, y, MR_W, h, bg);
-        qk_corners(MR_X, y, MR_W, h, T_THEME, 5);
-    } else if (sel)
-        cv_rrect(MR_X, y, MR_W, h, UI_CRYPT_ART ? 0 : 6, T_THEME, T_SURF);   /* ((Undertow) no rules between the rows, as the mockup) */
+    if (sel)
+        cv_focus_row(MR_X, y, MR_W, h);
     if (UI_NEON_ART) {                                     /* (Undertow N3) NEON: an arcade's high score table: the rank, slanted,
                                                         * in the tracks' colours, before the name */
         static const char RANK[6][4] = {"1ST", "2ND", "3RD", "4TH", "5TH", "6TH"};

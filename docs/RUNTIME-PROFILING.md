@@ -214,7 +214,7 @@ The ranking uses the most expensive 32-control-block window of each preset.
 Host timing varies with the machine and load. It is useful for choosing
 patches to inspect further and does not measure target deadline margin.
 
-1.5 shares exact filter setup coefficients and specializes the OB 12 and FM6
+1.5 shares exact filter setup coefficients and specializes the MORPH 12 and FM6
 inner loops. FM6 routing and feedback, active grains and release voices inform
 the two-core split. Factory settings and the project sound data retain their
 original values. Verify the final release on the FM-1 over repeated loop

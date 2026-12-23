@@ -7,7 +7,7 @@ Four SYNTH presets retain LEGATO for their intentional single-note articulation:
 | Preset | Reason |
 | --- | --- |
 | ACID LINE | Acid bass articulation |
-| DEVIL ACID | Acid bass articulation |
+| DRIVEN ACID | Acid bass articulation |
 | OV ACID LINE | Acid bass articulation and glide |
 | SOLO LEAD | Solo portamento lead |
 

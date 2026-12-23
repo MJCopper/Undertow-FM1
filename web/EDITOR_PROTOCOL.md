@@ -654,7 +654,7 @@ when the track's engine is not the saved one).
   174, 175 in the latter); fewer than 168, Undertow's (146, 147 STRUM DIR, the fork's not there: their defaults); more,
   a newer fork's. A pattern's
   locks keep parameter ids; one of Undertow 2.5 (its count 148) has STRUM DIR at 138, 139: read as 166, 167 here.
-- **Projects with independent DX kits (SKF5).** Magic `0x534B4635`, size 3072, layout 1. The prefix through
+- **Projects with independent PULSE kits (SKF5).** Magic `0x534B4635`, size 3072, layout 1. The prefix through
   the six tracks' SID parameters is SKF4's. Its existing kit field represents T1. Immediately after the last track's
   parameter values: one flag byte (0 all tracks use T1's kit, 1 independent kits), then 440 reserved bytes holding
   T2..T6's five 88-byte kits when the flag is 1. The name is at 3056..3067 and the hash is at 3068..3071.
@@ -895,9 +895,12 @@ by the same persistence path as the panel. These changes never stop playback.
 Unchanged writes do not erase flash. Replies echo preference ids/values and
 favorite ranges so the editor rejects replies to a different request.
 
-## DRUM-X kit (74, 75; Undertow W3)
+## PULSE kit (74, 75)
 
-Each track owns its DX/DX+ kit (`drumx_voice.c` `dx_kits`, saved in SKF5), as edited by EDIT > SOUND.
+Each track owns its PULSE or PULSE+ kit (`drumx_voice.c` `dx_kits`, saved in SKF5), as edited by EDIT > SOUND.
+The previous display labels were DX and DX+. The display rename preserves KIT values 21 and 22, preset IDs,
+request and reply layouts, and the stored kit records. Clients should use numeric values and capability tags
+when selecting or editing the kit.
 INFO retains `4B 01 8` (8 lanes) after the step extras and adds `4B 02 6` after the ARP tag, before the lane-view tag.
 Firmware without the first tag answers neither command. The second tag supports explicitly addressed requests:
 prepend a zero-based track (0..5) to either request below; the reply also prepends that track. GET then has 2 request
@@ -934,7 +937,7 @@ REVERB, DELAY.
 
 ## DRUM's lane view (86-88; custom)
 
-INFO's `44 01 3`. On a DRUM track (any KIT: DRUM's own, the MD kits, the DX kits, a user kit's samples) the editor
+INFO's `44 01 3`. On a DRUM track (any KIT: DRUM's own, the MD kits, the PULSE kits, a user kit's samples) the editor
 draws each lane as the unit plays it with the knobs as they are, and runs a cursor across a lane when it sounds.
 
 | cmd | Request args | Reply args |

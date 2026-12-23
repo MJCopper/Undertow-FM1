@@ -5,9 +5,9 @@
 static const groove_t DH[]={
  {"sub-circuit","Sub Circuit","Deep dubstep","F minor",140,3,16,8,{ENGI_FMINI,ENGI_FM6,ENGI_FMINI},{"WOBBLE BASS","GLASS BELL","SUB SINE"},"TIGHT KIT",{41,37,44,39},{{65,68,72},{61,65,68},{68,72,75},{63,67,70}},{77,80,84,79,75,72,80,77}},
  {"chrome-teeth","Chrome Teeth","Growling brostep","E minor",145,0,16,8,{ENGI_FMINI,ENGI_SYNTH,ENGI_FMINI},{"GROWL","SYNTH BRASS","SUB SINE"},"ELECTRO KIT",{40,40,36,38},{{64,67,71},{64,67,74},{60,64,67},{62,66,69}},{76,79,83,78,76,74,79,86}},
- {"glass-orbit","Glass Orbit","Melodic dubstep","G minor",150,0,16,8,{ENGI_FMINI,ENGI_FM6,ENGI_FMINI},{"PLUCK SAW","GLASS KEYS","ROUND 808"},"808 KIT",{43,39,46,41},{{67,70,74},{63,67,70},{70,74,77},{65,69,72}},{79,82,86,84,82,79,77,81}},
- {"after-hours","After Hours","Deep house","D minor",122,14,16,8,{ENGI_FM6,ENGI_SYNTH,ENGI_FMINI},{"TINE EP","FULL ORGAN","RUBBER SUB"},"909 KIT",{38,34,41,36},{{62,65,69},{58,62,65},{65,69,72},{60,64,67}},{77,81,84,79,77,76,72,74}},
- {"jack-lantern","Jack Lantern","Jackin house","A minor",126,19,16,8,{ENGI_FMINI,ENGI_SYNTH,ENGI_SYNTH},{"CLAVINET","SYNTH BRASS","DEEP BASS"},"909 KIT",{33,33,38,40},{{60,64,67},{60,64,69},{62,65,69},{59,64,67}},{76,79,81,84,83,79,76,74}}
+ {"glass-orbit","Glass Orbit","Melodic dubstep","G minor",150,0,16,8,{ENGI_FMINI,ENGI_FM6,ENGI_FMINI},{"PLUCK SAW","GLASS KEYS","ROUND SUB"},"DEEP ANALOG",{43,39,46,41},{{67,70,74},{63,67,70},{70,74,77},{65,69,72}},{79,82,86,84,82,79,77,81}},
+ {"after-hours","After Hours","Deep house","D minor",122,14,16,8,{ENGI_FM6,ENGI_SYNTH,ENGI_FMINI},{"TINE EP","FULL ORGAN","RUBBER SUB"},"CLUB HYBRID",{38,34,41,36},{{62,65,69},{58,62,65},{65,69,72},{60,64,67}},{77,81,84,79,77,76,72,74}},
+ {"jack-lantern","Jack Lantern","Jackin house","A minor",126,19,16,8,{ENGI_FMINI,ENGI_SYNTH,ENGI_SYNTH},{"CLAVI","SYNTH BRASS","DEEP BASS"},"CLUB HYBRID",{33,33,38,40},{{60,64,67},{60,64,69},{62,65,69},{59,64,67}},{76,79,81,84,83,79,76,74}}
 };
 static uint8_t dh_records[12][BK_REC];
 static void dh_compose(unsigned id){

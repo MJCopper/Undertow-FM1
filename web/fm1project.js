@@ -265,6 +265,12 @@ const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
 const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
 // v1.5 changed the release signature; the FM-1 release has user samples disabled.
 const COMPAT_1_5 = [1,54,1,46,1,47,1,5,1,82,82,44,109,8];
+// Display-name changes update the catalog fingerprint. These verified 1.5
+// variants keep the shipped projects' engine slots and parameter layout.
+const COMPAT_1_5_NAMED = [
+  [1,54,1,46,1,47,1,5,1,103,93,51,105,10],
+  [1,54,1,46,1,47,1,5,0,71,100,62,94,3],
+];
 function compatibleProject(bundle, device, engines) {
   if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
   const withoutSamples = c => c.map((v,i)=>i===8?0:v);
@@ -275,7 +281,8 @@ function compatibleProject(bundle, device, engines) {
     eq(device.compat,COMPAT_1_2) ||
     eq(device.compat,withoutSamples(COMPAT_1_2)) ||
     eq(device.compat,COMPAT_1_5) ||
-    eq(device.compat,withoutSamples(COMPAT_1_5));
+    eq(device.compat,withoutSamples(COMPAT_1_5)) ||
+    COMPAT_1_5_NAMED.some(compat=>eq(device.compat,compat));
   if(!(eq(bundle.compat,COMPAT_1_2)||eq(bundle.compat,SHIPPED_COMPAT))||
      !knownTarget)return false;
   if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;

@@ -99,11 +99,11 @@ def tri(t): return 4 * t - 1 if t < 0.5 else 3 - 4 * t
 ts = [j / M for j in range(M)]
 AWAVES = [
     ("CAP SAW", [(1 - math.exp(-t * 1.1)) / (1 - math.exp(-1.1)) * 2 - 1 for t in ts]),   # a capacitor's ramp
-    ("JUNO", [saw(t) + 0.55 * pulse(t, 0.42) for t in ts]),                      # saw and pulse mixed
-    ("SHARK", [(2 * t / 0.78 - 1) if t < 0.78 else (1 - 2 * (t - 0.78) / 0.22) for t in ts]),   # a lopsided triangle
+    ("SAW PULSE", [saw(t) + 0.55 * pulse(t, 0.42) for t in ts]),                      # saw and pulse mixed
+    ("BENT TRI", [(2 * t / 0.78 - 1) if t < 0.78 else (1 - 2 * (t - 0.78) / 0.22) for t in ts]),   # a lopsided triangle
     ("TRI SAT", [math.tanh(2.6 * tri(t)) for t in ts]),                          # a triangle driven round
     ("RC SQR", rc_hp(rc_lp([pulse(t, 0.5) for t in ts], 0.25), 0.0009)),         # a square, rounded and tilted (AC)
-    ("OB PULSE", rc_lp([pulse(t, 0.3) for t in ts], 0.2)),                       # 30 %, its edges rounded
+    ("ROUND PULSE", rc_lp([pulse(t, 0.3) for t in ts], 0.2)),                       # 30 %, its edges rounded
     ("SYNC", [saw((t * 1.72) % 1.0) for t in ts]),                               # a saw hard-synced at 1.72
     ("RESO SAW", svf_lp([saw(t) for t in ts], 7.0 / M, 5.0)),                    # a saw through a ringing low-pass
 ]

@@ -20,7 +20,7 @@ static void ck(const char *w, int ok)
     printf("md: %-84s %s\n", w, ok ? "ok" : "FAIL");
     bad += !ok;
 }
-static const char *const KN[MD_NKIT] = {"808", "909", "TRX", "EFM", "TRX-P", "MI", "626"};
+static const char *const KN[MD_NKIT] = {"DEEP A", "CLUB H", "CIRCUIT", "FM DRUM", "CIR P", "MODULAR", "CRISP"};
 /* (custom) the KIT value of MD kit k: 808 .. MI in a row, 626 after DX+ */
 #define MDK(k) ((int16_t)((k) + 1u < MD_NKIT ? DK_MD808 + (k) : DK_MD626))
 static const uint8_t LANE_NOTE[8] = {36, 38, 39, 42, 46, 45, 37, 56};   /* eng_drum.c DRUM_LANE_NOTE */

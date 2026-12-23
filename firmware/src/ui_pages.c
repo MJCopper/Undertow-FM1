@@ -36,7 +36,7 @@ typedef struct {
     uint8_t editor;   /* Adjacent rows with the same nonzero identity share a display. */
 } page_t;
 enum { ED_NONE, ED_ENV, ED_LFO, ED_FILTER, ED_INSERT, ED_DELAY, ED_SEND_DLY,
-       ED_SEND_REV, ED_HARMONY, ED_VOICE, ED_MB, ED_PATTERN, ED_COUNT };
+       ED_SEND_REV, ED_HARMONY, ED_VOICE, ED_MB, ED_PATTERN, ED_SYNTH, ED_COUNT };
 #define DELAY_ROWS(f,e) {"DELAY", f, SC_GLOBAL, GR_DELAY, {G_DTIME,G_DFDBK,G_DCOLOR,G_DMIX}, e}, \
                         {"DELAY", f, SC_GLOBAL, GR_DELAY, {G_DMODE,255,255,255}, e}
 #define REVERB_ROW(f,e) {"REVERB", f, SC_GLOBAL, GR_REVERB, {G_RTYPE,G_RSIZE,G_RDAMP,255}, e}
@@ -69,18 +69,18 @@ static const page_t PAGES[] = {
     {"CHORD", FAM_SCL, SC_TRACK, GR_CHORD, {P_CHRD, P_VOIC, P_STRUM, P_SDIR}, ED_HARMONY},   /* SEL again: the chord keys (chord.c);
                                                                           * (2.5) STRUM, its DIR (voice.c) */
     {"FOLLOW", FAM_SCL, SC_TRACK, GR_FOLLOW, {P_FOLLOW, P_FMODE, P_FNOTE, 0xFF}, ED_HARMONY},   /* (2.1) again: the chord follow */
-    {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
-    {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
+    {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}, ED_SYNTH},
+    {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}, ED_SYNTH},
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (FM6 LAB) FM6 only: an operator's values */
     {"ALL OPS", FAM_EDIT, SC_TRACK, GR_FMALL, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (FM6 LAB) FM6 only: the voice's (ui_fm6.c) */
-    {"SYNTH 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYSUB, P_SYSUBO, P_SYXMOD, P_SYDRFT}},   /* (custom) SYNTH only: SUB,
+    {"SYNTH 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYSUB, P_SYSUBO, P_SYXMOD, P_SYDRFT}, ED_SYNTH},   /* (custom) SYNTH only: SUB,
                                                                          * X-MOD (OberVave's), DRIFT (its VINTAGE) */
-    {"303", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYACC, P_SYADEC, P_SYMUF, P_GLIDE}},
-    {"MODAL", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYMBRT, P_SYMPOS, 0xFF, 0xFF}},   /* (custom) SYNTH only: MODAL's BRIGHT,
+    {"ACID", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYACC, P_SYADEC, P_SYMUF, P_GLIDE}, ED_SYNTH},
+    {"MODAL", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYMBRT, P_SYMPOS, 0xFF, 0xFF}, ED_SYNTH},   /* (custom) SYNTH only: MODAL's BRIGHT,
                                                                          * POSITION (after Rings') */
-    {"POLY MOD", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYPME, P_SYPMB, P_SYPMD, P_SYBLOW}},   /* (custom) SYNTH only: the
+    {"POLY MOD", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYPME, P_SYPMB, P_SYPMD, P_SYBLOW}, ED_SYNTH},   /* (custom) SYNTH only: the
                                                                          * Prophet-5's POLY MOD, OSC B's LOW */
-    {"FILTER B", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYF2, P_SYF2O, P_SYBST, P_SYPNCH}},   /* (custom) SYNTH only: the
+    {"FILTER B", FAM_EDIT, SC_TRACK, GR_NONE, {P_SYF2, P_SYF2O, P_SYBST, P_SYPNCH}, ED_SYNTH},   /* (custom) SYNTH only: the
                                                                          * Virus's second filter, saturation, punch */
     {"LANES", FAM_EDIT, SC_TRACK, GR_LANES, {0xFF, 0xFF, 0xFF, 0xFF}},   /* DRUM only: LANE, its LEVEL TUNE DECAY
                                                                          * (page_desc) */

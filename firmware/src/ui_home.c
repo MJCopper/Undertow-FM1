@@ -6,8 +6,7 @@
  * STYLE BLOCKS (direction B): each lane a tile on BG, the number big in the track's colour, an empty step a block of
  * LINE, the step playing a line before its cell; the selected track a band of its colour, all on it INK (its empty
  * steps the colour half way to INK). Else in the panel: the number on its cushion, an empty step a stub, the step
- * playing a bar under its cell, the selected track a RAISE row. A muted track's cells DIM. HOME tapped on HOME shows
- * the scope instead (ui.home_scope). Redrawn only when what it shows changes (home_sig), not every other frame. */
+ * playing a bar under its cell, the selected track a RAISE row. A muted track's cells DIM. Redrawn only when what it shows changes (home_sig), not every other frame. */
 #define HL_H 31                                       /* a lane: the B mockup's 31, 3 between them from the panel's top */
 #define HL_NUM_X 9                                    /* the number's ink (BLOCKS), the cushion's cell */
 #define HL_NAME_X 28                                  /* the sound's name (M) over its engine's (S), to the steps */
@@ -64,9 +63,9 @@ static void graph_tracks(void)
         uint32_t first = hl_bar(t, &n), play = t->seq_idx % 16u;
         int sel = k == song.sel, muted = t->p[P_MUTE] != 0, big = sel || !six;
         int32_t h = big ? HL_H : HL_C_H, ch = big ? HL_CELL_H : HL_C_CELL_H, b[4];
-        int ib = sel && !UI_QUARK_ART;                    /* (the selected lane a band, INK on it; (Undertow Q3) QUARK: a beam,
+        int ib = sel && (UI_CRYPT_ART || UI_NEON_ART);                    /* (the selected lane a band, INK on it; (Undertow Q3) QUARK: a beam,
                                                        * its colour faint, the colours as on the others) */
-        uint16_t col = muted ? T_DIM : T_TRK(k), lane = sel ? (UI_QUARK_ART ? ux_mix(col, T_BG, 80) : col) : UI_QUARK_ART ? T_BG : T_SURF;
+        uint16_t col = muted ? T_DIM : T_TRK(k), lane = sel ? (ib ? col : T_RAISE) : UI_QUARK_ART ? T_BG : T_SURF;
         uint16_t ink = ib ? T_INK : T_TEXT, on = ib ? T_INK : col, off = ib ? ux_mix(col, T_INK, 55) : T_LINE;
         char name[20], d[2] = {(char)('1' + k), 0};
         if (UI_CRYPT_ART && !sel)                         /* (Undertow C3) CRYPT: the lanes stone */
@@ -75,7 +74,9 @@ static void graph_tracks(void)
                                                        * violet), the others asphalt, the lane's paint between them */
             uint16_t st[2] = {col, ux_mix(col, NE_VIOLET, 70)};
             ne_hgrad(3, y, 234, h, st, 2);
-        } else
+        } else if (sel)
+            cv_focus_row(3, y, 234, h);
+        else
             cv_rect(3, y, 234, h, lane);
         if (UI_QUARK_ART && sel) {                        /* (Undertow Q3) QUARK: the beam's walls lit; the others two rails */
             cv_rect(3, y, 234, 1, col);

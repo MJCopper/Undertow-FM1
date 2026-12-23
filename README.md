@@ -25,7 +25,7 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 
 Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound. **ALGORITHM** also changes category while browsing and returns to track selection when the browser closes. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Inside the browser, K1 previews sounds, K2 filters engines, K3 marks or removes favourites and K4 filters the list. Changing filters or favourites pauses automatic loading. Set K2 and K4 to ALL to clear filters.
 
-**SELECT** moves between rows on grouped editors. The white edge marks the row controlled by the four coloured knobs. Tap the family button to skip to the next page. See the [panel guide](docs/FM1-UI.md) for the new control locations.
+**SELECT** moves between rows on grouped editors. The white edge marks the row controlled by the four coloured knobs. Tap the family button to skip to the next page. See the [panel guide](docs/FM1-UI.md) for the control locations. On a DRUM track, choose PULSE KIT in the preset browser for the editable PULSE drum sounds.
 
 Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 
@@ -49,23 +49,22 @@ Undertow stands on these projects; thank you. The full list, with every licence,
   and the ideas behind X-MOD and DRIFT (GPL-3.0).
 - [fm1-mirror](https://github.com/pfkellogg/fm1-mirror) by Patrick F. Kellogg: `screen_mirror.c` / `.h`, the screen
   mirror over USB, and its protocol for the sound playing (MIT).
-- [FMini-1](https://github.com/ruppert/fmini-1) by Guilherme Ruppert: the FMINI engine, its Minimoog voice
+- [FMini-1](https://github.com/ruppert/fmini-1) by Guilherme Ruppert: the FMINI engine and factory patches
   (GPL-3.0).
 - Kitten Synths by Black Kitten Devices: the 8-channel USB audio (its fix-17).
-- [X0X](https://github.com/charlesvestal/fm1-x0x) by Charles Vestal: its TB-303 (after Open303 by Robin Schmidt,
-  MIT), the SYNTH's 303 oscillator and ACID filter (GPL-3.0).
+- [X0X](https://github.com/charlesvestal/fm1-x0x) by Charles Vestal: the SYNTH acid oscillator and filter (GPL-3.0), based on Robin Schmidt’s Open303 (MIT).
 - [Hortator](https://github.com/deadactive/hortator) by DEADACTIVE: the MD kits' drum models (GPL-3.0; its ports of
   Plaits' drums MIT, Emilie Gillet).
-- [JIANT FM](https://github.com/juanjiant-bit/JIANT) by juanjiant-bit: the DRUM-X engine, now the DX and DX+ kits
+- [JIANT FM](https://github.com/juanjiant-bit/JIANT) by juanjiant-bit: the synthesis behind the PULSE and PULSE+ kits
   (GPL-3.0).
 - [Mutable Instruments' eurorack](https://github.com/pichenettes/eurorack) by Emilie Gillet: Plaits and Rings, the
   models FOLD, CHORD, SWARM and MODAL are written after (MIT).
-- [Melodee](https://github.com/keremimo/melodee) by Kerem Kilic: its Prophet panel, the layout of POLY MOD (GPL-3.0;
+- [Melodee](https://github.com/keremimo/melodee) by Kerem Kilic: the POLY MOD layout (GPL-3.0;
   no code taken).
 - [Airwindows](https://github.com/airwindows/airwindows) by Chris Johnson: Density, Console7 and ToTape, the INSERT's
   DENS and CONS and DRIVE's TAPE are written after (MIT; no code copied).
 
-<sub>Prophet-5, Sequential, Oberheim, Xpander, Mutable Instruments, Plaits, Rings, Roland, JP-8000, Juno, TR-808, TR-909, TR-626, TB-303, Devil Fish, Moog, Minimoog, Access, Virus, Vital, Pocket Operator and Volca are trademarks or names of their respective owners. They are named only to describe what a feature was modelled on; undertow is not affiliated with, endorsed or supported by them.</sub>
+Hardware names identify compatibility. Upstream model references are recorded in [LICENSING.md](LICENSING.md).
 
 ## License
 

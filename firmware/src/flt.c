@@ -7,12 +7,12 @@
  *
  *   TYPE    style                                  CHAR (the type's own knob)
  *   OFF     -                                      -
- *   LP MG   4-pole transistor ladder, driven input  tone: how hard the input stage saturates
+ *   DRIVE LP   4-pole transistor ladder, driven input  tone: how hard the input stage saturates
  *   LD      ladder with a variable slope           slope: 6, 12, 18 or 24 dB/oct (LP)
  *   SVF     state variable, very resonant          morph LP > BP > HP > NOTCH
  *   SK      Sallen-Key (MS-20 style), diode-clipped resonance   LP / BP / HP
- *   OB 12   2-pole state variable, SEM / OB-X style  morph LP > NOTCH > HP, the top 16 values BP
- *   OB 24   4-pole OTA cascade, OB-Xa style        saturation of each stage
+ *   MORPH 12   2-pole state variable, SEM / OB-X style  morph LP > NOTCH > HP, the top 16 values BP
+ *   OTA 24   4-pole OTA cascade, OB-Xa style        saturation of each stage
  *   ACID    (custom) the 303's: after Open303's TeeBeeFilter, its feedback through a high-pass   FB HP: that
  *           high-pass, ~30 .. ~430 Hz (63: ~150 Hz, the 303's)
  *   COMB    comb with damping, bipolar             left of centre: - feedback, right: +; farther: darker
@@ -80,14 +80,14 @@ static inline int32_t fl_opu(int32_t *s, int32_t x, uint32_t G)
 /* a saturating stage: tanh around +-1.0 = 16384 here (softclip's Q15 at twice the input) */
 static inline int32_t fl_tanh(int32_t x) { return softclip(x << 1) >> 1; }
 
-/* the ladders (LP MG, LD, OB 24, ACID): four one-poles, the output fed back a sample late.
+/* the ladders (DRIVE LP, LD, OTA 24, ACID): four one-poles, the output fed back a sample late.
  * k: the feedback (Q12, 4.0 = 16384 the edge of self-oscillation), sat: 0 the input clip only, 1 every stage */
 static void fl_ladder(flt_t *f, int32_t *b, uint32_t n, uint32_t G, int32_t k, int32_t drv, uint32_t taps,
                       int32_t sat, int32_t comp)
 {
     uint32_t i;
     fl_bw_t bw = fl_bw(f->bl);
-    if (taps == 4u && !sat && !f->bl) {                    /* LP MG, LD at 24 dB: the plain four poles, the common case */
+    if (taps == 4u && !sat && !f->bl) {                    /* DRIVE LP, LD at 24 dB: the plain four poles, the common case */
         int32_t s0 = f->s[0], s1 = f->s[1], s2 = f->s[2], s3 = f->s[3], yl = f->y;
         for (i = 0; i < n; i++) {
             int32_t x = clamp(b[i] >> 2, -32000, 32000), u;
@@ -126,7 +126,7 @@ static void fl_ladder(flt_t *f, int32_t *b, uint32_t n, uint32_t G, int32_t k, i
     }
 }
 
-/* the TPT state variable filter. R: damping (Q12, 2R = 1/Q), nl: OTA-style soft integrators (OB 12, SK).
+/* the TPT state variable filter. R: damping (Q12, 2R = 1/Q), nl: OTA-style soft integrators (MORPH 12, SK).
  * out: 0 LP, 1 BP, 2 HP, 3 NOTCH; m (0..4095) blends out with out + 1 (the morphs) */
 static void fl_svf(flt_t *f, int32_t *b, uint32_t n, int32_t g, int32_t R, int32_t drv, uint32_t mode, int32_t m,
                    int32_t nl, int32_t comp)
@@ -156,7 +156,7 @@ static void fl_svf(flt_t *f, int32_t *b, uint32_t n, int32_t g, int32_t R, int32
     }
 }
 
-/* OB 12's main morph needs only LP and HP. Keep the OTA resonance and
+/* MORPH 12's main morph needs only LP and HP. Keep the OTA resonance and
  * the original state clamps, with no band-pass or output selector in the loop. */
 static __attribute__((noinline)) void fl_ob12_morph(flt_t *f, int32_t *b, uint32_t n,
                                                     int32_t g, int32_t R, int32_t drv, int32_t morph)

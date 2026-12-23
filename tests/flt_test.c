@@ -3,7 +3,7 @@
  * 1. OFF and an unknown type: the block bit for bit.
  * 2. every type at every corner of CUT RES CHAR DRIVE on white noise and loud saws (10 s): bounded, no DC run-away.
  * 3. the low-passes pass 100 Hz and cut 6 kHz at CUT 50; HP (SVF CHAR 127 side) the other way round.
- * 4. LP MG at RES 127 rings on by itself after an impulse (self-oscillation); OB 12 does not run away.
+ * 4. DRIVE LP at RES 127 rings on by itself after an impulse (self-oscillation); MORPH 12 does not run away.
  * 5. the cost: ns a sample per type (host), against the block budget.
  * Demos: build/flt_demo/<TYPE>.wav, a 110 Hz saw chord with the CUT swept up and down, RES 90.
  *   cc -O2 -w -Ibuild/gen -Ifirmware/src -o /tmp/flt_test tests/flt_test.c -lm && /tmp/flt_test */
@@ -168,7 +168,7 @@ int main(void)
                 for (i = 0; i < BLK; i++)
                     e += fabs((double)b[i]);
         }
-        snprintf(w, sizeof w, "LP MG RES 127 self-oscillates (mean level 0.5..1 s after an impulse: %.0f)",
+        snprintf(w, sizeof w, "DRIVE LP RES 127 self-oscillates (mean level 0.5..1 s after an impulse: %.0f)",
                  e / (SR / 2));
         ck(w, e / (SR / 2) > 500);
     }

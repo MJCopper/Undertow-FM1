@@ -5,9 +5,8 @@ Undertow software and firmware development: **MCopper**.
 Based on **[skiff-atlatl](https://github.com/LIkst4/skiff-atlatl)** by LIkst4 (GPL-3.0-only), including the restored user-sample functionality.
 
 Undertow is free software, licensed under the GNU General Public License, version 3 only
-(`GPL-3.0-only`, full text in `LICENSE`). That covers the code and its own assets. A few
-bundled or ported parts keep their own licences; they are listed below, and their licence
-texts are in `LICENSES/`.
+(`GPL-3.0-only`, full text in `LICENSE`). See the component and asset notices below for
+other terms and attributions. Their licence texts are in `LICENSES/`.
 
 Undertow retains the original authors' notices and the upstream provenance below.
 These historical names identify the source components, not the current product.
@@ -54,10 +53,28 @@ All by Hügelton Instruments (Leo Kuroshita), in this tree:
 
 Skiff's changes to Felucca, marked (Skiff) in the sources, and its pictures (`docs/undertow.png` from the firmware's
 screen renders, `docs/controls.jpg` and `docs/keystrip.pdf` drawn by `tools/gen_panel_diagram.py`) are GPL-3.0-only
-too. So are SLICE's BREAK and FUNK (`assets/breaks/`, after Skiff 1.1): loops cut from drum takes made with the YuE2 music
-model by Multimodal Art Projection (<https://github.com/multimodal-art-projection/YuE>), under its permission for
-individual creators to publish and distribute what it makes; no YuE2 weights or code are in this tree (how they were
-made: `assets/breaks/ATTRIBUTION.txt`).
+too. SLICE's BREAK and FUNK are original drum arrangements generated from the GPL-3.0-only
+voices in `tools/gen_waves.py`. Their editable source is `tools/gen_breaks.py`.
+The default firmware includes the Versilian flute and sax material for GRAIN. The full sample generator also supports the documented Versilian piano material and Undertow's synthesized
+BREAK and FUNK loops. Current firmware builds disable the SLICE engine.
+All 11 bundled Versilian WAV excerpts match the corresponding upstream WAV prefixes.
+See [sample provenance](assets/samples-cc0/ATTRIBUTION.txt) and [loop provenance](assets/breaks/ATTRIBUTION.txt).
+Earlier releases used output from [Multimodal Art Projection’s YuE2](https://github.com/multimodal-art-projection/YuE/blob/main/MODEL_LICENSE) for these loops.
+The source trees for releases [1.3](https://github.com/MJCopper/Undertow-FM1/blob/1.3/assets/breaks/ATTRIBUTION.txt)
+and [1.4](https://github.com/MJCopper/Undertow-FM1/blob/1.4/assets/breaks/ATTRIBUTION.txt) have their own loop
+attribution. Those tags describe the files in their source trees. The standard build configuration for those
+versions omits the SLICE loops; the tagged notices apply to builds that included them.
+
+Factory sound and model labels describe the sound. The upstream credits below record the origin of imported
+patch banks, synthesis code and measurements. Preset slots and parameter values retain their original numbering.
+
+The upstream [FMini-1 bank source](https://github.com/ruppert/fmini-1/blob/193f47f39cccb9e6f3b45ba98399faa5031bc9a3/tools/fmini_bank.py)
+defines the patches as oscillator, envelope, and modulation parameters. The
+[OberVave bank source](https://github.com/zvenson/obervave/blob/230af04fdd4b14d275f154dc1bf30ed9d0bed1b3/firmware/src/obv_patches.h)
+defines its programs as parameter overrides. [Hortator's licensing notes](https://github.com/DEADACTIVE/hortator/blob/44c9ad4aa57bebf63f412bd552e57143c30b4065/LICENSING.md)
+describe the drum model measurements and their source. [JIANT's voice source](https://github.com/juanjiant-bit/JIANT/blob/main/firmware/src/drumx_voice.c)
+contains the synthesis code. The links identify sources reviewed for this catalog; the imported versions
+and modifications are described in the credits below.
 
 ## Third-party material
 
@@ -69,7 +86,7 @@ made: `assets/breaks/ATTRIBUTION.txt`).
 | DaisySP by Electrosmith, Corp and Emilie Gillet (<https://github.com/electro-smith/DaisySP>): the PHYS engine's modal and string models and the resonator, ported to fixed point | MIT | `firmware/src/phys_dsp.c`, `LICENSES/MIT-DaisySP.txt` |
 | Rings by Emilie Gillet (<https://github.com/pichenettes/eurorack>): the PHYS engine's sympathetic strings, ported to fixed point | MIT | `firmware/src/phys_symp.c`, `LICENSES/MIT-Rings.txt` |
 | msfa by Google Inc. and Pascal Gauthier, from Dexed (<https://github.com/asb2m10/dexed>): the FM6 engine's synthesis, ported to integer C (Dexed itself is GPL-3.0; only msfa is used; the FM6 factory patches are Felucca's own) | Apache-2.0 | `firmware/src/fm6_core.c`, `LICENSES/Apache-2.0-msfa.txt` |
-| JIANT FM by juanjiant-bit (<https://github.com/juanjiant-bit/JIANT>), a Felucca fork: the DRUM-X engine (its voice and factory kit as written; its engine wrapper, kit pages and test adapted to Skiff, modified 2026-10-10). DRUM-X follows the idea of Sonic Charge's Microtonic; no Microtonic code is involved | GPL-3.0-only | `firmware/src/drumx_voice.c`, `firmware/src/eng_drumx.c`, `firmware/src/ui_dx.c`, `tests/drumx_test.c` |
+| JIANT FM by juanjiant-bit (<https://github.com/juanjiant-bit/JIANT>), a Felucca fork: the synthesis now used for PULSE and PULSE+ (upstream DRUM-X; its voice and factory kit as written; its engine wrapper, kit pages and test adapted to Skiff, modified 2026-10-10). DRUM-X follows the idea of Sonic Charge's Microtonic; no Microtonic code is involved | GPL-3.0-only | `firmware/src/drumx_voice.c`, `firmware/src/eng_drumx.c`, `firmware/src/ui_dx.c`, `tests/drumx_test.c` |
 | Hortator by DEADACTIVE (<https://github.com/deadactive/hortator>), a Felucca fork: the MD kits' drum models (808 / 909 voices, the TRX and E-FM families measured from an emulator of a classic digital drum machine, measurements only; the M1-C integer ports of Mutable Instruments' Plaits drums, MIT, Emilie Gillet), as written but for `dm_state.h` (the SAMPLE model's state left out of the union, 2026-11-03); the shim and the kits are this project's | GPL-3.0-only (the Plaits ports: MIT, their notice in `dm_dsp.c`) | `firmware/src/md/`, `tests/md_test.c` |
 | FLT, the track FILTER (custom, 2026-11-03): original implementations of well-known filter topologies (ladder, state variable, Sallen-Key, OTA cascade, diode ladder, comb, formant); no code from any product | GPL-3.0-only | `firmware/src/flt.c`, `firmware/src/flt_tables.h`, `tools/gen_flt_tables.py`, `tests/flt_test.c` |
 | SYNTH (custom, 2026-11-03): the engine and its wavetable / additive tables, this project's own; ORGAN's registrations are WHEEL's (Felucca, retired); X-MOD and DRIFT follow the ideas of OBERVAVE by zvenson (<https://github.com/zvenson/obervave>, GPL-3.0-only: its X-MOD and VINTAGE; no code taken), 63 presets are its factory programs brought over by `tools/obv_presets.py` (Copyright (C) 2026 zvenson, GPL-3.0-only: `firmware/src/synth_obv.h`), the 303 page the Devil Fish's (accent sweep, accent decay, muffler); POLY MOD and B LOW the Prophet-5's (as Melodee's Prophet panel by Kerem Kilic lays them out, <https://github.com/keremimo/melodee>, GPL-3.0-only: no code or programs taken); FOLD, CHORD and SWARM after Mutable Instruments' Plaits (Emilie Gillet, MIT, <https://github.com/pichenettes/eurorack>: its waveshaper, chord and swarm engines; the chord intervals as Plaits' table, no code taken) | GPL-3.0-only | `firmware/src/eng_synth.c`, `firmware/src/synth_obv.h`, `tools/obv_presets.py`, `firmware/src/synth_tables.h`, `tools/gen_synth_tables.py`, `tests/synth_test.c` |
@@ -77,7 +94,7 @@ made: `assets/breaks/ATTRIBUTION.txt`).
 | Kitten Synths by Black Kitten Devices (<https://thefirmwarehub.com/>), built on SLOOP and Felucca: the 8-channel USB audio input (its fix-17: the multichannel UAC1 descriptors, the ring of 8-channel frames, the track stems taken from the dry mix); ported 2026-11-03 to Skiff's six tracks (channels 3-8: T1..T6, mono, before the shared effects) | GPL-3.0-only | `firmware/src/usb.c`, `firmware/src/fx.c` (`uac_stem`), `tests/stems_test.c` |
 | klattsch by Tony Gies (<https://github.com/tgies/klattsch>): design reference for the VOICE engine; no code copied. Formant data from Klatt (1980) / Hillenbrand et al. (1995) | MIT (klattsch) | credit only |
 | X0X by charlesvestal (<https://github.com/charlesvestal/fm1-x0x>), a Felucca fork: the design of the browser emulator (the worklet, the device clock driven by its audio, the exports); its files credit it in their headers | GPL-3.0 | `web/emu/` |
-| Undertow master logo, supplied by the project owner; resized and embedded without redesign | Owner-supplied artwork; no new third-party font dependency | `UndertowLogo.png`, `docs/logo/undertow-*`, generated Undertow logo variants, `docs/card.png` |
+| Undertow master logo, supplied by the project owner; resized and embedded without redesign | Owner-supplied artwork; no separate artwork reuse terms recorded | `UndertowLogo.png`, `docs/logo/undertow-*`, generated Undertow logo variants, `docs/card.png` |
 | (custom, 2026-11-05) The SYNTH's 303 oscillator and the ACID filter: after X0X's TB-303 (`firmware/src/dsp/bass303.c`, charlesvestal/fm1-x0x ca2d377, GPL-3.0-only), itself a port of Open303 by Robin Schmidt (MIT): the saw and the transistor-shaped square (its tanh formula and mean), the TeeBeeFilter in its TB_303 mode (the coefficient polynomials, the feedback high-pass, the 44.5 / 24 Hz high-passes, the resonance skew), rewritten here in fixed point at 1x; the tables made by `tools/gen_flt_tables.py` and `tools/gen_synth_tables.py`. ANLG and the SQR / TRI / PWM models: Felucca's ANALOG engine (`firmware/src/eng_analog.c`, retired) | GPL-3.0-only (Open303's parts MIT) | `firmware/src/flt.c` (`fl_acid`, `fl_anlg`), `firmware/src/eng_synth.c` (`sy_anlg`), `firmware/src/flt_tables.h`, `firmware/src/synth_tables.h` |
 | The second core (Skiff 1.3), as Felucca 1.6.1 has it (<https://github.com/hugelton/Felucca>, commit a53ecf4, by Leo Kuroshita and gospodindilly-ops): its start, mailbox and hold from X0X by charlesvestal (`hal/fm1_cpu1.h`, `hal/fm1_cpu1.S`, unchanged), after Melodee by Kerem Kilic (<https://github.com/keremimo/melodee>) and with Jangada's measurements and hardening by zednaked (<https://github.com/zednaked/jangada>); the render split and its host tests adapted to Skiff's six tracks | GPL-3.0-only (X0X, Melodee, Jangada: GPL-3.0) | `firmware/hal/fm1_cpu1.h`, `firmware/hal/fm1_cpu1.S`, `firmware/src/fx.c`, `tests/c1_host.h`, `tests/dualcore_test.c` |
 | THEME CUSTOM (Skiff #27) after Felucca 1.6's CUSTOM palette by Leo Kuroshita (<https://github.com/hugelton/Felucca>, commit 1727537: `editor_palette.c`, the editor's palette card): its show / store / remove / drop ops, the live preview and the readability warning; widened to the six tracks' colours and a look, one command (39) with the colours in pack7, written for Skiff | GPL-3.0-only | `firmware/src/editor_preferences.c`, `firmware/src/ui.c`, `web/editor.html` |
@@ -114,11 +131,17 @@ Every distribution of a package carries the licence texts with it: the release f
 
 ## No vendor material
 
-No M-VAVE material is part of Skiff. The firmware links no vendor code and contains no vendor
-data, and the packages hold only Skiff and the three SDK files above. The installer's
+The firmware contains no M-VAVE code or sound data. The packages hold Undertow and the
+three JieLi SDK files listed above. The installer's
 "Return to official V15" holds only the official file's size and SHA-256: you select the
 official firmware file you downloaded yourself, and it is checked and installed in your browser,
 never uploaded or redistributed.
+
+## Name and logo
+
+Undertow is the name of this firmware project. The logo credit above records the source of the artwork.
+The repository has no separate trademark policy or artwork permission from a named rights holder.
+Open-source code permissions are documented in [LICENSE](LICENSE).
 
 ## Contributions
 
@@ -133,7 +156,7 @@ and is not made, endorsed or supported by Hügelton Instruments.
 firmware that runs on FM-1 hardware. It is not affiliated with, endorsed by or supported
 by those owners.
 
-Prophet-5, Sequential, Oberheim, Mutable Instruments, Plaits, Rings, Roland, TR-808, TR-909, TR-626, TB-303 and Devil Fish are trademarks or names of their respective owners. They are named only to describe what a feature was modelled on; skiff-atlatl (this fork) is not affiliated with, endorsed or supported by them.
+Prophet-5, Sequential, Oberheim, Mutable Instruments, Plaits, Rings, Roland, TR-808, TR-909, TR-626, TB-303 and Devil Fish are trademarks or names of their respective owners. They are named only to describe what a feature was modelled on; Undertow is an independent project.
 
 ## Radio
 
@@ -141,5 +164,4 @@ Undertow never enables the Bluetooth / Wi-Fi radio of the hardware.
 
 ## Practice melody sources
 
-The traditional practice melodies and public-domain transcriptions are credited in
-[docs/practice-songs.md](docs/practice-songs.md). Additional practice melodies are imported by the user.
+The current FM‑1 build has no Practice mode. In the legacy practice branch, see `docs/practice-songs.md` for the traditional melodies and public-domain transcriptions.

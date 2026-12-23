@@ -258,7 +258,7 @@ static uint32_t span_face(uint32_t c, const card_span_t *sp, uint32_t (*face)(co
     }
     return got[c];
 }
-#include "ui_blocks.c"                                 /* Undertow: STYLE BLOCKS' header and card (draw_head_blocks, draw_column_blocks) */
+#include "ui_blocks.c"                                 /* Undertow header and dialogs. */
 
 static void draw_head(void) { draw_head_blocks(); }   /* (U2: BLOCKS, the only look: ui_blocks.c) */
 /* full redraw: the strips (header, cards, panel, footer) cover the rest; only the BG between them is filled */
@@ -268,7 +268,7 @@ static void draw_frame(void)
     lcd_fill(0, H_HEAD, 240, Y_LABEL - H_HEAD, T_BG);
     if (!ui.home && !fr.on && cur_page()->graph == GR_ARPSEQ)
         return;  /* The ARP panels paint this entire region, including their gutters. */
-    if (!ui.home && !fr.on && cur_page()->editor) {
+    if (!ui.home && !ui.shift && !fr.on && page_editor(cur_page())) {
         lcd_fill(0, gy + gh, 240, foot_y() - gy - gh, T_BG);
         return;
     }
@@ -318,7 +318,7 @@ static uint32_t tall_face(const char *s, const char *unit)
 static void draw_column_tall(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                              uint32_t icon, int hot, int mot, int32_t kid, const card_span_t *sp)
 {
-    uint16_t lc = hot ? T_ACCENT : mot ? T_THEME : T_MID;
+    uint16_t lc = hot || !mot ? UI_EFFECT_KNOBS[c] : T_THEME;
     const aafont_t *lf = &AF_M, *vf = &AF_L;
     int32_t ly = LG_LY, vy, lw = 0, mw;
 #if BOARD_SMK37
@@ -329,6 +329,7 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
     uint32_t ic = mot ? ICON_X_MOTION : icon, isz = 16u;
     cv_begin(COL_W, LG_CARD_H, T_BG);
     cv_rrect(0, 0, COL_W, LG_CARD_H, 4, T_SURF, T_BG);
+    if (hot) cv_focus_edge(0, 0, LG_CARD_H);
     {   /* the knob: "K1" .. "K4" on a pill */
         uint16_t fill = hot ? T_ACCENT : label[0] || val[0] ? T_KEY : T_DIM;
         mw = ink_w(&AF_M, k) + 10;
@@ -415,135 +416,70 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
  * the motion icon in place of its own, in the theme colour; a long label moves it left, up to the card's edge;
  * a label with no room for it at all (or UNDERTOW_ICONS=0): the label in the theme colour.
  * vr: the value's colour, a VR_* role (ui.c: VR_LIVE the theme's, the accent while its knob is the one just turned) */
+static void knob_cell(int x, int y, unsigned k, int active, const char *label, const char *value, uint16_t fg)
+{
+    uint16_t bg = active ? T_RAISE : T_SURF;
+    cv_rect(x, y, 56, 23, bg);
+    if (active) {
+        cv_focus_edge(x, y, 23);
+        if (ui.hot_t && ui.hot_col == k) cv_rect(x+54, y, 2, 23, UI_EFFECT_KNOBS[k]);
+    }
+    char fit[24];
+    text_fit(fit, sizeof fit, label, &AF_S, 53);
+    cv_text_in(x+2, y-3, 53, &AF_S, fit, active ? UI_EFFECT_KNOBS[k] : T_MID, bg);
+    text_fit(fit, sizeof fit, value, &AF_S, 53);
+    cv_text_in(x+2, y+9, 53, &AF_S, fit, fg, bg);
+}
+static void panel_cell(int k, int y, int active, const char *label, const char *value, int dim)
+{
+    knob_cell(CARD_X(k), y, (unsigned)k, active, label, value, dim ? T_DIM : T_TEXT);
+}
+
 static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint32_t vr,
                         int32_t ratio, uint32_t icon)
 {
-    char key[48];
-    int hot = c == ui.hot_col && ui.hot_t, named = fmt_named, mot = card_mot_next && label[0], strip, snap;
-    uint16_t vc = vr == VR_LIVE ? (hot ? T_ACCENT : T_THEME) : vr == VR_DIM ? T_DIM : vr == VR_ACCENT ? T_ACCENT
-                : vr == VR_MID ? T_MID : T_THEME;
-    uint32_t kind = large_kind();                       /* MENU > LARGE: tall (draw_column_tall), or the label in M */
-    int blocks = kind != LK_TALL;                       /* Undertow: BLOCKS' tile (ui_blocks.c), its values snap; LARGE's
-                                                         * tall card: the older one */
-    uint8_t sig;
-    uint16_t lc = hot ? T_ACCENT : T_MID;
-    int32_t x, lx = 5, uw, room = COL_W - 8;
-    const aafont_t *vf = &AF_M;
-    uint32_t n, kn;
-    int32_t kid = kc_tag(val, &kn);
-    card_span_t sp = card_span;                         /* (Undertow #251: what the knob shows, this card only) */
+    char value[24], key[48];
+    int hot = c == ui.hot_col && ui.hot_t;
+    unsigned mot = card_mot_next && label[0];
+    unsigned kind = large_kind();
+    uint16_t fg = vr == VR_DIM ? T_DIM : vr == VR_ACCENT ? T_ACCENT : vr == VR_MID ? T_MID : T_TEXT;
+    card_span_t span = card_span;
     card_span.fn = 0;
-    fmt_named = 0;                                      /* (params.c: a name, for this card only) */
-    card_mot_next = 0;                                  /* (the same: MOTION, this card only) */
-    card_mot = (uint8_t)((card_mot & ~(1u << c)) | (uint32_t)mot << c);
-    if (str_eq(unit, label))
-        unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it */
-    if (icon == ICON_AUTO)
-        icon = icon_for_label(label);
-    str_cpy(key, label, 12);                            /* cache key: texts + colour + gauge */
-    str_cpy(key + str_len(key), "|", 2);
-    str_cpy(key + str_len(key), val, 14);
-    str_cpy(key + str_len(key), "|", 2);
-    str_cpy(key + str_len(key), unit, 8);
+    fmt_named = 0;
+    card_mot_next = 0;
+    card_mot = (uint8_t)((card_mot & ~(1u << c)) | mot << c);
+    if (str_eq(unit, label)) unit = "";
+    str_cpy(value, val, sizeof value);
+    if (*unit && str_len(value) < sizeof value - 1) {
+        unsigned end = str_len(value);
+        str_cpy(value + end, " ", 2);
+        str_cpy(value + end + 1, unit, sizeof value - end - 1);
+    }
+    str_cpy(key, label, 13);
+    unsigned n = str_len(key);
+    key[n++] = '|';
+    str_cpy(key + n, value, 24);
     n = str_len(key);
-    /* every RGB565 bit: status colours can change with identical text */
-    key[n] = (char)('A' + (vc & 15u));
-    key[n + 1] = (char)('A' + ((vc >> 4) & 15u));
-    key[n + 2] = (char)('A' + ((vc >> 8) & 15u));
-    key[n + 3] = (char)('A' + (vc >> 12));
-    key[n + 4] = (char)('A' + (ratio < 0 ? 0 : 1 + ratio % 32));   /* ((Undertow) the gauge exactly: in 20ths its end moved */
-    key[n + 5] = (char)('A' + (ratio < 0 ? 0 : ratio / 32));       /* a pixel under the same text, the card not redrawn) */
-    key[n + 6] = (char)(icon == ICON_NONE ? '~' : '!' + icon % 90u);
-    key[n + 7] = (char)('0' + hot + 2 * mot + 4 * (int)kind);
-    key[n + 8] = 0;
-    uw = unit[0] ? text_w(&AF_S, unit) + 3 : 0;
-    if (text_w(vf, val) + uw > room)
-        vf = &AF_S;
-    sig = (uint8_t)str_hash(str_hash(song.sel + TSEL->eng_req * 4u + ux.gen * 64u, label), unit);
-    snap = ui.force || sig != ui.roll[c].sig;           /* what the value is of: label, unit, track, engine, palette */
-    if (kind == LK_TALL || blocks)
-        ui.roll[c].from[0] = 0;                         /* (a tall card: no rolling digits) */
-    strip = !snap && str_eq(key, ui.col[c]);
-    if (strip && !ui.roll[c].from[0])
+    key[n++] = (char)('A' + vr);
+    key[n++] = (char)('A' + hot + (mot << 1) + (kind << 2));
+    key[n++] = (char)('A' + (ratio < 0 ? 0 : ratio / 32));
+    key[n] = 0;
+    if (!ui.force && str_eq(key, ui.col[c]))
         return;
-    if (strip) {                                        /* rolling: the value strip only */
-        cv_begin(COL_W, ROLL_H, T_SURF);
-        cv_oy = -ROLL_Y;
-    } else {
-        char ov[16];                                    /* the value drawn before (in the cache key) */
-        const char *k = ui.col[c];
-        uint32_t i = 0;
-        while (*k && *k != '|')
-            k++;
-        while (*k && k[1] && k[1] != '|' && i + 1u < sizeof ov)
-            ov[i++] = *++k;
-        ov[i] = 0;
-        ui.roll[c].sig = sig;
-        if (!str_eq(ov, val))
-            roll_note(c, ov, val, snap || named || vf != &AF_M || kid >= 0 || kind == LK_TALL || blocks);
-        else if (snap)
-            ui.roll[c].from[0] = 0;
-        str_cpy(ui.col[c], key, sizeof ui.col[c]);
-        if (kind == LK_TALL) {
-            draw_column_tall(c, label, val, unit, vc, ratio, icon, hot, mot, kid, &sp);
-            return;
-        }
-        if (blocks) {
-            draw_column_blocks(c, label, val, unit, vc, ratio, icon, hot, mot, kid, kind);
-            return;
-        }
-        cv_begin(COL_W, COL_H, T_BG);
-        cv_rrect(0, 0, COL_W, COL_H, 4, T_SURF, T_BG);
+    str_cpy(ui.col[c], key, sizeof ui.col[c]);
+    if (kind == LK_TALL) {
+        uint32_t key_len;
+        int32_t kid = kc_tag(val, &key_len);
+        if (icon == ICON_AUTO) icon = icon_for_label(label);
+        draw_column_tall(c, label, val, unit, fg, ratio, icon, hot, mot, kid, &span);
+        return;
     }
-    if (label[0] || val[0]) {
-        if (!strip && label[0]) {
-            /* MENU > LARGE on a list / graph page or a layer (LK_LABEL): the label in M where it fits the card (its
-             * capitals rows 5..15, the icon on them when it fits too), else in S as without LARGE */
-            const aafont_t *lf = kind == LK_LABEL && 5 + text_w(&AF_M, label) <= COL_W - 2 ? &AF_M : &AF_S;
-            int32_t lw = text_w(lf, label), ix = 5, ly = lf == &AF_M ? 1 : 3;
-            int32_t cy = ly + (lf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y), chh = lf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
-            uint32_t ic = mot ? ICON_X_MOTION : icon;
-            if (mot && ix + ICON_CELL + ICON_GAP + lw > COL_W - 2)
-                ix = COL_W - 2 - lw - ICON_GAP - ICON_CELL;   /* a long label: MOTION's icon moves left */
-            if (UNDERTOW_ICONS && ic != ICON_NONE && ix >= 1 && ix + ICON_CELL + ICON_GAP + lw <= COL_W - 2) {
-                GFX_HOOK_ALIGN(ix, cy, ix, cy + chh, AL_V, "card icon on its label's line");
-                lx = ix + cv_icon_in(ix, cy, 0, chh, ICON_CELL, ic,   /* its ink on the label's line */
-                                     mot ? (hot ? T_ACCENT : T_THEME) : lc, T_SURF) + ICON_GAP;
-            }
-            else if (mot)                               /* the label from x 19 (5 + 12 + 2) */
-                lc = hot ? T_ACCENT : T_THEME;          /* no room for MOTION's icon: the label says it */
-            if (hot && T_ACCENT == T_MID) {             /* MONO: no colour tells the hot knob: its label inverted, */
-                int32_t b[4], w;                        /* the chip 2 px round its ink (M: 3 above, 2 below) */
-                text_ink(lf, label, b);
-                w = b[2] - b[0] + 4;
-                if (w > COL_W + 1 - lx - b[0]) w = COL_W + 1 - lx - b[0];
-                cv_rrect(lx + b[0] - 2, cy - 3, w, lf == &AF_M ? chh + 5 : 15, 3, T_ACCENT, T_SURF);
-                GFX_HOOK_ALIGN(lx + b[0] - 2, cy - 3, lx + b[0] - 2 + w, lf == &AF_M ? cy + chh + 2 : 18, AL_HV,
-                               "card label chip (MONO hot)");
-                cv_text_fit(lx, ly, lf, label, T_INK, T_ACCENT, COL_W - 2 - lx);
-            } else
-                cv_text_fit(lx, ly, lf, label, lc, T_SURF, COL_W - 2 - lx);
-        }
-        if (kid >= 0)                                   /* "[OCT+]": the keycap (accent: it would act; DIM: it would not) */
-            x = cv_keycap(5, 20, (uint32_t)kid, vc == T_ACCENT || vc == T_DIM ? vc : T_KEY, T_INK, T_SURF);
-        else if (vf == &AF_M) {
-            if (!ui.roll[c].from[0] && val[0])
-                GFX_HOOK_ALIGN(0, ROLL_Y, COL_W, ROLL_Y + ROLL_H, AL_V, "card value in its roll window");
-            x = roll_text(c, 5, 17, val, vc);
-        } else
-            x = cv_text_fit(5, 20, vf, val, vc, T_SURF, room - uw);
-        if (unit[0]) {
-            GFX_HOOK_ALIGN(0, 0, 0, vf == &AF_M ? 17 + AF_M.asc : 20 + AF_S.asc, AL_B, "card unit on its value's baseline");
-            cv_text_on(x + 3, 20, &AF_S, unit, T_MID, T_SURF);     /* on the value's baseline (S) */
-        }
-        if (!strip && ratio >= 0) {
-            int32_t gw = COL_W - 10, fx = ratio * gw / 1000;
-            cv_rrect(5, 38, gw, 3, 1, T_BG, T_SURF);
-            cv_rrect(5, 38, fx < 3 ? 3 : fx, 3, 1, hot ? T_ACCENT : vc == T_DIM ? T_DIM : T_THEME, T_BG);
-        }
+    cv_begin(COL_W, COL_H, T_BG);
+    if (*label || *val) {
+        knob_cell(0, 0, c, 1, label, value, fg);
+        if (mot) cv_rect(51, 1, 3, 3, T_THEME);
     }
-    cv_oy = 0;
-    cv_blit((uint32_t)CARD_X(c), Y_LABEL + (strip ? ROLL_Y : 0));
+    cv_blit((uint32_t)CARD_X(c), Y_LABEL);
 }
 
 /* an action's column (act_cols): picked, the OCT+ keycap (accent while it would do something); else "--" */
@@ -627,9 +563,9 @@ static int32_t foot_hint_r(const char *ti)
 {
     return 232 - text_w(&AF_S, ti) - (ui.home || page_icon(cur_page()) == ICON_NONE ? 0 : 16) - 12;
 }
-/* (#22) HOME shows its lanes, which name every track's sound (ui_home.c); MENU > LARGE's tall cards and the scope (HOME
+/* (#22) HOME shows its lanes, which name every track's sound (ui_home.c); MENU > LARGE's tall cards (HOME
  * tapped on HOME) have none, so there the footer names the sound instead of HOLD [HOME] SHIFT (both force a redraw) */
-static int home_lanes(void) { return ui.home && !ui.home_scope && large_kind() != LK_TALL; }
+static int home_lanes(void) { return ui.home && large_kind() != LK_TALL; }
 /* (2.0, D 2A) what comes back, how (ret: 1 + RETURN) and OCT+ KEEP, side by side from the left (design/mockups/
  * v2_mutes.png): MOMENTARY's footer, FX's with its macros out, PERFORM's with a throw out (ui_layer.c draw_layer) */
 static void ret_hints(uint32_t ret, int32_t y)
@@ -809,7 +745,7 @@ static void draw_foot(void)
 #if BOARD_SMK37
             cv_free_hint(8, ly, "HOLD [KNOB BANK] SHIFT", T_MID, T_BG, 160);   /* (SMK37_UX.md extra buttons A) */
 #else
-            cv_free_hint(8, ly, "SELECT: HOME VIEW", T_MID, T_BG, 160);
+            cv_free_hint(8, ly, "HOLD [HOME] SHIFT", T_MID, T_BG, 160);
 #endif
         if ((home_lanes() && !ui_hints_off) || hints) {   /* (an action page's or a grid's hints: the title) */
             if (pi != ICON_NONE) {
@@ -867,27 +803,17 @@ static void fr_columns(void)
 }
 /* Ordinary sheets use the same binding as edit_param, including conditional slots.
  * Cache rows independently so a running LFO does not repaint the whole grid. */
-static void panel_cell(int k, int y, int active, const char *label, const char *value, int dim)
-{
-    int x = CARD_X(k);
-    uint16_t bg = active ? T_RAISE : T_SURF;
-    cv_rect(x, y, 56, 23, bg);
-    if (active) {
-        cv_rect(x, y, 2, 23, T_TEXT);
-        if (ui.hot_t && ui.hot_col == k) cv_rect(x+54, y, 2, 23, UI_EFFECT_KNOBS[k]);
-    }
-    char fit[24];
-    text_fit(fit, sizeof fit, label, &AF_S, 53);
-    cv_text_in(x+2, y-3, 53, &AF_S, fit, active ? UI_EFFECT_KNOBS[k] : T_MID, bg);
-    text_fit(fit, sizeof fit, value, &AF_S, 53);
-    cv_text_in(x+2, y+9, 53, &AF_S, fit, dim ? T_DIM : T_TEXT, bg);
-}
 static void editor_columns(void)
 {
-    static uint32_t previous[4];
-    unsigned first = editor_first(ui.page), rows = 2 + editor_extra()/24;
-    for (unsigned r = 0; r < rows; r++) {
-        unsigned i = first + r, active = i == ui.page;
+    static uint32_t previous[SYNTH_EDIT_ROWS];
+    unsigned editor = page_editor(cur_page());
+    unsigned rows = ui.shift ? 1 : 2 + editor_extra() / CARD_H;
+    unsigned i = ui.shift ? ui.page : editor_first(ui.page);
+    for (unsigned r = 0; r < rows; r++, i++) {
+        if (editor == ED_SYNTH)
+            while (i < NPAGES && page_editor(&PAGES[i]) != editor) i++;
+        if (i == NPAGES) break;
+        unsigned active = i == ui.page;
         const page_t *pg = &PAGES[i];
         int visible = page_visible(i);
         unsigned dead = 0, mot = 0;
@@ -896,7 +822,7 @@ static void editor_columns(void)
         unsigned sig = (active && ui.hot_t ? (ui.hot_col+1)*65537 : 0) + i * 31 + active + visible * 2 + song.sel * 7919;
         for (unsigned k = 0; k < 4; k++) {
             d[k] = visible ? page_desc(pg, k, &v[k]) : 0;
-            if (d[k] && pg->scope == SC_TRACK) {
+            if (d[k] && pg->scope != SC_GLOBAL) {
                 if (card_dead(pg,k)) dead |= 1u<<k;
                 card_mot_of(v[k]);
                 mot |= card_mot_next << k;
@@ -921,7 +847,7 @@ static void editor_columns(void)
             if (!k && pg->fam == FAM_FX && pg->scope == SC_GLOBAL)
                 label = pg->graph == GR_REVERB ? "M TYPE" : r == 1 ? "M TIME" : "M MODE";
             panel_cell(k, 0, active, label, b, dead>>k&1u);
-            if (mot>>k&1u) cv_rect(CARD_X(k)+52, 1, 3, 3, T_THEME);
+            if (mot>>k&1u) cv_rect(CARD_X(k)+51, 1, 3, 3, T_THEME);
         }
         if (pg->editor == ED_SEND_DLY || pg->editor == ED_SEND_REV) {
             if (!r) {
@@ -941,7 +867,7 @@ static void draw_columns(void)
     char val[12];
     const char *unit;
     (void)motion_mask(song.sel, card_mot_mask);
-    if (!ui.home && !fr.on && !ui.layer && cur_page()->editor) { editor_columns(); return; }       /* (PLAY OFF: no scan) */
+    if (!ui.home && !fr.on && !ui.layer && page_editor(cur_page())) { editor_columns(); return; }       /* (PLAY OFF: no scan) */
     if (fr.on) {
         fr_columns();
         return;
@@ -1521,21 +1447,20 @@ static void draw_preset_browser(void)
                 if (row >= ROWS) break;
                 if (first + row < count) {
                     int picked = first + row == selected;
-                    uint16_t bg = picked ? T_SURF : T_BG;
-                    cv_rect(3, y, LEFT - 5, HEIGHT - 1, bg);
-                    if (picked) cv_rect(3, y, 2, HEIGHT - 1, T_ACCENT);
+                    uint16_t bg = picked ? T_RAISE : T_BG;
+                    if (picked) cv_focus_row(3, y, LEFT - 5, HEIGHT - 1);
                     cv_free_text(8, y + 4, &AF_S, PB_NAME[categories[first + row]], T_TEXT, bg, LEFT - 10);
                 }
                 if (row < shown) {
                     pb_ref_t ref = rows[row];
                     int picked = start + row == cursor;
-                    uint16_t bg = picked ? T_ACCENT : T_BG;
+                    uint16_t bg = picked ? T_RAISE : T_BG;
                     char user[16];
                     const char *name;
                     if (ref.engine == NENGINES) { up_name(ref.slot, user); name = user; }
                     else name = ENGINES[ref.engine]->presets[ref.slot].name;
-                    cv_rect(LEFT, y, 135, HEIGHT - 1, bg);
-                    cv_free_text(LEFT + 6, y + 4, &AF_S, name, picked ? T_BG : T_TEXT, bg, 126);
+                    if (picked) cv_focus_row(LEFT, y, 135, HEIGHT - 1);
+                    cv_free_text(LEFT + 6, y + 4, &AF_S, name, T_TEXT, bg, 126);
                 }
             }
             cv_blit(0, 28 + half * 100);

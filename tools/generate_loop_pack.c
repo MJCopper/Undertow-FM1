@@ -3,16 +3,16 @@
 #define GROOVE_SCORE_ONLY 1
 #include "generate_grooves.c"
 static const groove_t L[]={
- {"mirror-roller","Mirror Roller","Disco funk","E minor",116,5,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_SYNTH},{"CLAVINET","SYNTH BRASS","DEEP BASS"},"STUDIO KIT",{40,40,45,47},{{64,67,71},{62,67,71},{64,69,72},{66,69,74}},{76,79,83,81,79,76,74,78}},
- {"warehouse-silk","Warehouse Silk","Chicago house","A minor",124,12,16,4,{ENGI_FM6,2,ENGI_FMINI},{"TINE EP","SOFT KEYS","RUBBER SUB"},"909 KIT",{33,33,38,40},{{60,64,67},{60,64,69},{60,65,69},{59,64,67}},{76,79,81,84,83,79,76,74}},
- {"motor-grid","Motor Grid","Detroit techno","D minor",132,0,16,4,{ENGI_SYNTH,ENGI_FM6,ENGI_SYNTH},{"SYNC LEAD","GLASS KEYS","SUB SAW"},"909 KIT",{38,38,41,36},{{62,65,69},{62,65,72},{65,69,72},{60,64,67}},{74,81,77,74,72,77,81,84}},
+ {"mirror-roller","Mirror Roller","Disco funk","E minor",116,5,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_SYNTH},{"CLAVI","SYNTH BRASS","DEEP BASS"},"STUDIO KIT",{40,40,45,47},{{64,67,71},{62,67,71},{64,69,72},{66,69,74}},{76,79,83,81,79,76,74,78}},
+ {"warehouse-silk","Warehouse Silk","Chicago house","A minor",124,12,16,4,{ENGI_FM6,2,ENGI_FMINI},{"TINE EP","SOFT KEYS","RUBBER SUB"},"CLUB HYBRID",{33,33,38,40},{{60,64,67},{60,64,69},{60,65,69},{59,64,67}},{76,79,81,84,83,79,76,74}},
+ {"motor-grid","Motor Grid","Detroit techno","D minor",132,0,16,4,{ENGI_SYNTH,ENGI_FM6,ENGI_SYNTH},{"SYNC LEAD","GLASS KEYS","SUB SAW"},"CLUB HYBRID",{38,38,41,36},{{62,65,69},{62,65,72},{65,69,72},{60,64,67}},{74,81,77,74,72,77,81,84}},
  {"spore-drive","Spore Drive","Psytrance","F-sharp Phrygian",142,0,16,4,{ENGI_SYNTH,ENGI_FM6,ENGI_SYNTH},{"HARD SYNC","GLASS BELL","FAT BASS"},"TIGHT KIT",{42,42,43,40},{{66,69,73},{66,69,73},{67,71,74},{64,67,71}},{78,79,85,81,78,76,79,81}},
- {"concrete-bounce","Concrete Bounce","Big beat","G minor",110,7,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_SYNTH},{"CLAVINET","SYNTH BRASS","DIRTY BASS"},"STUDIO KIT",{43,43,39,41},{{67,70,74},{65,70,74},{63,67,70},{65,69,72}},{79,82,77,79,86,84,82,77}},
- {"fast-corners","Fast Corners","Footwork","B-flat minor",160,0,16,4,{ENGI_FM6,ENGI_FMINI,ENGI_FMINI},{"GLASS KEYS","WARM PAD","ROUND 808"},"808 KIT",{34,34,30,32},{{61,65,68},{61,65,70},{61,65,68},{60,63,67}},{77,80,82,77,75,73,80,84}},
- {"mango-relay","Mango Relay","Reggaeton","D minor",96,0,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_FMINI},{"MOOG FLUTE","POLY BRASS","RUBBER"},"808 KIT",{38,34,41,36},{{62,65,69},{62,65,70},{60,65,69},{60,64,67}},{81,77,74,77,79,81,84,79}},
+ {"concrete-bounce","Concrete Bounce","Big beat","G minor",110,7,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_SYNTH},{"CLAVI","SYNTH BRASS","DIRTY BASS"},"STUDIO KIT",{43,43,39,41},{{67,70,74},{65,70,74},{63,67,70},{65,69,72}},{79,82,77,79,86,84,82,77}},
+ {"fast-corners","Fast Corners","Footwork","B-flat minor",160,0,16,4,{ENGI_FM6,ENGI_FMINI,ENGI_FMINI},{"GLASS KEYS","WARM PAD","ROUND SUB"},"DEEP ANALOG",{34,34,30,32},{{61,65,68},{61,65,70},{61,65,68},{60,63,67}},{77,80,82,77,75,73,80,84}},
+ {"mango-relay","Mango Relay","Reggaeton","D minor",96,0,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_FMINI},{"SYN FLUTE","POLY BRASS","RUBBER"},"DEEP ANALOG",{38,34,41,36},{{62,65,69},{62,65,70},{60,65,69},{60,64,67}},{81,77,74,77,79,81,84,79}},
  {"clave-garden","Clave Garden","Salsa tumbao","C minor",104,0,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_PHYS},{"NYLON","POLY BRASS","UPRIGHT"},"PERC KIT",{36,41,43,36},{{63,67,70},{65,68,72},{62,65,71},{63,67,72}},{79,75,74,72,77,80,79,74}},
  {"velvet-steps","Velvet Steps","Electro tango","A harmonic minor",120,0,16,4,{ENGI_FMINI,ENGI_SYNTH,ENGI_PHYS},{"NYLON","FULL ORGAN","UPRIGHT"},"PERC KIT",{33,38,40,33},{{60,64,69},{62,65,69},{59,64,68},{60,64,69}},{81,80,77,76,74,71,72,80}},
- {"salt-racer","Salt Racer","Surf rock","E minor",156,0,16,4,{ENGI_FMINI,ENGI_FMINI,ENGI_PHYS},{"NYLON","CLAVINET","UPRIGHT"},"STUDIO KIT",{40,36,38,47},{{64,67,71},{64,67,72},{62,66,69},{63,66,71}},{76,79,83,84,83,79,78,75}},
+ {"salt-racer","Salt Racer","Surf rock","E minor",156,0,16,4,{ENGI_FMINI,ENGI_FMINI,ENGI_PHYS},{"NYLON","CLAVI","UPRIGHT"},"STUDIO KIT",{40,36,38,47},{{64,67,71},{64,67,72},{62,66,69},{63,66,71}},{76,79,83,84,83,79,78,75}},
  {"cedar-run","Cedar Run","Bluegrass picking","G major",140,9,16,4,{ENGI_FMINI,ENGI_PHYS,ENGI_PHYS},{"NYLON","KALIMBA","UPRIGHT"},"RHYTHM BOX",{43,36,38,43},{{67,71,74},{64,67,72},{66,69,74},{67,71,74}},{79,83,86,83,81,79,78,74}}
 };
 static uint8_t loop_records[NTRK][BK_REC];
@@ -23,7 +23,7 @@ static void support_parts(unsigned id){
  const groove_t*g=&L[id];
  static const uint8_t engine[]={ENGI_SYNTH,ENGI_SYNTH,ENGI_SYNTH,5,ENGI_SYNTH,ENGI_FM6,ENGI_FMINI,ENGI_FM6,ENGI_FMINI,ENGI_SYNTH,ENGI_FMINI};
  static const char*const voice[]={"SWARM PAD","FULL ORGAN","SINE KEY","MONK CHANT","FULL ORGAN","GLASS BELL","NYLON","TINE EP","VELVET PAD","FULL ORGAN","NYLON"};
- static const char*const kit[]={"PERC KIT","PERC KIT","TRX PERC","TRX PERC","ELECTRO KIT","808 KIT","PERC KIT","PERC KIT","PERC KIT","STUDIO KIT","RHYTHM BOX"};
+ static const char*const kit[]={"PERC KIT","PERC KIT","CIRCUIT PERC","CIRCUIT PERC","ELECTRO KIT","DEEP ANALOG","PERC KIT","PERC KIT","PERC KIT","STUDIO KIT","RHYTHM BOX"};
  patch(3,engine[id],voice[id]);patch(4,ENGI_DRUM,kit[id]);
  trk[3].p[P_AMODE]=trk[4].p[P_AMODE]=0;trk[3].p[P_LEVEL]=id==10?60:32;trk[4].p[P_LEVEL]=id==10?29:id==7?57:42;
  trk[3].p[P_VOICE]=V_POLY;trk[3].p[P_PAN]=-23;trk[4].p[P_PAN]=22;

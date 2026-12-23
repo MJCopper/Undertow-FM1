@@ -881,7 +881,7 @@
   },
   {
     "engine": "SYNTH",
-    "preset": "DEVIL ACID",
+    "preset": "DRIVEN ACID",
     "index": 52,
     "before": 2,
     "after": 2,
@@ -929,7 +929,7 @@
   },
   {
     "engine": "SYNTH",
-    "preset": "SUPERSAW",
+    "preset": "STACKED SAW",
     "index": 58,
     "before": 0,
     "after": 0,
@@ -1489,7 +1489,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "MOOG BASS",
+    "preset": "LADDER SUB",
     "index": 1,
     "before": 2,
     "after": 0,
@@ -1529,7 +1529,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "CS-80 BRASS",
+    "preset": "EXP BRASS",
     "index": 6,
     "before": 0,
     "after": 0,
@@ -1561,7 +1561,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "EMERSON",
+    "preset": "PROG LEAD",
     "index": 10,
     "before": 2,
     "after": 0,
@@ -1569,7 +1569,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "NUMAN",
+    "preset": "NEW WAVE LD",
     "index": 11,
     "before": 2,
     "after": 0,
@@ -1641,7 +1641,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "MOOG FLUTE",
+    "preset": "SYN FLUTE",
     "index": 20,
     "before": 2,
     "after": 0,
@@ -1665,7 +1665,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "BANKS",
+    "preset": "PROG KEYS",
     "index": 23,
     "before": 2,
     "after": 0,
@@ -1801,7 +1801,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "SOLINA",
+    "preset": "STRING ENS",
     "index": 40,
     "before": 0,
     "after": 0,
@@ -1817,7 +1817,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "JUNO PWM",
+    "preset": "CHORUS PWM",
     "index": 42,
     "before": 0,
     "after": 0,
@@ -1881,7 +1881,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "MOOG BRASS",
+    "preset": "LADDER BRASS",
     "index": 50,
     "before": 0,
     "after": 0,
@@ -2041,7 +2041,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "CLAVINET",
+    "preset": "CLAVI",
     "index": 70,
     "before": 0,
     "after": 0,
@@ -2081,7 +2081,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "WURLY",
+    "preset": "REED EP",
     "index": 75,
     "before": 0,
     "after": 0,
@@ -2113,7 +2113,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "FARFISA",
+    "preset": "COMBO ORGAN",
     "index": 79,
     "before": 0,
     "after": 0,
@@ -2529,7 +2529,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "ROUND 808",
+    "preset": "ROUND SUB",
     "index": 131,
     "before": 2,
     "after": 0,
@@ -2849,7 +2849,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "WURLI 2",
+    "preset": "REED EP 2",
     "index": 171,
     "before": 0,
     "after": 0,
@@ -2889,7 +2889,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "MELLOTRON",
+    "preset": "TAPE POLY",
     "index": 176,
     "before": 0,
     "after": 0,
@@ -2913,7 +2913,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "HAMMOND",
+    "preset": "ROTOR ORGAN",
     "index": 179,
     "before": 0,
     "after": 0,

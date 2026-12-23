@@ -21,9 +21,8 @@ Set 4 was PERC, the GM-mapped drum kit (Undertow's generated drums and CC0 hand 
 loads as DRUM with its default kit (core.h drum_from_perc); what that cannot reach (GRAIN's
 SRC, a value sent live) plays the alias, PIANO.
 
-The SLICE engine's built-in loops (eng_slice.c) are encoded here from assets/breaks/ (Undertow phase 9:
-made with the YuE2 music model, see ATTRIBUTION.txt there; before, BREAK was arranged from
-Undertow's generated drums): BREAK, one bar at 120 BPM, and FUNK, two beats at 86.33 BPM. They
+The SLICE engine's built-in loops (eng_slice.c) come from tools/gen_breaks.py and are stored in assets/breaks/.
+BREAK is one bar at 120 BPM, and FUNK is two beats at 86.33 BPM. They
 are stored after every set (their offsets do not move) and are NOT SAMPLE sets (the SET list,
 its presets and the USR1-3 numbers stay as they were). Each one's slice table (decoder states
 on a 128-point grid, AUTO slices where the firmware's own detector finds the hits) is written

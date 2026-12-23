@@ -155,7 +155,7 @@ static void graph_dx(const track_t *t, uint16_t c)
     const dx_lane_t *L = &dx_kit_of(t)[dx_ui_lane & 7u];
     uint32_t i, w = dx_ui_win % DX_NWIN, m = L->mode;
     int32_t rh = ((int32_t)cv_h - 36) / (int32_t)DX_ROWS, y0 = 34, y, span;
-    uint16_t band = ux_mix(cv_bg, c, 22);
+    uint16_t band = T_RAISE;
     char b[40];
     const char *unit;
     if (rh > 14)
@@ -174,8 +174,7 @@ static void graph_dx(const track_t *t, uint16_t c)
     cv_text_in(DX_BX, 22 + CAP_IN(S, 12), DX_BW, &AF_S, "B", T_MID, cv_bg);
     for (i = 0; i < DX_NROW[w]; i++) {                   /* the knobs' rows: a band, a mark */
         y = y0 + (int32_t)(DX_ROW0[w] + i) * rh;
-        cv_rect(3, y, 231, rh, band);
-        cv_rect(3, y, 2, rh, c);
+        cv_focus_row(3, y, 231, rh);
     }
     for (i = 0; i < DX_ROWS; i++) {
         int on = i >= DX_ROW0[w] && i < DX_ROW0[w] + DX_NROW[w];

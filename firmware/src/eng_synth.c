@@ -26,7 +26,7 @@
  *            DEPTH) how far an inner triangle (~0.8 Hz) swings it; the SHP routings move the centre
  *     303    (custom, X0X's TB-303 oscillator, Open303's) SHAPE its saw .. its square (a transistor-shaped saw, half as
  *            loud, as Open303 blends them), MOD (SUB) as VA's. With the ACID filter: the 303
- *     AWAVE  (custom) a wavetable of 8 waves modelled on analog circuits (CAP SAW JUNO SHARK TRI SAT RC SQR OB PULSE SYNC
+ *     AWAVE  (custom) a wavetable of 8 waves modelled on analog circuits (CAP SAW, SAW PULSE, BENT TRI, TRI SAT, RC SQR, ROUND PULSE, SYNC
  *            RESO SAW, tools/gen_synth_tables.py), SHAPE scans them, MOD (shown WARP) as WAVE's; three band limits (48,
  *            16 and 6 harmonics)
  *   (CHORD and SWARM keep their phases in the MODAL's area, synth_vc_t ma / mb: a model or the other)
@@ -57,9 +57,9 @@ enum { SY_VA, SY_WAVE, SY_ADD, SY_NOISE, SY_ORGAN, SY_MODAL, SY_FOLD, SY_CHORD, 
 enum { SYB_OFF, SYB_SYNC = 6, SYB_RING, SYB_MODAL, SYB_FOLD, SYB_CHORD, SYB_SWARM, SYB_SQR, SYB_TRI, SYB_PWM, SYB_303,
        SYB_AWAVE, SYB_N };
 static const char *const N_SY_OSC[] = {"VA", "WAVE", "ADD", "NOISE", "ORGAN", "MODAL", "FOLD", "CHORD", "SWARM", "SQR",
-                                       "TRI", "PWM", "303", "AWAVE"};
+                                       "TRI", "PWM", "ACID", "AWAVE"};
 static const char *const N_SY_OSCB[] = {"OFF", "VA", "WAVE", "ADD", "NOISE", "ORGAN", "SYNC", "RING", "MODAL", "FOLD",
-                                        "CHORD", "SWARM", "SQR", "TRI", "PWM", "303", "AWAVE"};
+                                        "CHORD", "SWARM", "SQR", "TRI", "PWM", "ACID", "AWAVE"};
 _Static_assert(NELEM(N_SY_OSC) == SY_N && NELEM(N_SY_OSCB) == SYB_N, "SYNTH's model names");
 _Static_assert(SYB_AWAVE - SYB_MODAL == SY_AWAVE - SY_MODAL, "OSC B's models as A's");
 /* OSC B's stored value -> its model (SY_*, SY_SYNC, SY_RING); 0 (OFF) -> SY_BOFF */
@@ -1066,7 +1066,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"PEDAL BASS", {SY_ORGAN, 119, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 30}, 0, 0, FX(0, 0, 0, 15),
      MORE(SYF(FT_OFF, 127, 0)), TAG(PT_BASS)},
     /* (custom) the new pieces: the 303 page, MODAL, X-MOD (OberVave's), DRIFT */
-    {"DEVIL ACID", {SY_303, 127, 0, 0, 0, 0, 0, 64}, {0, 58, 20, 20}, 66, 1, FX(30, 0, 45, 15),
+    {"DRIVEN ACID", {SY_303, 127, 0, 0, 0, 0, 0, 64}, {0, 58, 20, 20}, 66, 1, FX(30, 0, 45, 15),
      MORE(SYF(FT_ACID, 34, 118), {P_SYACC, 100}), TAG(PT_BASS)},   /* ((custom) the 303's square) */
     {"STRUCK BAR", {SY_MODAL, 64, 40, 0, 0, 0, 0, 0}, {0, 90, 0, 60}, 0, 0, FX(0, 0, 10, 35),
      MORE(SYF(FT_OFF, 127, 0)), TAG(PT_PLUCK)},
@@ -1079,7 +1079,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"VINTAGE POLY", {SY_VA, 0, 0, 1 + SY_VA, 0, 0, 12, 64}, {10, 80, 100, 50}, 30, 0, FX(0, 40, 20, 40),
      MORE(SYF(FT_OB24, 70, 20), {P_SYDRFT, 90}), TAG(PT_KEYS)},
     /* (custom, after Plaits) FOLD CHORD SWARM */
-    {"SUPERSAW", {SY_SWARM, 70, 90, 0, 0, 0, 0, 0}, {2, 80, 110, 60}, 20, 0, FX(0, 30, 30, 50),
+    {"STACKED SAW", {SY_SWARM, 70, 90, 0, 0, 0, 0, 0}, {2, 80, 110, 60}, 20, 0, FX(0, 30, 30, 50),
      MORE(SYF(FT_LPMG, 108, 10)), TAG(PT_LEAD)},
     {"SWARM PAD", {SY_SWARM, 40, 127, 1 + SY_WAVE, 20, 12, 10, 30}, {90, 90, 120, 100}, 8, 0, FX(0, 60, 20, 80),
      MORE(SYF(FT_OB12, 80, 20), {P_SYDRFT, 60}), TAG(PT_PAD)},

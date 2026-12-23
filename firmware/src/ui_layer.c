@@ -1438,10 +1438,8 @@ static void shift_map(smap_t *m)
                                                      * NOTES, FEEL: the selection's, ui_input.c sel_shift, sel_copy) */
     uint32_t i;
     m[0] = (smap_t){"PRESETS", pj, (uint8_t)(pj != SND)};
-    if (!ui.home && cur_page()->editor)
+    if (!ui.home && page_editor(cur_page()))
         m[1] = (smap_t){"SELECT", "ROWS", 1};
-    else if (!BOARD_SMK37 && ui.home)
-        m[1] = (smap_t){"SELECT", "HOME VIEW", 1};
     else if (!(ui_prefs & PREF_BPM_LOCK) && !sh)
         m[1] = (smap_t){"SELECT", "TEMPO", 1};
     else if (ui.home)

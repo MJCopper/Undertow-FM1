@@ -26,7 +26,7 @@ int main(int argc,char **argv)
             ui.home=0; ui.page=i; page_entered();
             if (page_step(1)) { assert(page_step(-1)); assert(ui.page==i); }
             if (page_step(-1)) { assert(page_step(1)); assert(ui.page==i); }
-            if (!cur_page()->editor) continue;
+            if (!page_editor(cur_page())) continue;
             visits++;
             for (unsigned k=0;k<4;k++) {
                 int16_t *v;
@@ -44,11 +44,12 @@ int main(int argc,char **argv)
                         ui_prefs = j==2 ? PREF_LARGE : 0;
                         ui_hints_off = j==1;
                         ui.force=1; ui_draw();
-                        assert(graph_y()+graph_h()==foot_y()-4);
+                        if (synth_editor_open()) assert(graph_y() == Y_LABEL + SYNTH_EDIT_ROWS * CARD_H && !graph_h());
+                        else assert(graph_y()+graph_h()==foot_y()-4);
                         edit_param(k,j==2?-1:1);
                         assert(*v>=d->min && *v<=d->max);
                     }
-                    if (d->min < d->max && cur_page()->scope == SC_TRACK) {
+                    if (d->min < d->max && cur_page()->scope != SC_GLOBAL) {
                         assert(ui.ml.pick && ui.ml.id == id && ui.ml.trk == song.sel);
                         if (motion_param(id)) {
                             song.playing = song.rec = 1;
@@ -71,11 +72,43 @@ int main(int argc,char **argv)
     }
     ui_power_on();
     for (unsigned i=0;i<NPAGES;i++) {
-        if (!PAGES[i].editor || !page_visible(i)) continue;
+        if (!page_editor(&PAGES[i]) || !page_visible(i)) continue;
         ui.home=0; ui.page=i; page_entered(); frame();
         capture(dir,i);
         printf("%02u %s\n",i,cur_page()->title);
     }
+    ui_power_on();
+    set_engine_of(TSEL, ENGI_SYNTH);
+    TSEL->engine = TSEL->eng_req;
+    ui_prefs &= ~PREF_BPM_LOCK;
+    static const uint8_t synth_first_param[] = {
+        P_E0, P_E4, P_SYSUB, P_SYACC, P_SYMBRT, P_SYPME, P_SYF2
+    };
+    open_family(FAM_EDIT);
+    int bpm = song.g[G_BPM];
+    for (unsigned row = 0; row < NELEM(synth_first_param); row++) {
+        assert(cur_page()->id[0] == synth_first_param[row]);
+        assert(synth_editor_open() && !graph_h());
+        frame();
+        assert(host_screen[(Y_LABEL + row * CARD_H + 20) * 240 + CARD_X(0)] == swap16(T_TEXT));
+        assert(host_screen[(graph_y() + 4) * 240 + 120] == swap16(T_BG));
+        turn(EN_SELECT, 1);
+    }
+    assert(cur_page()->editor == ED_VOICE && song.g[G_BPM] == bpm);
+    turn(EN_SELECT, -1);
+    assert(cur_page()->id[0] == P_SYF2);
+    capture(dir, 93);
+    open_family(FAM_EDIT);
+    assert(cur_page()->editor == ED_VOICE);
+    open_family(FAM_EDIT);
+    assert(cur_page()->id[0] == P_SYF2);
+    set_engine_of(TSEL, ENGI_FM6);
+    ui.home = 1;
+    open_family(FAM_EDIT);
+    assert(!synth_editor_open() && !page_editor(cur_page()));
+    open_family(FAM_EDIT);
+    assert(cur_page()->graph == GR_FMOP || cur_page()->id[0] == P_E4);
+
     go_page(GR_TFLT); turn(EN_SELECT,1);
     unsigned filter=ui.page;
     press(B_HOME); press(B_FX);

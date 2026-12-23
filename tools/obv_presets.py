@@ -10,7 +10,7 @@ A program is OberVave's defaults (obv_params.h PDEF) with its own values over th
   OSC A    VA (SAW: SHAPE 0, PULSE: 64 + its width off 50 %, SAW+PLS: 32); OSC 1 OFF with OSC 2 OFF and NOISE: NOISE
   OSC B    VA as A, SYNC on: B's SYNC; OSC 2 OFF: OFF. B TUNE its SEMI, DETUNE its FINE (cents), MIX the levels (OberVave's
            square law: v^2)
-  FILTER   LP 24: OB 24; LP 12, SEM, NOTCH, HP 12, BP 12: OB 12 (its CHAR: SEM's MORPH, or the type's place on it);
+  FILTER   LP 24: OTA 24; LP 12, SEM, NOTCH, HP 12, BP 12: MORPH 12 (its CHAR: SEM's MORPH, or the type's place on it);
            CUTOFF to the same Hz (flt.c: 20 Hz x 2^(CUT x 0.0766)); RESO as is
   ENV      the amp's ADSR (both use Undertow's time table); ENV -> FILTER the filter envelope's sweep in semitones (one
            envelope here; past ENV -> FILTER's 63 half of the rest on the CUTOFF)

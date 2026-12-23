@@ -83,7 +83,7 @@ static void explicit_category_keeps_legacy_filter(void)
 {
     const unsigned slot = 6;
     ui_power_on();
-    assert(!strcmp(ENGINES[ENGI_FMINI]->presets[slot].name, "CS-80 BRASS"));
+    assert(!strcmp(ENGINES[ENGI_FMINI]->presets[slot].name, "EXP BRASS"));
     assert(preset_category(&ENGINES[ENGI_FMINI]->presets[slot]) == PC_WIND);
     ui_ptag = PT_LEAD;
     assert(preset_in_list(ENGI_FMINI, slot));

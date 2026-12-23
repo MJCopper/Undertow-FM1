@@ -95,8 +95,8 @@ typedef struct {
 
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC",
-                                         UNDERTOW_USER_KITS ? "USR1" : "STD", "STD", "STD", "808", "909", "TRX", "EFM", "TRX-P", "MI", "DX", "DX+",
-                                         "626"};
+                                         UNDERTOW_USER_KITS ? "USR1" : "STD", "STD", "STD", "DEEP A", "CLUB H", "CIRCUIT", "FM DRUM", "CIR P", "MODULAR", "PULSE", "PULSE+",
+                                         "CRISP"};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
 /* General MIDI notes 35..81 -> the drum (DVT_*; DVT_PUNCH: the kick KICK picks) and semitones from its
@@ -698,33 +698,33 @@ static const preset_t DRUM_PRESETS[] = {
     {"PERC KIT", {DK_PERC, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 24), TAG(PT_DRUM)},
 #if !BOARD_SMK37
     /* (custom) the MD kits (md/md.c, Hortator's models), each a preset (appended) */
-    {"808 KIT", {DK_MD808, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 18), TAG(PT_DRUM)},
-    {"909 KIT", {DK_MD909, 64, 64, 64, 64, 100, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 14), TAG(PT_DRUM)},
-    {"TRX KIT", {DK_MDTRX, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 16), TAG(PT_DRUM)},
-    {"EFM KIT", {DK_MDEFM, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 16), TAG(PT_DRUM)},
-    {"TRX PERC", {DK_MDTRXP, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 22), TAG(PT_DRUM)},
-    {"MI DRUMS", {DK_MDMI, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 22), TAG(PT_DRUM)},
+    {"DEEP ANALOG", {DK_MD808, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 18), TAG(PT_DRUM)},
+    {"CLUB HYBRID", {DK_MD909, 64, 64, 64, 64, 100, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 14), TAG(PT_DRUM)},
+    {"CIRCUIT KIT", {DK_MDTRX, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 16), TAG(PT_DRUM)},
+    {"FM DRUM KIT", {DK_MDEFM, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 16), TAG(PT_DRUM)},
+    {"CIRCUIT PERC", {DK_MDTRXP, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 22), TAG(PT_DRUM)},
+    {"MODULAR DRUM", {DK_MDMI, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 22), TAG(PT_DRUM)},
     /* (custom) DRUM-X's presets as DX kits (DRUM-X retired; DRUM_PDX: the first; eng_drumx.c drum_pkit: the factory
-     * kit each loads as the project's, DX KIT and DX HADRON keep the one there is). {KIT, PITCH, TONE (COLOR), DECAY,
+     * kit each loads as the project's, PULSE KIT and PULSE HADRON keep the one there is). {KIT, PITCH, TONE (COLOR), DECAY,
      * SNAP (NOISE), ACCENT (MORPH), KICK, DRIVE} */
-    {"DX KIT", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
-    {"DX HADRON", {DK_DXP, 72, 90, 40, 80, 100, 0, 25}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 30, 25), TAG(PT_DRUM)},
-    {"DX FACTORY", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
-    {"DX DEEP", {DK_DX, 60, 64, 62, 60, 64, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 30), TAG(PT_DRUM)},
-    {"DX CLICK", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 20, 15), TAG(PT_DRUM)},
-    {"DX INDUSTRL", {DK_DXP, 62, 70, 64, 70, 64, 0, 40}, {0, 100, 127, 100}, 0, 0, FX(10, 0, 10, 35), TAG(PT_DRUM)},
-    {"DX SOFT", {DK_DX, 64, 56, 60, 56, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 40), TAG(PT_DRUM)},
-    {"DX GLITCH", {DK_DXP, 64, 70, 60, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 35, 20), TAG(PT_DRUM)},
-    {"DX TRIBAL", {DK_DX, 64, 64, 64, 60, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 35), TAG(PT_DRUM)},
-    {"DX LASER", {DK_DX, 64, 70, 64, 64, 64, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 30, 25), TAG(PT_DRUM)},
+    {"PULSE KIT", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
+    {"PULSE HADRON", {DK_DXP, 72, 90, 40, 80, 100, 0, 25}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 30, 25), TAG(PT_DRUM)},
+    {"PULSE FACTORY", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
+    {"PULSE DEEP", {DK_DX, 60, 64, 62, 60, 64, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 30), TAG(PT_DRUM)},
+    {"PULSE CLICK", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 20, 15), TAG(PT_DRUM)},
+    {"PULSE IND", {DK_DXP, 62, 70, 64, 70, 64, 0, 40}, {0, 100, 127, 100}, 0, 0, FX(10, 0, 10, 35), TAG(PT_DRUM)},
+    {"PULSE SOFT", {DK_DX, 64, 56, 60, 56, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 40), TAG(PT_DRUM)},
+    {"PULSE GLITCH", {DK_DXP, 64, 70, 60, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 35, 20), TAG(PT_DRUM)},
+    {"PULSE TRIBAL", {DK_DX, 64, 64, 64, 60, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 35), TAG(PT_DRUM)},
+    {"PULSE LASER", {DK_DX, 64, 70, 64, 64, 64, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 30, 25), TAG(PT_DRUM)},
 #endif
     /* (custom) the 626 kit through the INSERT's CRUSH at 12 bits, 22 kHz: the TR-626's PCM */
-    {"626 KIT", {DK_MD626, 64, 64, 56, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 18),
+    {"BRIGHT KIT", {DK_MD626, 64, 64, 56, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 18),
      MORE({P_ITYPE, 5}, {P_IA, 92}, {P_IB, 116}, {P_IC, 104}), TAG(PT_DRUM)},
 };
-#define DRUM_PDX (BOARD_SMK37 ? 0u : 19u)   /* (custom) DX KIT's place (the presets before it: 13, the MD kits' 6) */
+#define DRUM_PDX (BOARD_SMK37 ? 0u : 19u)   /* (custom) PULSE KIT's place (the presets before it: 13, the MD kits' 6) */
 #define DRUM_NDX 10u
-_Static_assert(BOARD_SMK37 || NELEM(DRUM_PRESETS) == DRUM_PDX + DRUM_NDX + 1u, "the DX presets: ten, then 626 KIT");
+_Static_assert(BOARD_SMK37 || NELEM(DRUM_PRESETS) == DRUM_PDX + DRUM_NDX + 1u, "the DX presets: ten, then BRIGHT KIT");
 
 /* (custom) a DX kit's knobs as DRUM-X named them (TONE COLOR, SNAP NOISE, ACCENT MORPH; KICK does nothing there) */
 static const char *const N_DX_KICK[] = {"-", "-"};

@@ -593,7 +593,7 @@ static void fm_tabs(const fm_sim_t *s, const uint16_t *sh, int ratios)
         int32_t x = 8 + (int32_t)k * 38;
         const uint8_t *op = fm6_patch[fm_tr()] + (5u - k) * FP_OP;
         int on = k == sel, live = s->live >> k & 1u;
-        uint16_t ink = on ? T_TEXT : live ? T_MID : T_DIM;
+        uint16_t ink = on ? T_TEXT : live ? T_MID : T_DIM, bg = on ? T_RAISE : T_SURF;
         char b[8];
         if (UI_CRYPT_ART || UI_NEON_ART) {                      /* ((FM6 LAB T) stone or glass; the one picked: a gold frame, */
             cv_rrect(x, 4, 34, 17, 3, T_SURF, T_SURF);  /* a laser; QUARK: a cell's brackets, the one picked gold) */
@@ -603,15 +603,15 @@ static void fm_tabs(const fm_sim_t *s, const uint16_t *sh, int ratios)
                 ne_laser(x, 4, 34, 17, T_SURF);
         } else if (UI_QUARK_ART) {
             qk_corners(x, 4, 34, 17, on ? T_ACCENT : T_DIM, 5);
+        } else if (on) {
+            cv_focus_row(x, 4, 34, 17);
         } else {
-            cv_frame(x, 4, 34, 17, on ? T_TEXT : T_DIM);
-            if (on)
-                cv_frame(x + 1, 5, 32, 15, T_TEXT);
+            cv_frame(x, 4, 34, 17, T_DIM);
         }
         if (ratios) {
             b[0] = (char)('1' + k);
             b[1] = 0;
-            cv_text_on(x + 5, 4 + CAP_IN(S, 17), &AF_S, b, ink, T_SURF);
+            cv_text_on(x + 5, 4 + CAP_IN(S, 17), &AF_S, b, ink, bg);
             if (op[FP_MODE])
                 str_cpy(b, FM_HZ[op[FP_FC] & 3u], sizeof b);
             else if (op[FP_FC])
@@ -619,13 +619,13 @@ static void fm_tabs(const fm_sim_t *s, const uint16_t *sh, int ratios)
             else
                 str_cpy(b, ".5", sizeof b);
             str_cpy(b + str_len(b), op[FP_MODE] ? "" : "x", sizeof b - str_len(b));
-            cv_text_r(x + 30, 4 + CAP_IN(S, 17), &AF_S, b, live ? T_MID : T_DIM, T_SURF);
+            cv_text_r(x + 30, 4 + CAP_IN(S, 17), &AF_S, b, live ? T_MID : T_DIM, bg);
             if (UI_CRYPT_ART || UI_NEON_ART)                    /* ((FM6 LAB T) the pixel letters run together: a divider) */
                 cv_rect(x + 12, 8, 1, 9, T_DIM);
         } else {
             b[0] = 'O', b[1] = 'P', b[2] = (char)('1' + k), b[3] = 0;
             GFX_HOOK_ALIGN(x, 4, x + 34, 21, AL_HV, "FM6 operator tab name centred");
-            cv_text_in(x, 4 + CAP_IN(S, 17), 34, &AF_S, b, ink, T_SURF);
+            cv_text_in(x, 4 + CAP_IN(S, 17), 34, &AF_S, b, ink, bg);
         }
         if (!live)
             continue;

@@ -83,14 +83,10 @@ static void control_page_turns(uint32_t lay, uint32_t glo, uint32_t kq, int32_t 
     if ((s = glo ? sel : control_take(EN_SELECT)) != 0) {   /* SELECT: the tempo with GLO held (or BPM LOCK OFF, Undertow's
                                                          * way); (Undertow phase 8, rule 3) else the pages */
         if (pb.open) { pb_select(s); s = 0; }
-        int sheet = !lay && !ui.home && (cur_page()->editor || sheet_of(cur_page()->graph));   /* (Undertow U1) a sheet's rows: SELECT is their
+        int sheet = !lay && !ui.home && (page_editor(cur_page()) || sheet_of(cur_page()->graph));   /* (Undertow U1) a sheet's rows: SELECT is their
                                                                         * only way, BPM LOCK or not */
         if (!s) {
             /* SELECT was consumed by the preset browser. */
-        } else if (!BOARD_SMK37 && ui.home && !lay && !glo) {
-            ui.home_scope = (uint8_t)clamp((int32_t)ui.home_scope + s, HOME_VIEW_TRACKS, HOME_VIEW_SCOPE);
-            if (!ui_hints_off) ui_message(ui.home_scope ? "SCOPE" : "TRACKS");
-            ui.force = 1;
         } else if (glo || (!lay && !(ui_prefs & PREF_BPM_LOCK) && !sheet)) {
             tempo_turn(s);
             ui.bpm_t = 40;                              /* the header's BPM lights up; no message over the header */

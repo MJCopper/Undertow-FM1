@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Undertow UI: the panel (Y_GRAPH .. Y_GRAPH + H_GRAPH) between the cards and the footer: a SURF area
  * (rounded, on BG) holding the page graphs (ADSR, LFO, steps, piano roll, drum grid, scale, FX, SLICER,
- * MOD, lists: presets, user presets, patterns, project slots, song), the HOME oscilloscope, the
+ * MOD, lists: presets, user presets, patterns, project slots, song), the sound editor oscilloscope, the
  * instrument diagrams; the MIXER page draws four SURF columns instead. Each graph is redrawn only when
  * graph_signature() changes. The look:
  * curves THEME (2 px), guides and empty marks RAISE, captions MID / DIM, the active thing ACCENT,
@@ -1461,7 +1461,7 @@ static const char *graph_project_name(uint32_t slot)  /* (after graph_project_us
     return graph_pname[slot % PROJECT_SLOTS];
 }
 
-/* MENU > LARGE's strip under the tall cards (ui.c LK_TALL): HOME's scope, ENV's ADSR, LFO's wave, PATTERN's steps,
+/* MENU > LARGE's strip under the tall cards (ui.c LK_TALL): HOME's tracks, ENV's ADSR, LFO's wave, PATTERN's steps,
  * MIXER's tracks drawn small; on the other pages the page's title and number (their charts need the whole panel) */
 enum { SK_NONE, SK_SCOPE, SK_ADSR, SK_LFO, SK_STEPS, SK_TRK, SK_TITLE };
 static uint32_t strip_kind(void)
@@ -1533,7 +1533,7 @@ static void graph_title(void)
 #include "ui_home.c"                                  /* Undertow: HOME's four tracks (graph_tracks, home_sig) */
 /* (2.5, #97, the user's 8C) MENU > LARGE on HOME: the strip under the tall cards names the six tracks' sounds, two
  * columns of three, the selected one a band of its colour (the themes' lanes as HOME's: CRYPT's stone, NEON's sign,
- * QUARK's beam); HOME tapped: the scope, as before */
+ * QUARK's beam). */
 static void graph_names(void)
 {
     uint32_t k;
@@ -1569,9 +1569,8 @@ static uint32_t graph_signature(void)
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
     uint32_t h = 2166136261u, i;
-    if (ui.home)                                     /* scope: redraw every other frame; Undertow's tracks ((2.5, 8C) and
-                                                      * LARGE's names): on a change */
-        return ui.home_scope ? h ^ (ui.frame / 2u) : home_sig();
+    if (ui.home)                                     /* Redraw when the track overview changes. */
+        return home_sig();
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u + ui.page * 1291u;
     if (strip_kind() == SK_TITLE)                    /* MENU > LARGE: the page's title (its engine, its number) */
         return h ^ 0x5A17u;
@@ -1691,27 +1690,24 @@ static const char *eng_abbr(const char *name)
     return name;
 }
 
-/* a list's selected row: a THEME bar ((Undertow S1) NEON: a sunset, as the MENU's) */
+/* Action lists share the settings focus rail. */
 static void list_bar(int32_t y)
 {
-    if (UI_NEON_ART) {
-        uint16_t st[3] = {T_THEME, NE_VIOLET, ux_mix(NE_VIOLET, T_ACCENT, 50)};
-        ne_hgrad(6, y, 228, 16, st, 3);
-    } else
-        cv_rrect(6, y, 228, 16, 4, T_THEME, T_SURF);
+    cv_focus_row(6, y, 228, 16);
 }
-/* a list row (17 px): the selected one a THEME bar with INK text; tag at x 14, free text from x 54 to x1 */
+
+/* a list row (17 px): tag at x 14, free text from x 54 to x1 */
 #define LIST_Y(k) (3 + 17 * (int32_t)(k))
 static void list_row(int32_t y, int sel, const char *tag, uint16_t tc, const char *name, uint16_t nc, int32_t x1)
 {
-    uint16_t bg = sel ? T_THEME : T_SURF;
+    uint16_t bg = sel ? T_RAISE : T_SURF;
     if (sel)
         list_bar(y);
     GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-    cv_text_on(14, y + CAP_IN(S, 16), &AF_S, tag, sel ? T_INK : tc, bg);
+    cv_text_on(14, y + CAP_IN(S, 16), &AF_S, tag, tc, bg);
     if (name[0])
         GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-    cv_free_text(54, y + CAP_IN(S, 16), &AF_S, name, sel ? T_INK : nc, bg, x1 - 54);
+    cv_free_text(54, y + CAP_IN(S, 16), &AF_S, name, nc, bg, x1 - 54);
 }
 /* an empty list: a title and a hint, centred */
 static void note_line(int32_t y, const char *s, uint16_t fg)   /* centred S; "[K2] ADD PATTERN": a key hint */
@@ -1777,7 +1773,7 @@ static void engine_sound_row(int32_t y)
     list_row(y, 1, tag, T_DIM, nm, T_TEXT, fav ? 212 : 232);
     if (fav) {
         GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row star centred up/down");
-        cv_icon_in(214, y, 0, 16, 12, ICON_X_STAR, T_INK, T_THEME);
+        cv_icon_in(214, y, 0, 16, 12, ICON_X_STAR, T_ACCENT, T_RAISE);
     }
     (void)total;
 }
@@ -1969,7 +1965,7 @@ static void graph_events(void)
         int sel;
         uint16_t bg;
         sel = first + row == cur;
-        bg = sel ? T_THEME : T_SURF;
+        bg = sel ? T_RAISE : T_SURF;
         if (sel)
             list_bar(y);
         if (first + row < 0) {                       /* the page's row */
@@ -1977,15 +1973,15 @@ static void graph_events(void)
             fmt_int(b, (int32_t)n);
             str_cpy(b + str_len(b), n == 1u ? " RECORD" : " RECORDS", sizeof b - str_len(b));
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(14, y + CAP_IN(S, 16), &AF_S, motion_enabled(t) ? "PLAY ON" : "PLAY OFF", sel ? T_INK : T_TEXT, bg);
+            cv_text_on(14, y + CAP_IN(S, 16), &AF_S, motion_enabled(t) ? "PLAY ON" : "PLAY OFF", T_TEXT, bg);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_r(226, y + CAP_IN(S, 16), &AF_S, b, sel ? T_INK : T_MID, bg);
+            cv_text_r(226, y + CAP_IN(S, 16), &AF_S, b, T_MID, bg);
             continue;
         }
         k = (uint32_t)(first + row);
         if (k == n) {
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(14, y + CAP_IN(S, 16), &AF_S, "+ ADD LOCK", sel ? T_INK : T_DIM, bg);
+            cv_text_on(14, y + CAP_IN(S, 16), &AF_S, "+ ADD LOCK", T_DIM, bg);
             break;
         }
         {
@@ -1998,19 +1994,19 @@ static void graph_events(void)
             b[1] = (char)('0' + ((e->place & 63u) + 1u) % 10u);
             b[2] = 0;
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(14, y + CAP_IN(S, 16), &AF_S, lock ? "LOCK" : "AUTO", sel ? T_INK : lock ? T_ACCENT : T_MID, bg);
+            cv_text_on(14, y + CAP_IN(S, 16), &AF_S, lock ? "LOCK" : "AUTO", lock ? T_ACCENT : T_MID, bg);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(54, y + CAP_IN(S, 16), &AF_S, b, sel ? T_INK : T_MID, bg);
+            cv_text_on(54, y + CAP_IN(S, 16), &AF_S, b, T_MID, bg);
             param_format(d, e->value, b, &unit);
             if (unit && unit[0] && str_len(b) + str_len(unit) < sizeof b)
                 str_cpy(b + str_len(b), unit, sizeof b - str_len(b));
             ev_name(t, id, nm);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
             {
-                int32_t nx = cv_free_text(80, y + CAP_IN(S, 16), &AF_S, nm, sel ? T_INK : T_TEXT, bg,
+                int32_t nx = cv_free_text(80, y + CAP_IN(S, 16), &AF_S, nm, T_TEXT, bg,
                                           226 - text_w(&AF_S, b) - 8 - 80);
                 GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-                cv_text_r(226, y + CAP_IN(S, 16), &AF_S, b, sel ? T_INK : UI_NEON_ART ? T_ACCENT : T_TEXT, bg);
+                cv_text_r(226, y + CAP_IN(S, 16), &AF_S, b, UI_NEON_ART ? T_ACCENT : T_TEXT, bg);
                 if ((UI_CRYPT_ART || UI_NEON_ART || UI_QUARK_ART) && !sel)   /* ((Undertow S1) a dotted leader to the value) */
                     cr_leader(nx + 4, 226 - text_w(&AF_S, b) - 4, y + 11);
             }
@@ -2591,6 +2587,7 @@ static void graph_scope(uint16_t c)
 
 static void draw_graph(void)
 {
+    if (synth_editor_open()) return;
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
     uint16_t c = UI_QUARK_ART ? T_THEME : T_TRK(song.sel);   /* Undertow: BLOCKS draws in the track's colour ((Undertow Q5) QUARK:
@@ -2629,8 +2626,7 @@ static void draw_graph(void)
         uint32_t k = fr.on ? SK_STEPS : strip_kind();
         cv_oy = k == SK_ADSR || k == SK_LFO ? 3 : k == SK_SCOPE ? 0 : pad;
         graph_ht = (int32_t)graph_h() - 6;
-        if (k == SK_SCOPE && !ui.home_scope) graph_names();   /* ((2.5, #97, 8C) HOME: the six sounds) */
-        else if (k == SK_SCOPE) graph_scope(c);
+        if (k == SK_SCOPE) graph_names();   /* ((2.5, #97, 8C) HOME: the six sounds) */
         else if (k == SK_ADSR) graph_adsr(t, c);
         else if (k == SK_LFO) graph_lfo(t, c);
         else if (k == SK_STEPS) graph_steps(t, c);
@@ -2638,10 +2634,7 @@ static void draw_graph(void)
         graph_ht = 100;
     } else if (ui.home) {
         cv_oy = 0;
-        if (ui.home_scope)
-            graph_scope(c);
-        else
-            graph_tracks();                          /* Undertow: the four tracks (ui_home.c) */
+        graph_tracks();                          /* Undertow: the four tracks (ui_home.c) */
     } else {
         switch (pg->graph) {
         case GR_ADSR:
