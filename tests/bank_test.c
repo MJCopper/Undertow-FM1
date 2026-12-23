@@ -18,6 +18,7 @@
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+#include "ui_input_stubs.h"
 
 static int32_t fm1_enc_take(uint32_t e) { (void)e; return 0; }
 static void fm1_irq_off(void) {}

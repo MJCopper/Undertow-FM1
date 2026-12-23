@@ -3,7 +3,7 @@
 /* Project-local IDs map to immutable records. This occupies previously unused SKF5 padding. */
 #define PS_MAP_AT 2984u
 #define PS_MAP_MAGIC 0x324c5053u
-#define PS_RECORDS 192u
+#define PS_RECORDS 252u
 #define PS_ENABLED (UNDERTOW_FLASH && !BOARD_SMK37)
 static uint8_t ps_active[NPAT],ps_transfer[NPAT];
 static uint8_t ps_local,ps_importing,ps_exporting;

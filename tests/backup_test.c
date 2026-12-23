@@ -8,6 +8,7 @@ static unsigned char nor[0x100000];
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+#include "ui_input_stubs.h"
 
 static int32_t fm1_enc_take(uint32_t e) { (void)e; return 0; }
 static void fm1_irq_off(void) {}
@@ -27,8 +28,15 @@ static uint8_t flash_ok = 1;
 static int erase_error;
 static int erase_fail_after=-1;
 static int program_fail_after=-1;
-static uint32_t erases;
-static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
+static int read_fail_after=-1;
+static uint32_t erases, read_bytes;
+static int st_read(uint32_t off, void *dst, uint32_t n) {
+    read_bytes += n;
+    if (read_fail_after == 0) return -8;
+    if (read_fail_after > 0) read_fail_after--;
+    memcpy(dst, nor + off, n);
+    return 0;
+}
 static int st_erase(uint32_t off) { if (erase_error || erase_fail_after==0) return -8; if(erase_fail_after>0)erase_fail_after--; memset(nor + off, 0xFF, 4096); erases++; return 0; }
 static int st_prog(uint32_t off, const void *src, uint32_t n) { if(program_fail_after==0)return -9;if(program_fail_after>0)program_fail_after--;memcpy(nor + off, src, n); return 0; }
 static uint32_t irq_save(void) { return 0; }
@@ -93,7 +101,7 @@ static void reset(void)
     fm1_ms = 0;
     transport_req = 0;project_transfer_busy=0;
     usb.resets = 0;
-    erase_error = 0;program_fail_after=-1;erase_fail_after=-1;
+    erase_error = 0;program_fail_after=-1;erase_fail_after=-1;read_fail_after=-1;
     erases = 0;
     ed_bk_valid = ed_bk_put = 0;
     bank_boot();                                         /* (Undertow: the pattern bank, from the erased flash: empty) */

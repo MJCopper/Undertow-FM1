@@ -27,7 +27,7 @@ int main(void)
     proj_pack2(&proj_wire,&proj_scratch,PROJ_SKF);st_save(proj_object(19),&proj_wire,PROJ_STORE5);
     bad+=check("saved projects do not reserve another project local pattern number",proj_slot_refs(63)==0);
     erase_error=1;bad+=check("failed save keeps the twentieth project",project_save_as(19,"FAILED")==2);erase_error=0;
-    bad+=check("twentieth project is exported in complete archives",ED_BK_N==93 && ED_BK_PROJECT(44) && ed_bk_slot(44)==19);
+    bad+=check("twentieth project is exported in complete archives",ED_BK_N==45u+PS_RECORDS/4u && ED_BK_PROJECT(44) && ed_bk_slot(44)==19);
     uint8_t archived[PROJ_STORE5];memcpy(archived,proj_at(19),sizeof archived);
     bad+=check("backup restore can write slot T through its stable archive ID",!put_all(44,archived,sizeof archived,st_crc32(archived,sizeof archived)) && project_used(19));
     project_load(19);project_clean();

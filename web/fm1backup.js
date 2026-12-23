@@ -6,7 +6,7 @@ import { crc32, pack7, formatMatches, validateSampleImage } from './fm1binary.js
 const BANK_IDS = Array.from({ length: 16 }, (_, i) => 16 + i);
 const LEGACY_BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...BANK_IDS, 32, 33, 34];
 const EXTENDED_BACKUP_IDS = [...LEGACY_BACKUP_IDS, 10, 11, 12, 13, 14, 15, ...Array.from({length:10},(_,i)=>35+i)];
-const PATTERN_STORE_IDS=Array.from({length:48},(_,i)=>45+i);
+const PATTERN_STORE_IDS=Array.from({length:63},(_,i)=>45+i);
 export const BACKUP_IDS=[...EXTENDED_BACKUP_IDS,...PATTERN_STORE_IDS];
 const backupIds=n=>n===LEGACY_BACKUP_IDS.length?LEGACY_BACKUP_IDS:n===EXTENDED_BACKUP_IDS.length?EXTENDED_BACKUP_IDS:BACKUP_IDS;
 const retired = id => id===33 || id===34;
@@ -52,6 +52,8 @@ export function bkManifest(a) {
 const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
 export function readBackup(file) {
   if (typeof file === "string") file = JSON.parse(file);
+  if (file?.objects?.length === 93)
+    throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   const ids = backupIds(file?.objects?.length);
   if (!file || !formatMatches(file.format, "backup") || file.version !== 1 || !Array.isArray(file.objects) || file.objects.length !== ids.length)
     throw new Error("Not a complete Undertow backup");
@@ -95,6 +97,8 @@ export async function captureBackup(request, firmware, onProgress = () => {}) {
 export async function restoreBackup(request, file, onProgress = () => {}) {
   const archive = readBackup(file); // Validate every byte before the first destructive request.
   const target = bkManifest(await request([BACKUP_CMD.LIST, []], {timeout:3000,retries:0}));
+  if (target.length === BACKUP_IDS.length && archive.objects.length !== BACKUP_IDS.length)
+    throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   if (archive.objects.some(o=>!target.some(t=>t.id===o.id))) throw new Error("Backup needs firmware with project-owned pattern storage and 20 project slots");
   if (archive.objects.some(o=>sample(o.id)&&o.size)) {
     const info = await request([15, []], {timeout:3000,retries:0});

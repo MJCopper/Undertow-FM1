@@ -43,7 +43,7 @@ static int unit_tests(void){
  bank_boot();project_load(1);gc&=read_note(0)==25;project_load(0);gc&=read_note(0)==32;
  bad+=check("project-owned: 600 edits trigger cleanup without losing saved projects",gc);
  reset();empty_work();project_save(0);int moved=1;
- for(unsigned i=0;i<188;i++){record(r,800+i);int key=ps_put(r);if(key<0){moved=0;break;}if(i%4==0){ps_active[i/4]=(uint8_t)key;bk.len[i/4]=16;bk.div[i/4]=2;}}
+ for(unsigned i=0;i<PS_RECORDS-4u;i++){record(r,800+i);int key=ps_put(r);if(key<0){moved=0;break;}if(i%4==0){ps_active[i/4]=(uint8_t)key;bk.len[i/4]=16;bk.div[i/4]=2;}}
  moved&=!project_save(0);uint32_t beforeMoves=ps_top;
  for(unsigned i=0;i<60;i++){record(r,1200+i);if(pool_put(63,r)){moved=0;break;}}
  moved&=ps_top-beforeMoves>60;bank_boot();project_load(0);moved&=read_note(0)==24+(800%80);
@@ -53,6 +53,22 @@ static int unit_tests(void){
  }
  bad+=check("project-owned: torn immutable-record writes cannot alter saved patterns",recordCuts);
 
+ reset();empty_work();project_save(0);
+ for(unsigned i=0;i<16;i++){record(r,i);pool_put(i,r);}
+ record(r,15);uint32_t beforeRead=read_bytes,beforeTop=ps_top;
+ int duplicate=ps_put(r);
+ bad+=check("project-owned: CRC filtering avoids reading unrelated pattern payloads",
+            duplicate>0&&ps_top==beforeTop&&read_bytes-beforeRead<16u*sizeof(ps_hdr_t)+2u*BK_REC);
+ unsigned beforeGC=erases;read_fail_after=0;
+ int gcError=ps_space();read_fail_after=-1;
+ bad+=check("project-owned: root read errors abort garbage collection without erasing",
+            gcError<0&&erases==beforeGC);
+ read_fail_after=0;int bootError=ps_boot();read_fail_after=-1;
+ unsigned beforeBootWrite=erases;
+ int refused=ps_put(r);int recovered=ps_ensure();
+ bad+=check("project-owned: incomplete pattern scans cannot allocate until retried",
+            bootError&&refused<0&&erases==beforeBootWrite&&!recovered);
+
  int cuts=1;for(int cut=0;cut<=13;cut++){
   reset();empty_work();record(r,1);pool_put(0,r);project_save(0);record(r,8);pool_put(0,r);
   program_fail_after=cut;int rc=project_save(0);program_fail_after=-1;bank_boot();project_load(0);
@@ -60,19 +76,19 @@ static int unit_tests(void){
  }
  bad+=check("project-owned: interrupted metadata writes preserve the last committed root",cuts);
  reset();empty_work();int full=1;
- for(unsigned slot=0;slot<20;slot++){empty_work();for(unsigned j=0;j<9;j++){record(r,slot*9+j);if(pool_put(j,r))full=0;}if(project_save(slot))full=0;}
+ for(unsigned slot=0;slot<20;slot++){empty_work();for(unsigned j=0;j<12;j++){record(r,slot*12+j);if(pool_put(j,r))full=0;}if(project_save(slot))full=0;}
  unsigned added=0;for(unsigned i=0;i<20;i++){record(r,300+i);if(pool_put(20+i,r))break;added++;}
  full&=added<=8;
- bank_boot();for(unsigned slot=0;slot<20;slot++){project_load(slot);full&=read_note(0)==(int)(24+(slot*9)%80);}
+ bank_boot();for(unsigned slot=0;slot<20;slot++){project_load(slot);full&=read_note(0)==(int)(24+(slot*12)%80);}
  bad+=check("project-owned: full flash fails safely and all twenty projects survive",full);
  reset();empty_work();
  for(unsigned slot=0;slot<3;slot++){empty_work();for(unsigned j=0;j<6;j++){record(r,slot*6+j);pool_put(j,r);}project_save(slot);}
- static uint8_t archive[93][3840];static uint32_t lengths[93];
+ static uint8_t archive[45+PS_RECORDS/4][3840];static uint32_t lengths[45+PS_RECORDS/4];
  int backed=ed_bk_capture()==0;uint32_t liveLen=0,liveCRC=0;
  backed&=!list(0,&liveLen,&liveCRC);static uint8_t liveCheck[PROJ_STORE5];backed&=!get_all(0,liveCheck,liveLen)&&st_crc32(liveCheck,liveLen)==liveCRC;
  for(unsigned i=0;i<ED_BK_N;i++){unsigned len=0,id=ED_BK_IDS[i];const uint8_t*data=ed_bk_object(id,&len);lengths[id]=len;if(len)memcpy(archive[id],data,len);}
  reset();
- for(unsigned id=45;id<93;id++){unsigned rc=put_all(id,archive[id],lengths[id],st_crc32(archive[id],lengths[id]));if(rc)fprintf(stderr,"pattern backup object %u rc %u\n",id,rc);backed&=!rc;}
+ for(unsigned id=45;id<45+PS_RECORDS/4;id++){unsigned rc=put_all(id,archive[id],lengths[id],st_crc32(archive[id],lengths[id]));if(rc)fprintf(stderr,"pattern backup object %u rc %u\n",id,rc);backed&=!rc;}
  for(unsigned i=0;i<ED_BK_N;i++){unsigned id=ED_BK_IDS[i];if(id==0||id>=45||ED_BK_BANK(id)||(id>=32&&id<=34))continue;unsigned rc=put_all(id,archive[id],lengths[id],st_crc32(archive[id],lengths[id]));if(rc)fprintf(stderr,"metadata backup object %u rc %u\n",id,rc);backed&=!rc;}
  unsigned liveRc=put_all(0,archive[0],lengths[0],st_crc32(archive[0],lengths[0]));if(liveRc)fprintf(stderr,"live backup rc %u\n",liveRc);backed&=!liveRc;
  bank_boot();for(unsigned slot=0;slot<3;slot++){project_load(slot);int got=read_note(0);if(got!=(int)(24+slot*6))fprintf(stderr,"restored slot %u note %d expected %u\n",slot,got,24+slot*6);backed&=got==(int)(24+slot*6);}

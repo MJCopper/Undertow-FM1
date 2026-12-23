@@ -37,6 +37,7 @@ int main(void)
     persist_boot();uint8_t restored[8];int n=st_load(proj_object(0),restored,sizeof restored);
     bad+=check("interrupted sample erase cannot trigger a whole-store reset",rc&&flash_ok&&erases==before&&n==8&&!memcmp(data,restored,8));
     sks_t prefs;settings_export(&prefs);st_save(OBJ_SETTINGS,&prefs,sizeof prefs);
+    prefs.bold ^= 1u;
     program_fail_after=0;rc=st_save(OBJ_SETTINGS,&prefs,sizeof prefs);program_fail_after=-1;
     persist_boot();n=st_load(proj_object(0),restored,sizeof restored);
     bad+=check("interrupted settings write preserves the other owner and projects",rc&&flash_ok&&n==8&&!memcmp(data,restored,8));

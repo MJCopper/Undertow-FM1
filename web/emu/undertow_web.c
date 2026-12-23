@@ -505,7 +505,7 @@ EXPORT int32_t web_restore_object(uint32_t id, uint32_t n)
     if ((id>=10u && id<=15u) || (id>=35u && id<=44u))
         return st_save(proj_object(id<=15u?id-6u:id-25u),web_obj,n);
 #if PS_ENABLED
-    if(id>=45u && id<93u) return ps_backup_restore(id-45u,web_obj,n);
+    if(id>=45u && id<45u+PS_RECORDS/4u) return ps_backup_restore(id-45u,web_obj,n);
 #endif
     if (id==32u) {
 #if UNDERTOW_USER_SAMPLES

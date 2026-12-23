@@ -106,7 +106,7 @@ _Static_assert(FL_DATA_HI <= FL_OTA_LO && FL_APP_HI <= FL_DATA_LO, "SMK: windows
 #define FL_SLOT_HI      0x00097000u
 #define FL_LAYOUT_TAG_OFF  0x000FCF00u /* settings A footer */
 #define FL_LAYOUT_TAG2_OFF 0x000FDF00u /* settings B footer */
-#define FL_LAYOUT_TAG_MAGIC 0x31535455u /* UTS1: clean sample-storage layout */
+#define FL_LAYOUT_TAG_MAGIC 0x32535455u /* UTS2: shared project-root sectors */
 #define FL_PLAIN_LO     FL_APP_HI                  /* persistent data reads as plaintext */
 #define FL_DATA_LO      0x00097000u                /* project metadata, patterns and user sounds */
 #define FL_DATA_HI      0x000E0000u

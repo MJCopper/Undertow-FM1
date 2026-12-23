@@ -7,12 +7,12 @@ static const uint8_t ED_BK_IDS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 19
                                       ,10, 11, 12, 13, 14, 15, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44
 #endif
 #if PS_ENABLED
-                                      ,45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92
+                                      ,45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107
 #endif
 };
 #define ED_BK_PROJECT(id) (((id) >= 2u && (id) <= 5u) || (PROJECT_SLOTS > 4u && (((id) >= 10u && (id) <= 15u) || ((id) >= 35u && (id) <= 44u))))
 static uint32_t ed_bk_slot(uint32_t id) { return id <= 5u ? id - 2u : id <= 15u ? id - 6u : id - 25u; }
-#define ED_BK_PATTERN_STORE(id) (PS_ENABLED && (id)>=45u && (id)<93u)
+#define ED_BK_PATTERN_STORE(id) (PS_ENABLED && (id)>=45u && (id)<45u+PS_RECORDS/4u)
 #define ED_BK_SAMPLE(id) (UNDERTOW_USER_SAMPLES && (id) == 32u)
 #define ED_BK_RESERVED(id) ((!UNDERTOW_USER_SAMPLES && (id) == 32u) || (id) == 33u || (id) == 34u)
 #define ED_BK_BANK(id) ((id) >= 16u && (id) < 32u)   /* (Undertow) the pattern bank's chunks */

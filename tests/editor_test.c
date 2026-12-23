@@ -17,6 +17,7 @@ static unsigned char host_samples[1][0x4000];
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+#include "ui_input_stubs.h"
 
 static uint32_t host_progress = 1, host_erases, host_writes;
 static uint8_t host_wire[4096];

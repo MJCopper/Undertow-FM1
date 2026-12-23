@@ -3,8 +3,9 @@
 #include "project_slots.h"
 /* Persistent storage on the SPI NOR.
  *
- * Every object has an A/B sector pair. A save goes to the copy that is not
- * the current one: erase the sector, program the payload pages (from offset
+ * Settings and user sounds have A/B sector pairs. On FM-1, projects and
+ * autosave share a journal; on SMK-37 they retain A/B pairs. A save picks
+ * a sector that is not the current copy, then programs payload pages (from offset
  * 256), then the 32-byte header at offset 0 LAST. The header is the commit
  * record (magic, seq, length, payload CRC, header CRC); on load the valid
  * copy with the newest seq wins (including wrap), so a write torn at any point leaves the
@@ -19,15 +20,11 @@
 #define ST_PAYLOAD_OFF 256u
 #define ST_PAYLOAD_MAX (ST_SECTOR - ST_PAYLOAD_OFF)
 
-/* flash map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): settings 0xFC000, projects
- * 0x97000..0x9EFFF, immutable pattern records in shared storage 0xA0000..0xBBFFF, projects E-T 0xBC000..0xDBFFF, user preset banks 0xDC000..0xDFFFF (upreset.c),
- * the user presets' FM6 patches (up_fm6.c, since 1.0.3): copy A 0x9F000, copy B 0xFE000; the autosave (project.c,
- * 1.2): A 0xE5000, B 0xE6000, above the OTA staging (0xE0000..0xE4FFF), in the margin the stock firmware's own update
- * stages into (only ever while the stock firmware runs: a later Undertow finds no valid copy and starts as without one).
- * Those two sectors held the FM6 patch bank of 1.0..1.0.2 (OBJ_FM6BANK, retired): both objects use the same pair,
- * told apart by the commit record's type. The bank is only read, once, to move its patches into the user presets
- * (up_fm6.c upf_boot); the first write of the new object goes to the sector that does not hold the bank's newest
- * copy (st_save_to), so a power cut never loses both. */
+/* flash map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): settings 0xFC000, project
+ * roots 0x97000..0x9EFFF and 0xBC000..0xCCFFF, pattern records 0xA0000..0xBBFFF and 0xCD000..0xDBFFF, user preset banks 0xDC000..0xDFFFF (upreset.c),
+ * the user presets' FM6 patches (up_fm6.c, since 1.0.3): copy A 0x9F000, copy B 0xFE000; two more root sectors
+ * at 0xE5000 and 0xE6000, above OTA staging (0xE0000..0xE4FFF); stock firmware updates may overwrite those two.
+ * The FM6 patch pair is also used by the retired FM6 bank, distinguished by commit-record type. */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
        OBJ_AUTOSAVE, OBJ_PROJECT4, OBJ_COUNT = OBJ_PROJECT4 + (PROJECT_SLOTS - 4u) };
 
@@ -92,6 +89,82 @@ _Static_assert(FL_PROJECT_EXT_LO == 0xBC000u && FL_PROJECT_EXT_HI == 0xDC000u &&
 static uint32_t proj_object(uint32_t slot) { return slot < 4u ? OBJ_PROJECT0 + slot : OBJ_PROJECT4 + slot - 4u; }
 static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4)));
 
+#if !BOARD_SMK37
+/* One root per sector. Twenty projects and autosave share the remaining
+ * sectors as rotating spare copies. Never erase a root's last valid copy. */
+#define ST_ROOT_COUNT 27u
+#define ST_ROOT_EXT_END 0x000CD000u
+static uint8_t st_root_cursor;
+
+static int st_is_root(unsigned obj)
+{
+    return (obj >= OBJ_PROJECT0 && obj < OBJ_UPRESET0) || obj >= OBJ_AUTOSAVE;
+}
+static uint32_t st_root_addr(unsigned i)
+{
+    if (i < 8u) return FL_DATA_LO + i * ST_SECTOR;
+    if (i < 25u) return FL_PROJECT_EXT_LO + (i - 8u) * ST_SECTOR;
+    return FL_AUTO_LO + (i - 25u) * ST_SECTOR;
+}
+static int st_root_head(unsigned i, st_hdr_t *h)
+{
+    if (st_read(st_root_addr(i), h, sizeof *h))
+        return -1;
+    return h->magic == ST_MAGIC &&
+           h->type < OBJ_COUNT && st_is_root(h->type) && h->slot == i &&
+           h->len <= ST_PAYLOAD_MAX && h->hcrc == st_crc32(h, sizeof *h - 4u);
+}
+static int st_root_newer(uint32_t seq, uint32_t old)
+{
+    return seq != old && seq - old < 0x80000000u;
+}
+static int st_root_current(unsigned obj, st_hdr_t *h)
+{
+    uint32_t tried = 0;
+    for (;;) {
+        int best = -1;
+        st_hdr_t candidate;
+        for (unsigned i = 0; i < ST_ROOT_COUNT; i++) {
+            if (tried >> i & 1u)
+                continue;
+            int valid = st_root_head(i, &candidate);
+            if (valid < 0)
+                return -2;
+            if (valid && candidate.type == obj &&
+                (best < 0 || st_root_newer(candidate.seq, h->seq))) {
+                best = (int)i;
+                *h = candidate;
+            }
+        }
+        if (best < 0) return -1;
+        if (st_read(st_root_addr((unsigned)best) + ST_PAYLOAD_OFF, st_buf, h->len))
+            return -2;
+        if (st_crc32(st_buf, h->len) == h->crc)
+            return best;
+        tried |= 1u << best;
+    }
+}
+static int st_root_destination(void)
+{
+    st_hdr_t h, newest;
+    for (unsigned turn = 0; turn < ST_ROOT_COUNT; turn++) {
+        unsigned i = (st_root_cursor + turn) % ST_ROOT_COUNT;
+        /* A header read failure is not an invitation to erase a sector. */
+        if (st_read(st_root_addr(i), &h, sizeof h)) return -1;
+        if (h.magic == ST_MAGIC && h.hcrc == st_crc32(&h, sizeof h - 4u)) {
+            int current = st_root_current(h.type, &newest);
+            if (current < -1)
+                return -1;
+            if (current < 0 || current == (int)i)
+                continue;
+        }
+        st_root_cursor = (uint8_t)((i + 1u) % ST_ROOT_COUNT);
+        return (int)i;
+    }
+    return -1;
+}
+#endif
+
 static int st_head(uint32_t obj, uint32_t copy, st_hdr_t *h)   /* commit record valid: 0 */
 {
     if (obj >= OBJ_COUNT || copy > 1u)
@@ -117,6 +190,9 @@ static int st_body(uint32_t obj, uint32_t copy, const st_hdr_t *h)   /* payload 
 static int st_current(uint32_t obj, st_hdr_t *h)
 {
     st_hdr_t a, b;
+#if !BOARD_SMK37
+    if (st_is_root(obj)) return st_root_current(obj, h);
+#endif
     int va = st_head(obj, 0, &a) == 0, vb = st_head(obj, 1, &b) == 0;
     if (vb && (!va || (b.seq != a.seq && b.seq - a.seq < 0x80000000u))) {
         if (st_body(obj, 1, &b) == 0) {
@@ -141,7 +217,12 @@ static int st_load(uint32_t obj, void *dst, uint32_t max)
 {
     uint32_t i;
     st_hdr_t h;
-    if (obj >= OBJ_COUNT || st_current(obj, &h) < 0 || h.len > max)
+    if (obj >= OBJ_COUNT)
+        return -1;
+    int current = st_current(obj, &h);
+    if (current < 0)
+        return current;
+    if (h.len > max)
         return -1;
     for (i = 0; i < h.len; i++)
         ((uint8_t *)dst)[i] = st_buf[i];
@@ -160,9 +241,23 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
     if (obj == OBJ_SETTINGS && len > ST_PAYLOAD_MAX - 256u) return -1;
 #endif
     cur = st_current(obj, &h);
+    if (cur < -1)
+        return cur;
+    if (cur >= 0 && h.len == len && (!len || !memcmp(st_buf, src, len)))
+        return 0;
     seq = cur < 0 ? 0u : h.seq;
+#if !BOARD_SMK37
+    int root = st_is_root(obj);
+    if (root) {
+        to = st_root_destination();
+        if (to < 0) return -1;
+        base = st_root_addr((unsigned)to);
+    } else
+#endif
+    {
     to = cur == 0 ? 1 : 0;                        /* write the other copy */
     base = st_sector(obj, (uint32_t)to);
+    }
     for (off = 0; off < len; off++)
         st_buf[off] = ((const uint8_t *)src)[off];    /* the driver wants RAM sources */
     if ((rc = st_erase(base)) != 0)
@@ -191,6 +286,13 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
     {   /* read back: a write-protected or failing part must not report SAVED */
         st_hdr_t chk;
         uint32_t c = (uint32_t)to;
+#if !BOARD_SMK37
+        if (root) {
+            if (st_root_head(c, &chk) != 1 || memcmp(&chk, &h, sizeof h) ||
+                st_read(base + ST_PAYLOAD_OFF, st_buf, h.len) || st_crc32(st_buf, h.len) != h.crc)
+                return -7;
+        } else
+#endif
         if (st_head(obj, c, &chk) || memcmp(&chk, &h, sizeof h) || st_body(obj, c, &chk))
             return -7;
     }
