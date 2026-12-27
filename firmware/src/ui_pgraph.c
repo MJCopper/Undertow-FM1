@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* (Undertow U5, V1) the page graphs for the pages that showed the output's scope (design/mock_u5.py, as the user picked
- * them): GLO's DELAY REVERB CHORUS GLOBAL, VOICE, VOICE 2, ANALOG's OSC and FLT, ARP and ARP 2 ((2.0, D 1A) ENV DEST's and
+/* (Undertow U5, V1) the page graphs for the pages that showed the output's scope: GLO's DELAY REVERB CHORUS GLOBAL, VOICE, VOICE 2, ANALOG's OSC and FLT, ARP and ARP 2 ((2.0, D 1A) ENV DEST's and
  * LFO DEST's went with their pages: MOD's grid).
  * Included by ui_graph.c; drawn on the panel's canvas from its top (cv_oy 0: y 0 .. 137), in the track's colour c.
  * Of the curves of a page the knob just turned's is the bright one (else the biggest amount's), the others MID, a

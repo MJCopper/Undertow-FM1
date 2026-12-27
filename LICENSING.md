@@ -150,10 +150,6 @@ Prophet-5, Sequential, Oberheim, Mutable Instruments, Plaits, Rings, Roland, TR-
 
 Undertow never enables the Bluetooth / Wi-Fi radio of the hardware.
 
-## Practice melody sources
-
-The current FM‑1 build has no Practice mode. In the legacy practice branch, see `docs/practice-songs.md` for the traditional melodies and public-domain transcriptions.
-
 ## USB MIDI host
 
 The optional FM-1 USB host build includes the MPL-2.0 USB host port from [felucca-bsp at c29b169](https://github.com/hugelton/felucca-bsp/tree/c29b16931fa017a0ec4ede14c96d4176b1fa294f), adapted from [Melodee](https://github.com/keremimo/melodee). Copyright (C) 2026 Adrien Tibi (Recursive Field Instruments) and Kerem Kilic (Ellic Studio). The upstream [NOTICE](https://github.com/hugelton/felucca-bsp/blob/c29b16931fa017a0ec4ede14c96d4176b1fa294f/NOTICE) records the original revisions and licensing permission. The covered files are `firmware/src/usb_host.c`, `firmware/src/usb_host_desc.h`, `firmware/hal/fm1_usb_host.h`, and `tests/usb_host_test.c`. Their licence is in `LICENSES/MPL-2.0.txt`.

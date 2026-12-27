@@ -384,7 +384,7 @@ static void page_go(int32_t d)
 }
 
 /* ------------------------------------------------ (Undertow 2.0, D) NOTES and FEEL --- */
-/* The user's step editing (design/mockups/v2_notes.png): the knobs edit the selection (ui.c nsel) as a unit. A run of
+/* The user's step editing: the knobs edit the selection (ui.c nsel) as a unit. A run of
  * turns of one knob is one undo, SAVE held puts it back (as STEP CLEARED's runs) */
 static void tl_undo_take(track_t *t, const char *name);
 static const char SN_PITCH[] = "PITCH", SN_MOVE[] = "MOVE", SN_LEN[] = "LENGTH", SN_VEL[] = "VELOCITY",
@@ -415,7 +415,7 @@ static void sel_taken(uint32_t i)                         /* step i (0 based) in
     ui_message(b);
 }
 
-/* (2.0, #25) NOTES' edits note by note (design/TIER_B.md), on a copy of the track's steps 1..LEN unfolded (ed_open):
+/* (2.0, #25) NOTES' edits note by note, on a copy of the track's steps 1..LEN unfolded (ed_open):
  * every TIE as the notes it holds, each tied, so a note is its start and one entry on each step it goes on, whatever
  * else is there. Folded back after (ed_close: a step not changed keeps its bytes; a changed one where the notes
  * sounding before all go on, and nothing else: a TIE again) and written back at once, the audio IRQ off. The copy is

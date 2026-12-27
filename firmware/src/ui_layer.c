@@ -538,7 +538,7 @@ static uint32_t glo_white(uint32_t k)
     return !key_black(k) && p < sizeof GLO_W ? GLO_W[p] : GW_NONE;
 }
 
-/* (2.0, D 1A, design/mockups/v2_mutes.png) the black keys 1..6 in GLO, FX and PERFORM: each track's MUTE, alike. A tap
+/* the black keys 1..6 in GLO, FX and PERFORM: each track's MUTE, alike. A tap
  * (let go within MENU's HOLD) toggles it, latched and saved: GLO's and FX's at once, PERFORM's at its LAUNCH point
  * (mute_switch); held, the track is cut while it is: FX's from the press (the ISR: perf_held), GLO's from the press,
  * PERFORM's once it is a hold (perf_cut). Each pass, before the layer's keys */
@@ -942,7 +942,7 @@ static void lcell(int32_t x, int32_t y, int32_t h, const char *note, uint32_t ic
     }
 }
 static void bnote(char *n, uint32_t t) { n[0] = B_NOTE[t]; n[1] = '#'; n[2] = 0; }
-/* (Undertow phase 6) the GLO and FX maps with six tracks (design/mock_p6.py glo, fx): cells 36 px wide, 3 apart from x 4
+/* (Undertow phase 6) the GLO and FX maps with six tracks: cells 36 px wide, 3 apart from x 4
  * (L6_X), on the rows of four tracks' maps. A SOLO: its key, the track's number big right of it, SOLO under them,
  * HOLD's corner; GLO's ALL FILL TAP under the SOLOs, two columns wide: the key and its icon, the word under them (M);
  * a MUTE: its key, the speaker, the track's number at the right */
@@ -1041,7 +1041,7 @@ static void layer_scl(void)                             /* KNOB 2's scales, 4 x 
         cv_text_in(x, y + CAP_IN(S, 25), LC_W, &AF_S, TP[P_SCALE].names[i], ink, fill);
     }
 }
-/* (Undertow) PERFORM, as the chosen mockup draws it (design/mock.py, B perform): a row per track, its number in its
+/* (Undertow) PERFORM: a row per track, its number in its
  * colour, its list's 16 entries A..P across as the white keys run (F3 = A .. G5 = P): one naming a pattern its letter,
  * an empty one a dot, the one the track is on a tile of the track's colour (DIM: muted), the one staged to come in
  * that tile's outline (it wins where both: the new one is the news); at the row's end M
@@ -1050,7 +1050,7 @@ static void layer_scl(void)                             /* KNOB 2's scales, 4 x 
  * the tracks SCN and the 16 scenes in the keys' order: a kept one its number in a box (TEXT while KEYS SCENE puts
  * them on the keys), the one recalled or stored last filled (outlined bright: still to come), an empty one a dot.
  * BLOCKS: on the black ground, as HOME's lanes; FLAT and LINE: on the panel, the band RAISE. (Phase 6) With six tracks
- * the rows of the four shown (ui.c trk_top), the scroll bar at x 238 over them (design/mock_p6.py perform) */
+ * the rows of the four shown (ui.c trk_top), the scroll bar at x 238 over them */
 #define PR_X(p) (17 + 13 * (int32_t)(p))              /* column p's tile, 12 wide (column 16: the MUTE's): x 17 .. 236 */
 #define PR_W 12
 #define PR_SIX (NTRK > 4)                             /* ((Undertow U3, N1) every track and the scenes: 7 rows, 17 px, 19
@@ -1417,7 +1417,7 @@ static void draw_layer(void)
 }
 
 /* (Undertow U5, A1; DESIGN.md: every SHIFT combo is on it) HOME held alone (ui.shift): what every control does on this
- * page, 4 rows of 3 cells under the page's cards, drawn as the layer maps (design/mock_u5.py): this page's own jobs
+ * page, 4 rows of 3 cells under the page's cards, drawn as the layer maps: this page's own jobs
  * TEXT, the ones the same everywhere MID, SHIFT's combos lit; the footer: LET GO: MENU and the page */
 typedef struct {
     const char *key, *job;

@@ -71,6 +71,17 @@ int main(void)
                  arp_seq_generate(t, source, a, AM_UP, 1) &&
                  a[0].note[0] == 60 && a[1].note[0] == 64 && a[2].note[0] == 67 &&
                  !memcmp(source, before, sizeof source));
+    /* A fifth above an octave must not precede the next octave's root. */
+    memcpy(b, source, sizeof b);
+    b[0].note[0] = 79;
+    b[2].note[0] = 72;
+    t->p[P_AOCT] = 2;
+    static const uint8_t ascending[] = {60,72,79,84,91};
+    ok = arp_seq_generate(t, b, a, AM_UP, 123);
+    for (i = 0; i < 16; i++)
+        ok &= a[i].note[0] == ascending[i % NELEM(ascending)];
+    bad += check("UP merges overlapping octave spans without jumps or duplicate roots",ok);
+    t->p[P_AOCT] = 1;
     t->p[P_ARATE] = 1;
     bad += check("ARP 1/8 writes successive events independent of track DIV",
                  arp_seq_generate(t, source, b, AM_UP, 1) &&
@@ -206,6 +217,8 @@ int main(void)
     bad += check("an empty pattern gets a scale-aware seed",
                  arp_seq_generate(t, source, a, AM_UP, 11) && a[0].n &&
                  scale_snap(t, a[0].note[0]) == a[0].note[0]);
+    bad += check("empty UP keeps its scale chord across seeds",
+                 arp_seq_generate(t, source, b, AM_UP, 98765) && !memcmp(a,b,sizeof a));
     t->eng_req = ENGI_DRUM;
     memcpy(a, source, sizeof a);
     bad += check("drum tracks cannot be generated",
@@ -480,7 +493,13 @@ int main(void)
     };
     for (i = 0; i < NELEM(edits); i++) {
         arp_seq_ui.row = edits[i].row;
-        if (i == 4) arp_seq_ui.amount = 0;
+        if (i == 4) {
+            unsigned before = arp_seq_ui.seed;
+            arp_seq_knob(2, -100);
+            bad += check("zero Mutate restores ordered notes without rerolling",
+                         !arp_seq_ui.amount && arp_seq_ui.seed == before &&
+                         !memcmp(eu_from, b, sizeof b));
+        }
         seed = (arp_seq_ui.seed + 0x9e3779b9u) | 1u;
         turn(edits[i].knob, 1);
         ok = arp_seq_generate(t, source, a, arp_seq_mode(), seed);

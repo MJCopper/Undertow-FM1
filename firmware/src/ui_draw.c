@@ -585,8 +585,7 @@ static int32_t foot_hint_r(const char *ti)
 /* (#22) HOME shows its lanes, which name every track's sound (ui_home.c); MENU > LARGE's tall cards (HOME
  * tapped on HOME) have none, so there the footer names the sound instead of HOLD [HOME] SHIFT (both force a redraw) */
 static int home_lanes(void) { return ui.home && !fr.on && large_kind() != LK_TALL; }
-/* (2.0, D 2A) what comes back, how (ret: 1 + RETURN) and OCT+ KEEP, side by side from the left (design/mockups/
- * v2_mutes.png): MOMENTARY's footer, FX's with its macros out, PERFORM's with a throw out (ui_layer.c draw_layer) */
+/* (2.0, D 2A) what comes back, how (ret: 1 + RETURN) and OCT+ KEEP, side by side from the left: MOMENTARY's footer, FX's with its macros out, PERFORM's with a throw out (ui_layer.c draw_layer) */
 static void ret_hints(uint32_t ret, int32_t y)
 {
     khint_t kh[2] = {{KC_LETGO, RET_SAY[(ret - 1u) % 3u]}, {KC_OCTUP, "KEEP"}};

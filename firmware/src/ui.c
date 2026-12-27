@@ -1342,7 +1342,7 @@ static int seq_is_empty(const track_t *t)
 /* (Undertow phase 6) the first of the four tracks a screen shows (HOME, SONG, PERFORM, MIXER, the GLO cards): T1..T4, or
  * with T5 or T6 selected the four ending at it */
 static uint32_t trk_top(void) { return song.sel > 3u ? song.sel - 3u : 0u; }
-/* .. its scroll bar (design/mock_p6.py vbar, hbar): 2 px, the track LINE, the four shown MID; up and down (x0, y0 ..
+/* .. its scroll bar: 2 px, the track LINE, the four shown MID; up and down (x0, y0 ..
  * y1) or across (x0 .. x1, y0) */
 static void trk_bar(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {

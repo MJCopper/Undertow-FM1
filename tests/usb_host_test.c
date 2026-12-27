@@ -4,9 +4,7 @@
  * Ported from Melodee; source revisions and MPL permission: see NOTICE. */
 /* USB MIDI host (chip/usb_host.c, usb_host_desc.h): the production code against a model of the SIE and of
  * what hangs on the cable. The model answers EP0 requests the way a keyboard, a hub and a mass-storage stick do,
- * so this tests the enumeration order, the hub handling, the packet filter and the fault paths. With
- * FELUCCA_USB_HOST_MSC the stick speaks bulk-only transport too (a CBW on bulk OUT, its data and CSW on bulk IN, over a
- * small disk image), with stalls, a slow device and a cable pulled. It does not test the controller: the register
+ * so this tests the enumeration order, the hub handling, the packet filter and the fault paths. The register
  * sequences come from the AC79 SDK's USB0 host code and need a bench. */
 #include <assert.h>
 #include <stdint.h>
@@ -17,12 +15,8 @@
 
 /* ------------------------------------------------------- the devices --- */
 enum { KBD, HUB, STICK, HID, SYN, NDEV };   /* SYN: a second MIDI device (the two-device tests) */
-/* a device the host does not run: the stick, unless the host takes sticks (FELUCCA_USB_HOST_MSC), then a HID keyboard */
-#if FELUCCA_USB_HOST_MSC
-#define UNSUP HID
-#else
+/* Mass storage is unsupported by the MIDI host. */
 #define UNSUP STICK
-#endif
 typedef struct {
     uint8_t addr, cfg, alt, present, in_default;
     uint8_t cls, mps0;
@@ -169,171 +163,6 @@ static int hub_port_dev(dev_t_ *h, uint32_t port)
     return port >= 1 && port <= h->ports ? (int)h->port_dev[port] - 1 : -1;
 }
 
-#if FELUCCA_USB_HOST_MSC
-/* ------------------------------------------------ the stick's transport --- */
-/* Bulk-only transport over a disk of BOT_BLOCKS blocks: a CBW arrives on bulk OUT; READ(10), READ CAPACITY(10) and
- * INQUIRY answer on bulk IN, WRITE(10) takes its blocks on bulk OUT, TEST UNIT READY has no data; each ends with a CSW.
- * An unknown command with data in stalls bulk IN (the host clears the halt, then reads a failed CSW). bot_delay: IN
- * requests NAKed before the data comes (a stick fetching from its flash). bot_stall_in: the next IN stalls. */
-#define BOT_BLOCKS 64u
-static uint8_t bot_img[BOT_BLOCKS * 512u];
-static uint8_t bot_data[512 * 4];                       /* a command's IN data (READ(10) reads from bot_img instead) */
-static const uint8_t *bot_src;
-static uint8_t *bot_dst;                                /* WRITE(10): where its OUT data goes */
-static uint32_t bot_len, bot_pos, bot_out_left, bot_tag, bot_status, bot_residue;
-static uint8_t bot_phase;                               /* 0 waiting for a CBW, 1 IN data, 2 OUT data, 3 the CSW */
-static uint8_t bot_csw[13];
-static uint32_t bot_cmds, bot_resets, bot_clears, bot_delay, bot_delay_set, bot_in_pkts;
-static uint8_t bot_stall_in, bot_halted_in, bot_halted_out, bot_bad_tag;
-
-static int bot_live(void) { return by_addr(common[0]) == &dev[STICK] && dev[STICK].cfg == 1; }
-static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
-
-static void bot_csw_make(void)
-{
-    uint32_t t = bot_bad_tag ? bot_tag + 1u : bot_tag;
-    bot_bad_tag = 0;
-    memcpy(bot_csw, "USBS", 4);
-    bot_csw[4] = (uint8_t)t, bot_csw[5] = (uint8_t)(t >> 8), bot_csw[6] = (uint8_t)(t >> 16), bot_csw[7] = (uint8_t)(t >> 24);
-    bot_csw[8] = (uint8_t)bot_residue, bot_csw[9] = (uint8_t)(bot_residue >> 8);
-    bot_csw[10] = bot_csw[11] = 0;
-    bot_csw[12] = (uint8_t)bot_status;
-    bot_phase = 3;
-    bot_src = bot_csw;
-    bot_len = 13;
-    bot_pos = 0;
-}
-
-static void bot_cbw(const uint8_t *b, uint32_t n)
-{
-    uint32_t want, lba, k;
-    const uint8_t *cb = b + 15;
-    assert(n == 31 && !memcmp(b, "USBC", 4));
-    bot_cmds++;
-    bot_tag = (uint32_t)b[4] | (uint32_t)b[5] << 8 | (uint32_t)b[6] << 16 | (uint32_t)b[7] << 24;
-    want = (uint32_t)b[8] | (uint32_t)b[9] << 8 | (uint32_t)b[10] << 16 | (uint32_t)b[11] << 24;
-    bot_status = bot_residue = 0;
-    bot_pos = 0;
-    bot_delay = bot_delay_set;
-    switch (cb[0]) {
-    case 0x28:                                          /* READ(10) */
-    case 0x2A:                                          /* WRITE(10) */
-        lba = be32(cb + 2);
-        k = (uint32_t)cb[7] << 8 | cb[8];
-        assert(want == k * 512u && (cb[0] == 0x28) == !!(b[12] & 0x80u));
-        if (lba + k > BOT_BLOCKS) {
-            bot_status = 1;
-            bot_residue = want;
-            if (cb[0] == 0x28) {                        /* none of the data: bulk IN halted, then a failed CSW */
-                bot_halted_in = 1;
-                bot_csw_make();
-                return;
-            }
-        }
-        if (cb[0] == 0x28) {
-            bot_src = bot_img + lba * 512u;
-            bot_len = want;
-            bot_phase = want ? 1 : 3;
-        } else {
-            bot_dst = bot_status ? 0 : bot_img + lba * 512u;
-            bot_out_left = want;
-            bot_phase = 2;
-        }
-        if (!want)
-            bot_csw_make();
-        return;
-    case 0x25:                                          /* READ CAPACITY(10) */
-        memset(bot_data, 0, 8);
-        bot_data[3] = BOT_BLOCKS - 1u;
-        bot_data[6] = 2;                                /* 512-byte blocks */
-        bot_src = bot_data;
-        bot_len = want < 8u ? want : 8u;
-        bot_residue = want - bot_len;
-        bot_phase = 1;
-        return;
-    case 0x12:                                          /* INQUIRY */
-        memset(bot_data, 0, 36);
-        bot_data[4] = 31;
-        memcpy(bot_data + 8, "TEST    STICK           1.00", 28);
-        bot_src = bot_data;
-        bot_len = want < 36u ? want : 36u;
-        bot_residue = want - bot_len;
-        bot_phase = 1;
-        return;
-    case 0x00:                                          /* TEST UNIT READY */
-        bot_csw_make();
-        return;
-    }
-    bot_status = 1;                                     /* not a command this stick knows */
-    bot_residue = want;
-    if (want && (b[12] & 0x80u))
-        bot_halted_in = 1;                              /* the data the host wants: none, the endpoint halted */
-    bot_csw_make();
-}
-
-static void bot_out(const uint8_t *b, uint32_t n)       /* a bulk OUT packet, ACKed */
-{
-    if (bot_phase == 2) {
-        assert(n <= bot_out_left);
-        if (bot_dst)
-            memcpy(bot_dst, b, n), bot_dst += n;
-        bot_out_left -= n;
-        if (!bot_out_left)
-            bot_csw_make();
-        return;
-    }
-    bot_cbw(b, n);
-}
-
-static void bot_in(void)                                /* an IN request pending on EP1: the next packet, if any */
-{
-    uint32_t n;
-    if (regs[1][20] & 1u || !(regs[1][20] & 0x20u))
-        return;
-    if (bus_dead) {
-        regs[1][20] = 0x04;
-        return;
-    }
-    if (bot_halted_in || bot_stall_in) {
-        bot_stall_in = 0;
-        bot_halted_in = 1;
-        regs[1][20] = 0x40;                             /* RxStall */
-        return;
-    }
-    if (bot_phase != 1 && bot_phase != 3)
-        return;                                         /* nothing owed: NAK */
-    if (bot_delay) {
-        bot_delay--;
-        return;
-    }
-    n = bot_len - bot_pos > 64u ? 64u : bot_len - bot_pos;
-    assert(ep_radr[1]);
-    memcpy(ep_radr[1], bot_src + bot_pos, n);
-    if (n == 64u)
-        memset((uint8_t *)ep_radr[1] + n, 0xDB, 4);     /* (the controller's DMA writes 4 bytes past a full packet) */
-    bot_pos += n;
-    bot_in_pkts++;
-    regs[1][22] = (uint8_t)n;
-    regs[1][23] = 0;
-    regs[1][20] = 1;
-    if (bot_pos >= bot_len) {
-        if (bot_phase == 1)
-            bot_csw_make();
-        else
-            bot_phase = 0;
-    }
-}
-
-static void bot_reset_req(void) { bot_resets++; bot_phase = 0; }
-static void bot_clear(uint16_t ep)
-{
-    bot_clears++;
-    if (ep & 0x80u)
-        bot_halted_in = 0;
-    else
-        bot_halted_out = 0;
-}
-#endif
 
 /* a SETUP packet to `d`: fill rsp, return 1 if answered, 0 if stalled */
 /* 0: d is the slow device behind its hub port and that port has not been reset often enough yet */
@@ -376,12 +205,6 @@ static int answer(dev_t_ *d, const uint8_t *s)
         } else {
             return 0;
         }
-#if FELUCCA_USB_HOST_MSC
-    } else if (rt == 0x21 && rq == 0xFF && d == &dev[STICK]) {   /* BULK-ONLY MASS STORAGE RESET */
-        bot_reset_req();
-    } else if (rt == 0x02 && rq == 1 && val == 0 && d == &dev[STICK]) {   /* CLEAR_FEATURE(ENDPOINT_HALT) */
-        bot_clear(idx);
-#endif
     } else if (rt == 0xA0 && rq == 6 && val == 0x2900 && d->ports) {
         uint8_t hd[9] = {9, 0x29, d->ports, 0, 0, 10, 0, 0, 0xFF};
         memcpy(rsp, hd, 9);
@@ -444,12 +267,6 @@ static void deliver_rx_ep(uint32_t ep)   /* an IN request is pending on EP1 / EP
         return;
     }
     d = by_addr(common[0]);
-#if FELUCCA_USB_HOST_MSC
-    if (ep == 1 && bot_live()) {
-        bot_in();
-        return;
-    }
-#endif
     if (d == &dev[KBD]) {
         q = rx_q; qn = rx_n; head = &rx_head; tail = &rx_tail;
     } else if (d == &dev[SYN]) {
@@ -529,21 +346,6 @@ static void mock_write(uint32_t r, uint32_t v)
     } else if ((index_reg == 1 || index_reg == 2) && r == 17) {
         if (v & 0x40u) tx_toggle_clears++;
         if (v & 1u) tx_faddr[index_reg] = common[0];
-#if FELUCCA_USB_HOST_MSC
-        if (index_reg == 1 && (v & 1u) && bot_live()) {   /* a bulk OUT packet to the stick: taken at once */
-            if (bus_dead) {
-                regs[1][17] = 3u;                       /* nobody ACKs it */
-                return;
-            }
-            if (bot_halted_out) {
-                regs[1][17] = 0x20u;                    /* RxStall */
-                return;
-            }
-            bot_out(ep_tadr[1], ep_cnt[1]);
-            regs[1][17] = 0;
-            return;
-        }
-#endif
         regs[index_reg][17] = v & 1u ? 3u : 0u;       /* TXPKTRDY/FIFONotEmpty until an explicit ACK */
     } else if ((index_reg == 1 || index_reg == 2) && r == 20) {
         if (v == 0x20) {
@@ -567,10 +369,6 @@ static void deliver_rx(void);
 static uint32_t mock_dt(void)
 {
     uint32_t r = last_read;
-#if FELUCCA_USB_HOST_MSC
-    if (index_reg == 1 && r == 20 && bot_live())
-        deliver_rx();                                   /* (the stick answers a request the host is still making) */
-#endif
     if (r == 15)
         return devctl_ls ? 0x20u : 0x40u;
     if (r == 12 || r == 13) {                           /* FRAME1, FRAME2: on by one a read once frames go out */

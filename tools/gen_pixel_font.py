@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""(Undertow) THEME CRYPT's pixel faces (run by tools/build.py generate()): one 5 x 7 glyph set of our own (as
-design/mock_crypt.py drew it), as the firmware's antialiased faces are laid out (src/gfx.c aafont_t; every pixel
+"""(Undertow) THEME CRYPT's pixel faces (run by tools/build.py generate()): one 5 x 7 glyph set of our own, as the firmware's antialiased faces are laid out (src/gfx.c aafont_t; every pixel
 either off or full, so no blend shows), so the text code draws them as it draws Barlow:
 
   S  the glyphs 1x              labels, small text (32 .. 96: lower case folds to capitals; the extras)

@@ -698,7 +698,7 @@ static void drum(uint32_t kit)
 static void eng(uint32_t e) { set_engine_of(TSEL, e); }
 /* (Undertow phase 5) track k's steps saved into its entry e as a pattern of their own (the pattern it was on untouched) */
 static void keep_as(uint32_t k, uint32_t e) { trk_pid[k] = 0; bank_put(k, e, 0); }
-/* .. the pool mockup's (design/mock_p5.py pool): those patterns kept (LEN 16), each named by as many entries as it
+/* .. the pool mockup's: those patterns kept (LEN 16), each named by as many entries as it
  * says (the lists in order: no track on one), 23 picked (nothing uses it) */
 static void pool_lists(void)
 {
@@ -717,8 +717,8 @@ static void pool_lists(void)
     }
     ui.bslot = 22;
 }
-/* .. the SONG mockup's lists (design/mock_p5.py LISTS): the entries' patterns and repeats, the entry each track is on,
- * T2 selected, its C picked; patterns 01 .. 21 in the pool (COPY's new one: 22), (phase 6, design/mock_p6.py LISTS)
+/* .. the SONG mockup's lists: the entries' patterns and repeats, the entry each track is on,
+ * T2 selected, its C picked; patterns 01 .. 21 in the pool (COPY's new one: 22),
  * T5's and T6's 17 .. 21; playing: each track's next staged */
 static void song_lists(int playing)
 {
@@ -1136,7 +1136,7 @@ static void setup(int s)
         trk[2].p[P_MUTE] = 1; trk[3].p[P_MUTE] = 1; song.rec = 2u | 8u; trk[0].peak = 9000;
         break;
     case S_SIX_MIXER:                            /* ((Undertow phase 6) the same, the last track but one selected with */
-        go_page(GR_TRK);                         /* T1's mix: design/mock_p6.py mixer, mixer_large) */
+        go_page(GR_TRK);                         /* T1 mixer */
         trk[0].p[P_LEVEL] = 100; trk[1].p[P_LEVEL] = 84; trk[2].p[P_LEVEL] = 64; trk[3].p[P_LEVEL] = 110;
         trk[1].p[P_PAN] = 24; trk[3].p[P_PAN] = -4; trk[1].p[P_REV] = 80;
         trk[2].p[P_MUTE] = 1; trk[3].p[P_MUTE] = 1; song.rec = 2u | 8u;
@@ -1177,7 +1177,7 @@ static void setup(int s)
     case S_CHORD_OFF: go_title("CHORD"); break;
     case S_CHORD_KIT: eng(ENGI_DRUM); TSEL->p[P_CHRD] = CH_DIA3; go_title("CHORD"); break;
     case S_ARP: go_title("ARP"); break;
-    case S_MOD_GRID:                                 /* (2.0, D 1A) MOD as design/mockups/v2_mod.png 1A: LFO DEST's and
+    case S_MOD_GRID:                                 /* MOD grid: LFO DEST's and
                                                       * ENV DEST's amounts in the grid, the matrix's two slots, LFO to
                                                       * CUT picked and its AMOUNT just turned */
         TSEL->p[P_LD_PIT] = 6; TSEL->p[P_LD_FLT] = 29; TSEL->p[P_LD_AMP] = 25; TSEL->p[P_ED_PIT] = -8;
@@ -1342,7 +1342,7 @@ static void setup(int s)
         break;
     case S_SONG_CHAIN:                              /* ((2.0, #44) T2's C on CHAIN into D (the join sheet's); A and B on */
     case S_SONG_CHAIN3:                             /* CHAIN, C 2x (3A's): KNOB 3 just turned; ((the chain sheet's A, */
-    case S_SONG_CHAINS:                             /* design/mock_v2_chainmark.py) its screen: T1's A-B and C-D side by */
+    case S_SONG_CHAINS:                             /* Song chains: T1's A-B and C-D side by */
     case S_SONG_CHAIN_COPY:                         /* side, T4's C-E too; KNOB 2 on COPY+: A-C's copies to F-H) */
         song_lists(0);
         go_page(GR_SONG);
@@ -1378,7 +1378,7 @@ static void setup(int s)
         trk_pid[0] = 2;
         break;
     }
-    case S_LANE_MIX:                                /* ((2.0, #36, 1A) LANE MIX as the mockup's (design/mock_v2_feats.py): */
+    case S_LANE_MIX:                                /* LANE MIX: */
     case S_LANE_MIX_DX: {                           /* the kit spread out, SD picked, its PAN turned; DRUM-X on T6 */
         static const int8_t PANS[8] = {0, -20, 12, -36, -48, 40, 24, 0};
         uint32_t i;
@@ -1495,7 +1495,7 @@ static void setup(int s)
         go_page(GR_FEEL); cursor_set(4); ui.hot_col = 0; ui.hot_t = 30;
         break;
     }
-    /* (Undertow phase 6) the screens of design/mock_p6.py: the last track but one selected (with six T5: the four shown
+    /* (Undertow phase 6) six-track screens: the last track but one selected (with six T5: the four shown
      * T2..T5, the scroll bar's thumb one down) */
     case S_SIX_HOME: song.octave = 2; song.rec = 1; usb.config = 1; sel_set(NTRK - 2u); break;
     case S_SIX_SONG:                                /* (SEQ > SONG playing, SONG ON: entry B picked) */
@@ -1516,7 +1516,7 @@ static void setup(int s)
         }
         break;
     case S_FM_TONE:                                 /* (FM6 LAB) EDIT > OPERATOR and ALL OPS as the mockup's */
-    case S_FM_ENV:                                  /* (design/mock_fm6.py, D): TINE EP's OP4 (TONE, OUTPUT turned; */
+    case S_FM_ENV:                                  /* TINE EP's OP4 (TONE, OUTPUT turned; */
     case S_FM_KEYS:                                 /* ENV 1, RATE 2 turned); OP2 softer up the keys (R DEPTH 40 */
     case S_FM_ALGO:                                 /* -LIN); ALGO with OP4 picked; BRASS's pitch envelope (PITCH 1) */
     case S_FM_PITCH:                                /* and its LFO (FADE); INIT's bare sine */
@@ -1545,7 +1545,7 @@ static void setup(int s)
         break;
     }
     case S_DX_SOUND:                                /* (Undertow phase 8) EDIT > SOUND, DRUM-X's sheet on track 6 as the */
-    case S_DX_SOUND2:                               /* mockup's (design/mock_p8.py): the snare, its PTCH B turned; its */
+    case S_DX_SOUND2:                               /* the snare, its PTCH B turned; its */
     case S_DX_SOUND3:                               /* switches, WAVE turned; the kick's COLR LEVL DRV (DRV ON, PMOD LONG) */
         sel_set(NTRK - 1u);
         eng(ENGI_DRUM); apply_preset_to(TSEL, DRUM_PDX);
@@ -1573,7 +1573,7 @@ static void setup(int s)
         break;
     case S_PERF_LAYER:                              /* (Undertow) PERFORM: A F P kept (P 64 steps), C playing (saved */
     case S_SIX_PERF:                                /* last), F staged for the next bar. ((phase 6) six_perform: the */
-        song.playing = 0;                           /* last track but one selected, as design/mock_p6.py perform) */
+        song.playing = 0;                           /* last track but one selected */
         keep_as(0, 0); keep_as(0, 5);
         TSEL->p[P_SLEN] = 64; keep_as(0, 15); TSEL->p[P_SLEN] = 16;
         keep_as(0, 2);
@@ -1643,7 +1643,7 @@ static void setup(int s)
      * held, too long at that tempo (it and REVERSE dimmed) */
     case S_FX_PEEK: go_title("ENV"); ui.layer = LAYER_FX; break;
     case S_FX_HELD:                                 /* ((2.0, D 2A) the macros turned with FX held: they come back, the
-                                                     * footer says how, as design/mockups/v2_mutes.png m2a) */
+                                                     * footer says how */
         go_home(); ui.layer = LAYER_FX;
         perf_held = perf_act = PF_BIT(PF_R16) | PF_BIT(PF_LPF) | PF_BIT(PF_M1 + 1);
         (void)mom_hold(&perf_k[0], 0); (void)mom_hold(&perf_k[1], 0); (void)mom_hold(&perf_k[3], 0);
@@ -1680,7 +1680,7 @@ static void setup(int s)
         break;
     case S_GLO_EXT: go_home(); ui.layer = LAYER_GLO; song.g[G_CLOCK] = 1; trk[0].p[P_MUTE] = trk[3].p[P_MUTE] = 1; break;
     case S_SIX_GLO:                                 /* ((Undertow phase 6) GLO held, the last track but one selected and */
-        go_home(); ui.layer = LAYER_GLO; sel_set(NTRK - 2u);   /* its SOLO held, T2 and T4 muted: design/mock_p6.py */
+        go_home(); ui.layer = LAYER_GLO; sel_set(NTRK - 2u);   /* its SOLO held, T2 and T4 muted */
         trk[1].p[P_MUTE] = trk[3].p[P_MUTE] = 1; perf_solo = (uint8_t)(1u << (NTRK - 2u));    /* glo) */
         break;
     case S_SCL_PEEK: go_title("ENV"); ui.layer = LAYER_SCL; break;
@@ -1743,7 +1743,7 @@ static void setup(int s)
         song.playing = 0; project_save(1); song.g[G_SLOT] = 2; go_page(GR_SLOTS); ui.msg_t = 0;
         ui.confirm = s == S_CONFIRM_CLEAR_SONG ? CF_CLEAR_SONG : CF_CLEAR_TRKS; ui.confirm_trk = 1;
         break;
-    /* (Undertow 2.0, D: design/mockups/v2_notes.png) ROLL_CHORDS' chords: NOTES with steps 5..8 selected (SHIFT + PRESETS,
+    /* ROLL_CHORDS' chords: NOTES with steps 5..8 selected (SHIFT + PRESETS,
      * PITCH just turned); the chord on 5 with its C4 picked (its key lit); FEEL over 5..8, 5 and 7 at 1:2 (CHANCE turned) */
     case S_NOTES_RANGE: case S_NOTES_PICK: case S_FEEL_RANGE:
         roll_scene(S_ROLL_CHORDS);
@@ -1773,7 +1773,7 @@ static void setup(int s)
         ui.hot_t = 0;
         break;
     }
-    case S_MOMENTARY:                               /* ((2.0, D 2A) design/mockups/v2_mutes.png m2a: LFO held, CUTOFF
+    case S_MOMENTARY:                               /* Momentary control: LFO held, CUTOFF
                                                      * turned on EDIT 2: MOMENTARY said, its footer LET GO / OCT+ KEEP) */
         TSEL->p[P_E5] = 100;
         go_title("EDIT 2");
@@ -2343,7 +2343,7 @@ int main(int argc, char **argv)
     {   /* (Undertow #27) THEME CUSTOM: every screen in a set of the user's (a dusk: slate, warm white, orange, mint; the six
          * tracks' own), stored and in use as the editor's COLORS leaves it, in each look's faces and widgets, linted;
          * OUTDIR/ppm/CUSTOM_<look>_<screen>.ppm. MENU > PLAYHEAD LINE: HOME without CRYPT's torch, NEON's car, QUARK's
-         * collision, PHLINE_<palette>_<screen>.ppm (design/mock_c27.py) */
+         * collision, PHLINE_<palette>_<screen>.ppm */
         static const uint16_t CC[11] = {RGB(16, 24, 32), RGB(28, 40, 54), RGB(242, 232, 216), RGB(255, 154, 60),
                                         RGB(127, 224, 200), RGB(255, 107, 107), RGB(255, 209, 102), RGB(6, 214, 160),
                                         RGB(76, 201, 240), RGB(199, 125, 255), RGB(244, 162, 97)};

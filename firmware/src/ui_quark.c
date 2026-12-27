@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* (Undertow Q2) THEME QUARK's widgets (design/mock_quark.py, A COLLIDER, the user's pick): a detector's event display. The
+/* (Undertow Q2) THEME QUARK's widgets: a detector's event display. The
  * cards the periodic table's cells (bracket corners, an energy-level gauge), dotted rules, nuclei and their orbitals,
  * particle tracks curling in the field, collisions, the radiation sign on what can't be undone; the tracks the colour
  * charges. Our own drawings, on the canvas (cv_*) when UI_QUARK_ART; Undertow's Barlow faces. Included by ui_graph.c. */

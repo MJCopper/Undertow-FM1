@@ -193,7 +193,7 @@ enum { DM_MONO, DM_STEREO, DM_PING };   /* G_DMODE */
  * P_LEVEL.. in order and the last 8 are P_E0..P_E7; the parameters a store does not have take def[]
  * (user presets, projects of formats 1 and 2) */
 
-/* (Undertow 2.0, Tier B: design/TIER_B.md 4) stored parameter ids (SID): a parameter's number in a record, fixed for good.
+/* (Undertow storage) stored parameter ids (SID): a parameter's number in a record, fixed for good.
  * One added later takes the next free number wherever it goes in the enum; one removed keeps its own, retired; 0..254.
  * 2.0's first records had the P_* positions (P_LEVEL 0 .. P_E7 134). (#36) The lane pans came before P_E0 (P_LPAN0 127):
  * their SIDs are the next free, 135..142, and the engine values keep 127..134. (2.1) Every parameter since, before P_E0
@@ -466,7 +466,7 @@ typedef struct {                 /* acid-style step: up to 4 notes (POLY), time,
 #define NUDGE_MAX 31
 /* (Undertow 2.0, #25) per-note ties: bit k, note[k] goes on from the step before (seq.c: no note-on, no release; a tie never
  * starts a note). In acc on a step without lane hits (acc is the hits' accents; without hits it was always 0), so
- * step_t keeps its 13 bytes; a step with hits has none (design/TIER_B.md). A TIE step still holds everything */
+ * step_t keeps its 13 bytes; a step with hits has none. A TIE step still holds everything */
 static uint32_t step_ties(const step_t *s) { return s->hit ? 0u : s->acc & 15u & ((1u << (s->n & 7u)) - 1u); }
 /* (Undertow) n steps' NUDGE as a stored plane: 6 bits each, two's complement (a plane of 0s: every step on the grid), 4
  * steps in 3 bytes (n a multiple of 4). Projects (project.c SKF1) and user patterns (upreset.c) */

@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * (Undertow, modified 2026-10-10) after ui_dx.c of JIANT FM by juanjiant-bit, https://github.com/juanjiant-bit/JIANT
  * (GPL-3.0-only, at 9d1c453): its follow of the keys and the mode's names; (phase 8, 2026-10-11) the page is Undertow's
- * own: the sound sheet (design/mock_p8.py, direction 2, chosen by the user). */
+ * own: the sound sheet. */
 /* EDIT > SOUND on a DRUM-X track (ui.c page_visible): one sound of the track's kit (drumx_voice.c dx_kits, one per
  * track: project.c SKF5), all of it on one sheet. Included by ui_input.c.
  *   The sound: a key struck on the track, or PRESETS (BD .. CB, the ends where they are; ui_input.c presets_turn).

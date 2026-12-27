@@ -316,7 +316,7 @@ static void arp_seq_build(int reroll, unsigned when)
         ui_message("ARP GENERATION FAILED");
         return;
     }
-    if (!reset) {
+    if (!reset && arp_seq_ui.amount) {
         for (unsigned i=0; i<arp_preview.len; i++) {
             memcpy(arp_live.pitches[i],arp_live.work[i].note,4);
             arp_live.pitches[i][4]=arp_live.work[i].n;
@@ -414,8 +414,14 @@ static void arp_seq_knob(uint32_t k, int32_t s)
     } else if (k == 1u) {
         arp_seq_reroll();
     } else if (k == 2u) {
+        unsigned previous = arp_seq_ui.amount;
         arp_seq_ui.amount = (uint8_t)clamp((int32_t)arp_seq_ui.amount + s, 0, 100);
         arp_live.ready = 0;
+        if (previous && !arp_seq_ui.amount && arp_seq_valid()) {
+            /* Restore the original ordering without rerolling the seed. */
+            for (unsigned i = 0; i < NSTEP; i++) arp_live.order[i] = i;
+            arp_seq_refresh();
+        }
         ui.force = 1;
     } else if (arp_seq_valid()) {
         arp_copy_latest();

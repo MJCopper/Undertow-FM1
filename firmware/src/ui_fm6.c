@@ -10,7 +10,7 @@
  *   A knob edits a copy of the patch: fm6_set_patch (the audio ISR's copy follows), fm6_adopt (SLOT: OWN, or the
  *   factory patch it now is). ALGO and FEEDBACK show what plays (EDIT 1's ALGO and FEEDBACK on the patch) and turning
  *   them puts that in the patch, the macro back to neutral. OKS is not here: the engine never reads it.
- * The panel (design/mock_fm6.py, direction D, the user's pick; after an idea in a video by Floyd Steinberg, drawn our
+ * The panel (after an idea in a video by Floyd Steinberg, drawn our
  * own way): the operators' envelopes as the engine runs them (fm6_op_env_init, the macros through fm6_macro), each as
  * straight segments between its breakpoints on a log time axis (the held note, then its release); the modulators
  * thin in their own colours (the palette's six), each carrier thick and shaded along its length from cool (a sine) to

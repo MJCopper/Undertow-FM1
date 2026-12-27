@@ -13,7 +13,7 @@ python3 tests/layers_test.py
 python3 tests/runtime_report_test.py
 python3 tools/bundle_editor.py --check
 "${PYTHON:-python3}" tests/branding_assets_test.py
-for test in scheduler scheduler_ui storage shared_reset upreset user_journal preset_poly settings input text_ref midi_uart persistence backup project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding dualcore_recovery runtime_optimization runtime_protocol flt_pole feat13 ui ui_rows preset_browser audio dsp_precision fmini_cache engine_paths engine_optimization stereo resynth engine_pool mb synth fmini midi_control usb_host_midi midi_out ties arp_rec arp_seq; do
+for test in scheduler scheduler_ui storage shared_reset upreset user_journal preset_poly settings input text_ref midi_uart persistence backup project_slots project_owned project_ui bank editor generative generative_graph generative_mute generative_cue_keys generative_impact generative_build generative_drop generative_dynamics generative_melody generative_space generative_clear generative_transport generative_session generative_timer velocity_continuity generative_accel generative_percent branding theme dualcore_recovery runtime_optimization runtime_protocol flt_pole feat13 ui ui_rows preset_browser audio dsp_precision fmini_cache engine_paths engine_optimization stereo resynth engine_pool mb synth fmini midi_control usb_host_midi midi_out ties arp_rec arp_seq; do
     echo "== $test"
     $CC -o "$OUT/${test}_test" "tests/${test}_test.c" -lm
     "$OUT/${test}_test"
@@ -86,6 +86,7 @@ echo "== loader"
 $CC -o "$OUT/ldr_test" tests/ldr_test.c
 "$OUT/ldr_test" "$(python3 tools/current_firmware.py)"
 if [ "${EXTENDED:-0}" = 1 ]; then
+    sh tests/preset_levels_test.sh
     FV=$(sed -n 's/^#define UNDERTOW_VERSION "\([^"]*\)".*/\1/p' firmware/src/undertow.c)
     $CC "-DUNDERTOW_VERSION=\"$FV\"" '-D__DATE__="Jan  1 2026"' -o "$OUT/ui_render" tests/ui_render.c -lm
     mkdir -p build/ui_new/ppm build/ui_slot

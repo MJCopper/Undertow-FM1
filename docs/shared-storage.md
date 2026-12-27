@@ -10,7 +10,7 @@ The previous fixed layout had 192 pattern records (188 after the four-record cle
 
 On an empty journal, cleanup root discovery reads 26 headers. Actual boot and save times require device measurement.
 
-`node tools/storage_pattern_probe.mjs` measures the pattern codec against the bundled portable projects. In the current 20-project collection, its 128 distinct 888-byte records encode to 207–458 bytes, with a 243-byte median; all fit in one unit. Dense records fall back to two units. Results are not a capacity guarantee.
+`node tools/storage_pattern_probe.mjs` measures the pattern codec against the bundled portable projects. In the current 20-project collection, its 208 distinct 888-byte records encode to 207–458 bytes, with a 243-byte median; all fit in one unit. Dense records fall back to two units. Results are not a capacity guarantee.
 
 The host `tests/descdump.c` reports that all 192 FMINI factory presets have no optional overrides; all 127 SYNTH presets have three or four. Optional overrides now live separately from the fixed preset records. The target FMINI and SYNTH tables decreased from 6,144 to 5,376 bytes and from 4,064 to 3,556 bytes respectively; separate override data offsets some of that saving. The project compatibility signature still hashes the original four-entry representation. FMINI's engine table keeps only the 192 selectable patches and packs their used fields into 16 bytes each, down from 200 patches with a 32-byte stride; the retained data and rendered audio are checked against the original.
 

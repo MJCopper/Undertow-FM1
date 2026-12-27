@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host cost and PCM comparisons. Host times are not FM-1 deadlines. */
+/* Keep the pre-calibration engine PCM reference independent of mix trims. */
+#define UNDERTOW_UNTRIMMED_PROBE 1
 #define C1_ON() 1
 #define C1_RUN(fn, arg) ((fn)(arg), 1)
 #define C1_WAIT() 0

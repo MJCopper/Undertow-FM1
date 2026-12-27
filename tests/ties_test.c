@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* (Undertow 2.0, #25) per-note ties (design/TIER_B.md, piece 1 step 2): the sequencer (seq.c seq_step, seq_gate_end) and
+/* (Undertow 2.0, #25) per-note ties: the sequencer (seq.c seq_step, seq_gate_end) and
  * the record (project.c step_put9 / step_get9, bank.c bk_pack_raw), on the real sources with tests/ui_test.c's stubs:
  *   OVERLAP  C4 held four steps by per-note ties (steps 2..4 list it tied), E4 starting on step 3: C4 one note-on,
  *            never retriggered, sounding to the end of step 4 as a TIE chain's note does; E4 one note-on, ended at

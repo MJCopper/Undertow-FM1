@@ -71,8 +71,7 @@ and a power cut mid-write, the calibration checked byte for byte after each; 2.0
 (2026-10-24). Known in 2.0: an update loader started cold (by switching on after a power cut mid-write) is still reset
 by the watchdog about 40 to 45 s into each run, though its flash now runs at the app's speed; the installer resumes it
 until the write finishes. Its start record (below) names the reset. The sustain pedal's hold is tested on the host
-only. The controls beyond the FM-1's (pads, faders, wheels, outer keys, the extra buttons, the pad colours)
-follow the directions picked from the mockups in [design/SMK37_UX.md](design/SMK37_UX.md).
+only.
 
 The SMK-37 Pro has the FM-1's chip (JieLi AC791N), audio path and 240 x 240 screen. Only the panel wiring and the flash
 map differ: 37 velocity keys, 16 RGB pads, 8 endless knobs, 4 faders, two wheels, 18 buttons, and no LEDs under the
@@ -251,13 +250,9 @@ Rules the layout keeps:
   reading Undertow's data as its own.
 - Projects saved on an SMK stay on it: the layouts differ, so no flash image moves between an FM-1 and an SMK.
 
-## The controls: what was picked
+## Control verification
 
-On 2026-10-19 every recommendation in [design/SMK37_UX.md](design/SMK37_UX.md) was picked: pads C (always a grid),
-pad colours A (as the screen's tiles), faders A (a mixer), wheels A (as MIDI in), outer keys A (more range), extra
-buttons A (KNOB BANK as SHIFT, < > the entries), button LEDs A (on or off), and the recommended answers to its
-questions 8 to 17. "What the build has", above, describes each one as built. `tests/smk_ui_test.c` covers them on the
-host.
+`tests/smk_ui_test.c` covers the pad grid, faders, wheels, outer keys, extra buttons and LEDs on the host.
 
 Left for the unit, because the host can't show them:
 - the pads' brightness and colours in daylight, and whether the playing step reads well without a ring;

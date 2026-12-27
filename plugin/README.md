@@ -7,7 +7,7 @@ Software by MCopper.
 The FM-1 on undertow firmware, in your DAW. Each instance of the plugin is one FM-1 track:
 
 - **The editor inside the plugin window.** It is the web editor (`web/editor.html`), built in. Everything it does
-  works here too: sounds, the sequencer, the song, the mixer, Practice lessons, backups, and the FM-1's screen live in the
+  works here too: sounds, the sequencer, the song, the mixer, backups, and the FM-1's screen live in the
   **Mirror** tab. It needs no browser and no WebMIDI; it talks through the plugin. (The editor's **Screen** tab, which
   restarts the FM-1 when it starts, is left out of the plugin, so a DAW session never restarts the unit.)
 - **Automatable parameters.** All of the track's parameters (about 160, STACK and SYNTH's FILTER 2 among them) are
@@ -146,6 +146,5 @@ ctest --test-dir build/plugin -C Release     # the link (a fake FM-1) and CAPTUR
 - **After a parameter is added to the firmware,** regenerate `plugin/src/gen/params.h` with
   `plugin/tools/gen_params.py` (see its header). The host tests check that it matches the firmware.
 
-The build needs Python 3 to bundle the maintained editor modules into the embedded HTML. MIDI practice conversion
-and current backups work inside the plugin without a separate converter or WebAssembly dependency. Flash storage
+The build needs Python 3 to bundle the maintained editor modules into the embedded HTML. Backups work inside the plugin without a WebAssembly dependency. Flash storage
 requests retain the device queue for up to 30 seconds; normal parameter requests keep their short timeout.

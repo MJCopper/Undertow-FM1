@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* (Undertow C3) THEME CRYPT's widgets (design/mock_crypt.py, B TORCHLIT, the user's pick): stone where BLOCKS lays a flat
+/* (Undertow C3) THEME CRYPT's widgets: stone where BLOCKS lays a flat
  * tile, the ASCII double frame, and its sprites, our own pixel drawings: the skull (a muted track's crossed), the
  * torch, a sword's hilt (the cards' gauges are swords), the blood drop (REC). Drawn on the canvas (cv_*) when
  * UI_CRYPT_ART; with any other THEME BLOCKS draws as before. Included by ui_blocks.c. */
@@ -130,7 +130,7 @@ static void cr_stroke(int32_t xa, int32_t ya, int32_t xb, int32_t yb, uint16_t c
         cv_rect(xa + dx * k / n, ya + dy * k / n, 2, 2, c);
 }
 
-/* a curve as ASCII art (design/mock_u5.py's): a level a character column (lv[i]: the grid line from the top, cells
+/* a curve as ASCII art: a level a character column (lv[i]: the grid line from the top, cells
  * cw x ch from (x0, y0)), joined cell by cell: _ where it holds, / or \ where it moves a line or two, _| or |_ where it
  * jumps (a saw's or a square's edge) */
 static void cr_art(int32_t x0, int32_t y0, int32_t cw, int32_t ch, const uint8_t *lv, uint32_t n, uint16_t c)

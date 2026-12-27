@@ -201,8 +201,6 @@ const LEARN = {"chapters": {"first-beat":{"dur":146.5,"poster":true},"find-your-
   "projects/delete": {"t":54.3,"ctrl":{"PLAY":"press","KNOB2":"turn","OCT+":"press"}},
   "projects/backup": {"t":60.5,"ctrl":{"OCT-":"press","PLAY":"press"}},
   "settings/menu": {"t":4,"ctrl":{"PLAY":"press","HOME":"hold","ALGORITHM":"turn","PRESETS":"turn"}},
-  "settings/theme": {"t":15,"ctrl":{"KNOB1":"turn"}},
-  "settings/every-screen": {"t":25.5,"ctrl":{"HOME":"press","GLO":"press","ENV":"press"}},
   "settings/large": {"t":36.5,"ctrl":{"HOME":"hold","KNOB1":"turn","PRESETS":"turn"}},
   "settings/leds": {"t":48,"ctrl":{"HOME":"hold","KNOB1":"turn","PRESETS":"turn"}},
   "settings/control": {"t":61.5,"ctrl":{"ALGORITHM":"turn","PRESETS":"turn","KNOB1":"turn","KEY4":"press","KEY7":"press","KEY11":"press"}},

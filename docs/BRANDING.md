@@ -36,9 +36,7 @@ are **PULSE** and **PULSE+**. Keep their stable numeric IDs and preserve histori
 editor uses them to recognise older firmware. Record upstream instrument references in the credits and
 [licensing notes](../LICENSING.md).
 
-Include the sound attribution for the files in each release. The current BREAK and FUNK source recordings come
-from [the drum loop generator](../tools/gen_breaks.py). The licensing notes link to the historical attribution
-for the 1.3 and 1.4 source tags.
+Include the sound credits and licence files with each firmware release.
 
 ## Product name and artwork
 
@@ -53,6 +51,4 @@ Check source branding and generated filenames with:
 python3 tools/check_branding.py --build
 ```
 
-Historical build caches should be archived outside the repository rather than
-renamed as current firmware. Keep the `build/projects/` groove files when
-creating a clean build directory.
+Keep generated firmware in `build/` and portable groove projects in [projects](../projects/).

@@ -39,6 +39,11 @@ for p in ROOT.rglob('*'):
         for value in STABLE:s=s.replace(value,'')
         if name in ALIASES:
             s=re.sub(r'(?i)(?:felucca|skiff)(?=[|"\x27])','',s)
+        # Source attribution in the Hub sound declaration and the MPL port header.
+        if name == 'fmhub.json' and s.lstrip().startswith('"sounds":'):
+            s=s.replace('Felucca drum voices','')
+        if name == 'firmware/hal/fm1_usb_host.h' and s.startswith(' * Host PHY setup from '):
+            s=s.replace('felucca-bsp','')
         if name == 'tests/usb_string_test.c':
             s=s.replace('Felucca Update','').replace('Felucca','')  # required USB flashing identity
         if name in ARCHIVE_TESTS:

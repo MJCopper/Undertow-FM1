@@ -478,6 +478,20 @@ static __attribute__((noinline)) void drum_out(const int32_t *y, int32_t *out, u
     }
 }
 
+#ifndef UNDERTOW_UNTRIMMED_PROBE
+#include "preset_levels.h"
+#endif
+
+static inline int32_t drum_lane_level(const track_t *t, unsigned lane)
+{
+    int32_t level = clamp(t->p[P_LN0 + lane], 0, 127);
+#ifndef UNDERTOW_UNTRIMMED_PROBE
+    if (!t->user && t->engine == ENGI_DRUM && t->preset < NELEM(lane_trim) && lane < NLANE)
+        level = (level * lane_trim[t->preset][lane] + 63) / 127;
+#endif
+    return level;
+}
+
 static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
@@ -488,7 +502,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     vmod_t ml;
     if (!L)
         return;
-    m = vmod_level(m, &ml, clamp(p[P_LN0 + ln], 0, 127));   /* the lane's LEVEL (dsp.c); 100 %: the ramp as it was */
+    m = vmod_level(m, &ml, drum_lane_level(t, ln));   /* the lane's LEVEL (dsp.c); 100 %: the ramp as it was */
     if (n > CTL)
         n = CTL;
     if (L->pad == 2u || (!L->pad && drum_dx(p) && !drum_lane_md(p, ln))) {   /* (custom) a DX lane (drum_dx_run) */
@@ -535,7 +549,7 @@ static __attribute__((noinline)) int drum_pv_block(track_t *t, int32_t *out)
     const vmod_t *m;
     memset(&mu, 0, sizeof mu);
     mu.amp0 = mu.amp1 = 32767;
-    m = vmod_level(&mu, &ml, clamp(p[P_LN0 + ln], 0, 127));
+    m = vmod_level(&mu, &ml, drum_lane_level(t, ln));
     for (i = 0; i < CTL; i++)
         out[i] = 0;
     if (drum_pv_kind == 2u) {

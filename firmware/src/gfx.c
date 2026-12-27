@@ -135,8 +135,8 @@ static struct {
     uint16_t mid, dim, line, sel, tint, ink, rec, raise, key, lane, grid;
     uint16_t trk[UI_NTRK];       /* the tracks' colours (UI_TRACKS; a palette without its own: THEME) */
     uint8_t light, crypt, neon;  /* (Undertow) THEME CRYPT, its own font and widgets (C2, C3); NEON, CRYPT's font and its
-                                  * own widgets (design/mock_neon.py) */
-    uint8_t quark;               /* (Undertow) THEME QUARK: Undertow's font, its own widgets (design/mock_quark.py) */
+                                  * own widgets */
+    uint8_t quark;               /* (Undertow) THEME QUARK: Undertow's font, its own widgets */
     uint8_t undertow;               /* (2.5) THEME UNDERTOW: its scope the logo's sea (ui_graph.c sk_sea) */
     uint32_t gen;                /* bumped by palette_set (the text ramps follow) */
 } ux;

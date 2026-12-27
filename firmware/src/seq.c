@@ -607,6 +607,34 @@ static int click_wanted(void)                  /* CLICK REC: while a track is ar
 {
     return click_mode == CLICK_ON || (click_mode == CLICK_REC && song.rec);
 }
+/* Live and written ARPs share the same octave traversal. Wide chords
+ * can overlap their octave copies. Merge those copies in pitch order,
+ * once per MIDI note, without sorting a large array in the audio ISR. */
+static uint32_t arp_expand(uint32_t *list, unsigned n, unsigned oct, unsigned mode, unsigned played)
+{
+    unsigned len = n;
+    if (n && oct > 1 && !played &&
+        (mode == AM_UP || mode == AM_DN || mode == AM_UPDN || mode == AM_DNUP) &&
+        (list[n-1] >= list[0] + 12 || list[n-1] + 12 * (oct-1) > 127)) {
+        uint32_t bits[4] = {0};
+        for (unsigned i = 0; i < n; i++)
+            for (unsigned o = 0; o < oct; o++) {
+                unsigned pitch = list[i] + 12 * o;
+                if (pitch > 127) break;
+                bits[pitch >> 5] |= 1u << (pitch & 31);
+            }
+        len = 0;
+        for (unsigned i = 0; i < 4; i++)
+            for (unsigned b = bits[i]; b && len < 64; b &= b-1)
+                list[len++] = 32 * i + __builtin_ctz(b);
+        return len;
+    }
+    for (unsigned o = 1; o < oct; o++)
+        for (unsigned i = 0; i < n && len < 64; i++)
+            list[len++] = clamp((int32_t)list[i] + 12 * (int32_t)o, 0, 127);
+    return len;
+}
+
 /* the arp's note list (list, its length returned; 0: nothing to play): the held notes (sorted or as played) over OCT
  * octaves, *cnt of them. (Undertow #191) the notes as they play now, a key's mapped again through kb_pitch (TRN, ROOT,
  * SCALE, QNT now, the octave it was pressed in; a chord's note as far above it), the rest (MIDI IN) as they came; each
@@ -614,7 +642,7 @@ static int click_wanted(void)                  /* CLICK REC: while a track is ar
  * changed since the keys were pressed, exactly the list of held[] as before. (ui_pgraph.c graph_arp draws it) */
 static uint32_t arp_list(const track_t *t, uint32_t *list, uint32_t *cnt)
 {
-    uint32_t i, j, n = 0, x, s, last = 0, len = 0, o;
+    uint32_t i, j, n = 0, x, s, last = 0, len;
     const uint8_t *hk = held_key[trk_index(t)];
     const int8_t *dt = held_dt[trk_index(t)];
     for (i = 0; i < t->nheld; i++) {
@@ -639,9 +667,7 @@ static uint32_t arp_list(const track_t *t, uint32_t *list, uint32_t *cnt)
                 list[j] = list[j - 1];
                 list[j - 1] = x;
             }
-    for (o = 0; o < (uint32_t)t->p[P_AOCT]; o++)
-        for (i = 0; i < n && len < 64u; i++)
-            list[len++] = clamp((int32_t)list[i] + 12 * (int32_t)o, 0, 127);
+    len = arp_expand(list, n, clamp(t->p[P_AOCT], 1, 8), t->p[P_AMODE], t->p[P_AORDER]);
     if (n && t->p[P_AMODE] == AM_REPEAT) { list[0] = last; len = 1; } /* REPEAT: last played note, no octave traversal */
     return len;
 }

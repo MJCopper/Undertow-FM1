@@ -12,7 +12,7 @@ static uint8_t arp_seq_spice;
 
 
 static uint32_t arp_seq_pool(const track_t *t, const step_t *src, uint32_t len, uint32_t *list,
-                             uint32_t *last, uint32_t *seed)
+                             uint32_t *last, uint32_t *seed, uint32_t mode)
 {
     uint32_t i, j, k, n = 0;
     if (arp_preview.active && arp_chord_count && t == TSEL) {
@@ -54,6 +54,16 @@ static uint32_t arp_seq_pool(const track_t *t, const step_t *src, uint32_t len, 
     if (!n) {
         uint32_t mask = scale_mask(t);
         uint32_t root = (uint32_t)t->p[P_ROOT] % 12u;
+        /* Ordered modes need a stable chord even before the first key.
+         * Prefer the root, a scale third and fifth, including sparse scales. */
+        if (mode <= AM_CHORD && mode != AM_RND && mode != AM_WALK) {
+            for (i = 0; i < 12 && n < 3; i++)
+                if (i >= (n == 0 ? 0u : n == 1 ? 3u : 7u) && (mask & (1u << i)))
+                    list[n++] = 48u + root + i;
+            if (!n) list[n++] = 48u + root;
+            *last = list[n - 1u];
+            return n;
+        }
         uint32_t candidates[24], count = 0;
         for (i = 48u; i < 72u; i++)
             if ((mask >> ((i + 120u - root) % 12u)) & 1u)
@@ -92,14 +102,12 @@ static int arp_seq_generate(const track_t *t, const step_t *src, step_t *dst, ui
      * applies its own transpose at playback, as it does to the source. */
     seed = seed ? seed : 1u;
     len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
-    n = arp_seq_pool(t, src, len, list, &last, &seed);
+    n = arp_seq_pool(t, src, len, list, &last, &seed, mode);
     if (!t->p[P_AORDER])
         arp_seq_sort(list, n);
     base = n;
     oct = (uint32_t)clamp(t->p[P_AOCT], 1, 8);
-    for (i = 1u; i < oct; i++)
-        for (j = 0; j < base && n < 64u; j++)
-            list[n++] = (uint32_t)clamp((int32_t)list[j] + 12 * (int32_t)i, 0, 127);
+    n = arp_expand(list, base, oct, mode, t->p[P_AORDER]);
     if (mode == AM_REPEAT)
         list[0] = last, n = 1u;
     memcpy(dst, src, sizeof(step_t) * NSTEP);

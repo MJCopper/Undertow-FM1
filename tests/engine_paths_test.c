@@ -44,7 +44,7 @@ int main(void)
         0x14aa1c06336e8738ull,
         0x099883e9e8399d03ull,
         0xa0a828cfd0d4203cull,
-        0x8ae91b103c94729full,
+        0xe5c5a97218166271ull,  /* DRUM with factory lane trims */
         0x0c0ec2ee7b201c6cull,
         0xb613ec6f160606baull,
         0xa1d2a6d5ccbf34ddull,

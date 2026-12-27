@@ -6705,7 +6705,7 @@ static int test_bpm_lock(void)
     return bad;
 }
 
-/* (Undertow 2.0, D: design/mockups/v2_notes.png, the user's step editing) NOTES' selection: SHIFT + PRESETS a range (a SHIFT
+/* NOTES' selection: SHIFT + PRESETS a range (a SHIFT
  * combo: no HOME, no MENU), a key (REC off) picks its note; PITCH along the scale, VELOCITY by the same amount, START
  * with the ties (refused onto a note), LENGTH a GATE then ties; a picked note out of its chord; FEEL sets every step;
  * SHIFT + OCT- / OCT+ copy and paste (into a chord; refused past 4 notes); (#31) REC on, a chord held: PRESETS its
@@ -7135,7 +7135,7 @@ static int test_tools_overlap(void)
     return bad;
 }
 
-/* (2.0, D 1A, design/mockups/v2_mutes.png) the black keys 1..6 in GLO, FX and PERFORM, alike: a tap toggles the track's
+/* the black keys 1..6 in GLO, FX and PERFORM, alike: a tap toggles the track's
  * MUTE (PERFORM's staged, stopped: at once), a hold cuts it while held (its MUTE as it was); a MUTE is silent in the mix
  * at once (2.9 ms), and back */
 static int test_mutes_1a(void)
@@ -7190,7 +7190,7 @@ static int test_mutes_1a(void)
     return bad;
 }
 
-/* (2.0, D 2A, design/mockups/v2_mutes.png) one way back, MENU > CONTROL > RETURN (after STEP PREVIEW; SNAP 1 BEAT 1 BAR,
+/* one way back, MENU > CONTROL > RETURN (after STEP PREVIEW; SNAP 1 BEAT 1 BAR,
  * 1 BAR the default): MOMENTARY's values come back over it once LFO is let go (half way at half of it; a list's value at
  * once; an edit meanwhile stays), FX's macros once FX is let go, PERFORM's throws once the knob rests (throw.c
  * thr_beats); OCT+ keeps each, held (FX, PERFORM: the thrown value the parameter's own) */

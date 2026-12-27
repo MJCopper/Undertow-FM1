@@ -18,8 +18,7 @@ Pull requests are welcome, including AI-assisted ones, with the same bar for all
 
 - keep it small and focused on one thing;
 - make sure you understand the change and can explain it;
-- follow [DESIGN.md](DESIGN.md): it says how every screen and control behaves; change it first if your change
-  changes a rule;
+- follow [DESIGN.md](DESIGN.md) and update the [panel guide](docs/FM1-UI.md) when controls change;
 - test it on a real FM-1;
 - run `tests/run_tests.sh` (see [BUILDING.md](BUILDING.md)): every host test passes;
 - new files carry the `SPDX-License-Identifier: GPL-3.0-only` header; mark changes to Undertow's files (Undertow);

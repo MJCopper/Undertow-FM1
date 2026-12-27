@@ -256,7 +256,7 @@ static void graph_lfo(const track_t *t, uint16_t c)
     }
     cv_rect(PANEL_X0, cy, PANEL_W, 1, T_RAISE);
     if (UI_NEON_ART) {                                   /* (Undertow N4) NEON: the wave a ridge of vector mountains on a grid */
-        int32_t hy = cy + a + 6;                     /* floor (design/mock_neon.py a_lfo) */
+        int32_t hy = cy + a + 6;                     /* floor */
         for (x = 0; x < PANEL_W; x += 4) {
             int32_t y = cy - lfo_view_at(t, x, PANEL_W) * a / 32768 + 4;
             if (y < hy)
@@ -869,7 +869,7 @@ static void lane_fader(int32_t x, int32_t y1, int32_t len, int32_t h, int sel, u
         cv_rrect(x + 8, y1 - 3 - h, 12, 6, 3, col, T_SURF);
     }
 }
-/* (2.0, #35, design/mockups/v2_kits.png A) .. a lane of a user kit with no sample: its track empty, its name DIM */
+/* .. a lane of a user kit with no sample: its track empty, its name DIM */
 static void lane_fader_of(const track_t *t, uint32_t i, int32_t x, int32_t y1, int32_t len, int32_t h, int sel, uint16_t c)
 {
     if (drum_lane_has(t, i))
@@ -907,8 +907,8 @@ static void pan_txt(char *v, int32_t pan)
     fmt_int(v + 1, pan < 0 ? -pan * 100 / 64 : pan * 100 / 63);   /* (R100 at the top) */
 }
 /* (2.0, #36, the user's pick 1A) EDIT > LANE MIX (DRUM, DRUM-X): LANES' faders 20 px shorter, under each its PAN: a
- * row 20 px from x + 4, C its middle, the pan a mark on it, and as the MIXER writes it; the names 2 px lower
- * (design/mock_v2_feats.py lanes_graph). CRYPT: a skull on a dotted leader; NEON: a spark on a glass line; QUARK: a
+ * row 20 px from x + 4, C its middle, the pan a mark on it, and as the MIXER writes it; the names 2 px lower.
+ * CRYPT: a skull on a dotted leader; NEON: a spark on a glass line; QUARK: a
  * nucleus on its energy levels */
 static void graph_lmix(const track_t *t, uint16_t c)
 {
@@ -1033,7 +1033,7 @@ static void graph_duck(const track_t *t, uint16_t c)
 }
 /* MOD page: the four slots as rows "1 LFO > CUT +50%", the one KNOB 2..4 edit selected, slots that do
  * nothing (SRC, DST or AMT at 0) dim */
-/* MOD ((2.0, D 1A) design/mockups/v2_mod.png): the seven fixed routings as a grid, the LFO and the ENV a row each, PITCH
+/* MOD: the seven fixed routings as a grid, the LFO and the ENV a row each, PITCH
  * CUT SHAPE AMP a column (the ENV's AMP is the envelope itself: -), the route picked white; the matrix's four slots under
  * it as routes 8 .. 11 (SOURCE -> DEST AMOUNT), the picked one in the theme's band. A route doing nothing: DIM (a zero,
  * mod_dead, a slot without source, place or amount) */
@@ -1612,7 +1612,7 @@ static void graph_user(void)
         list_row(LIST_Y(row), k == ui.uslot, tag, T_MID, nm, used ? T_TEXT : T_DIM, 232);
     }
 }
-/* (Undertow phase 5) SAVE > PATTERNS, the pool view, as the chosen mockup draws it (design/mock_p5.py pool): the 64
+/* (Undertow phase 5) SAVE > PATTERNS, the pool view: the 64
  * patterns, 8 x 8, a kept one its number in a tile (BLOCKS: SURF on the black ground; FLAT, LINE: RAISE on the
  * panel): TEXT while something uses it, MID and outlined DIM while nothing does (it can be cleared: bank.c pool_refs);
  * the one KNOB 1 picked TEXT, INK on it (outlined TEXT when unused); an empty id a dot */
@@ -1647,15 +1647,15 @@ static void graph_bank(void)
         cv_text_in(x, y + CAP_IN(S, th), PV_W, &AF_S, s, pick ? T_INK : n || ui.bact == BA_UNUSED ? T_TEXT : T_MID, fill);
     }
 }
-/* (Undertow phase 5) SEQ > SONG, as the chosen mockup draws it (design/mock_p5.py): a row per track, as the PERFORM map's
+/* (Undertow phase 5) SEQ > SONG: a row per track, as the PERFORM map's
  * (ui_layer.c layer_perf): its number in its colour, then its list's 16 entries, one naming a pattern its number in a
  * tile (the entry the track is on: the track's colour; on the selected track's band INK, the number the band's), an
  * empty one a dot. The selected track's entry KNOB 1 picked: TEXT (empty: outlined TEXT); the entry staged to come in
  * (a launch, the song's next): outlined; repeats past 1: a tick each under the tile (three at most). The selected
  * track's row a band of its colour. BLOCKS: on the black ground; FLAT and LINE: on the panel, the band RAISE. (Phase 6)
  * With six tracks the rows of the four shown (ui.c trk_top), the tiles 13.4 apart and the band to x 236: the scroll
- * bar at 238 (design/mock_p6.py song). (#28) A REST: a tile as a pattern's, a dash in it for the number (lit while
- * the track is on it); the rests between patterns stay a bare dash (design/mock_rest.py, B) */
+ * bar at 238. (#28) A REST: a tile as a pattern's, a dash in it for the number (lit while
+ * the track is on it); the rests between patterns stay a bare dash */
 #define SG_X(p) (22 + ((int32_t)(p) * 134 + 5) / 10)   /* entry p's tile, 13 x 18, 13.4 apart: x 22 .. 235 */
 #define SG_BAND_W 237
 #define SG_W 13
@@ -1965,7 +1965,7 @@ static void track_strip(uint32_t c, uint32_t pos, uint32_t sel, uint32_t st, uin
         cv_rrect(5, TSS_MY, m < 3 ? 3 : m, 3, 1, T_MID, T_RAISE);
     cv_blit((uint32_t)CARD_X(pos), LG_Y_GRAPH);
 }
-/* (Undertow U3, N1; design/mock_u3.py, the user's pick) six strips of MS_W at the layer maps' columns, every track at
+/* six strips of MS_W at the layer maps' columns, every track at
  * once: the number (V; DIM muted), its state at the right (REC recording: a square in REC; armed, stopped: its outline
  * in the accent; muted: M, the accent when KNOB 4 just turned it), the sound's first word, LEVEL a fader (0 dB at its
  * top, the cards' THEME; just turned: the accent) with the output meter beside it, its dB under it, the PAN (L31, C,
@@ -2181,7 +2181,7 @@ static void draw_tracks(void)
         cv_blit((uint32_t)CARD_X(pos), Y_GRAPH);
     }
     if (NTRK <= 4u && (ui.force || ts.top != trk_top() + 1u)) {   /* ((Undertow phase 6) the scroll bar: 1 px under the strips, x 3 .. 236
-                                                      * (BLOCKS y 215: design/mock_p6.py mixer); between them and the
+                                                      * (BLOCKS y 215); between them and the
                                                       * footer, on no one's canvas */
         ts.top = (uint8_t)(trk_top() + 1u);
         cv_begin(240, 2, T_BG);
@@ -2292,7 +2292,7 @@ static void cr_creatures(void)
     }
 }
 
-/* (2.5) UNDERTOW: the scope as the logo (design/logo/make_logo.py): a sea of steps, each column lit to the swell, the
+/* (2.5) UNDERTOW: the scope as the logo: a sea of steps, each column lit to the swell, the
  * tracks' colours in bands (track 1 at the left), the swell as high as the tracks there are loud, rolling on (a muted
  * or silent track's band no colour, calm); the undertow riding the crest, across and round again */
 #define SEA_N 18                                      /* columns (three a track), every SEA_P px, a cell SEA_P - 2 */

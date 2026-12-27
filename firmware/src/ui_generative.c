@@ -76,9 +76,10 @@ static int gen_input(uint32_t pressed,uint32_t keys,uint32_t now) {
  if(gn.visible&&!gn_ui.nav&&pressed){
   /* Every FM-1 panel button except transport and octave is a screen button. */
   gn_ui.nav=pressed&~(play|(1u<<panel.btn[B_REC])|(1u<<panel.btn[B_OCTDN])|(1u<<panel.btn[B_OCTUP]));
-  if(gn_ui.nav&(1u<<panel.btn[B_HOME]))ui.home=0;
+  /* Establish the navigation context before arming the button. Changing it
+   * on release cancels the gesture when Performance covered an editor. */
+  if(gn_ui.nav)ui.home=!(gn_ui.nav&(1u<<panel.btn[B_HOME]));
  }
- if(gn_ui.nav&&!(buttons&gn_ui.nav))ui.home=!(gn_ui.nav&(1u<<panel.btn[B_HOME]));
  /* Outside Performance, use the normal HOLD timing and consume the entire gesture. */
  if(!gn.visible&&(((pressed&play)&&buttons==play)||gn_ui.play_at)){
   if(buttons&~play)gn_ui.play_at|=2u;

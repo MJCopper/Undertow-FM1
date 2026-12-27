@@ -27,7 +27,8 @@ if (process.env.REPORT_PRESETS) {
   writeFileSync(process.env.REPORT_PRESETS, JSON.stringify(rows, null, 2) + '\n');
 }
 
-const p = readProjectFile(readFileSync(new URL('../projects/Neon Tides.undertow-project.json', import.meta.url), 'utf8'));
+// Keep the original score and mix fixed for the pre-1.5 PCM regression.
+const p = readProjectFile(readFileSync(new URL('./fixtures/neon-tides-engine-baseline.json', import.meta.url), 'utf8'));
 assert.equal(p.live.length + p.users.size + p.factories.size + p.samples.length, 0);
 const dir = mkdtempSync(join(tmpdir(), 'undertow-neon-'));
 try {

@@ -18,8 +18,8 @@
 static uint32_t trk_icon(uint32_t k, int filled) { (void)filled; return ICON_TRK + k % NTRK; }
 _Static_assert(NTRK <= UI_NTRK && ICON_TRK + NTRK <= 0xFEu,   /* ((Undertow phase 6) 0xFE: ICON_AUTO) */
                "a colour (tools/gen_ui_palettes.py) and an icon id for every track");
-/* (Undertow) BLOCKS: no cushion, the number alone in the track's colour, as the chosen mockup's HOME lanes and PERFORM
- * (design/mock.py, B): in a 16 px cushion's place V (17 px figures), in a 12 px one's M (12 px); on a light ground (a
+/* (Undertow) BLOCKS: no cushion, the number alone in the track's colour, as on HOME and PERFORM.
+ * In a 16 px cushion's place V (17 px figures), in a 12 px one's M (12 px); on a light ground (a
  * hot tile, a held cell) INK, a silent track DIM. Its cell: the figure's advance (tabular: 1..4 alike) by size rows,
  * the face's capitals' band (the figures') centred in them, as text is (CAP_IN). (The TAKE box's chip is ui_take.c's) */
 static int trk_bare(uint32_t size) { return size <= 16u; }

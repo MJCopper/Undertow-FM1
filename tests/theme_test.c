@@ -1,8 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The palettes and the real canvas/text renderer (src/gfx.c): GREY stays gray in every token and blend, MONO is
- * black and white in every token (one grey: DIM LINE RAISE LANE) and neutral in every blend,
- * every palette's text contrast, the alpha blend, the ramp cache, the fonts' metrics and the ellipsis.
- * Optional: a palette sheet (PPM). */
+/* Check the fixed Undertow palette, contrast, blending and text rendering. */
 #include <stdint.h>
 #include <stdio.h>
 #include <assert.h>
@@ -16,7 +13,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 { (void)x; (void)y; (void)w; (void)h; (void)p; }
 #include "../firmware/src/gfx.c"
 
-#define SHEET_W 960u
+#define SHEET_W 240u
 #define SHEET_H (((NPALETTES + 3u) / 4u) * 124u)
 static uint16_t sheet[SHEET_W * SHEET_H];
 static unsigned channel(uint16_t c, unsigned n)
@@ -43,11 +40,7 @@ int main(int argc, char **argv)
     static const uint8_t pd[] = {0x08, 0xf0};
     const aafont_t probe = {1, 1, 'A', 'A', 0, 0, pg, pd, 0, 0, 0};
     double worst = 100;
-    /* (Undertow, R1) THEME: UNDERTOW the default, HI-CON and PAPER, CRYPT, NEON and QUARK (their own widgets too) */
-    assert(NPALETTES == 6u && !strcmp(UI_PALETTES[5].name, "QUARK") && UI_QUARK_INDEX == 5u && !strcmp(UI_PALETTES[0].name, "UNDERTOW") && UI_UNDERTOW_INDEX == 0u &&
-           !strcmp(UI_PALETTES[1].name, "HI-CON") && !strcmp(UI_PALETTES[2].name, "PAPER") &&
-           !strcmp(UI_PALETTES[3].name, "CRYPT") && UI_CRYPT_INDEX == 3u &&
-           !strcmp(UI_PALETTES[4].name, "NEON") && UI_NEON_INDEX == 4u);
+    assert(NPALETTES == 1u && UI_UNDERTOW_INDEX == 0u && !strcmp(UI_PALETTES[0].name, "UNDERTOW"));
     for (unsigned p = 0; p < NPALETTES; p++) {
         uint16_t *tok = &ux.bg;
         palette_set(p);
@@ -73,7 +66,7 @@ int main(int argc, char **argv)
         if (min < worst) worst = min;
         printf("%-7s text %.1f:1, labels %.1f:1, values %.1f:1, selection %.1f:1\n", UI_PALETTES[p].name,
                contrast(T_TEXT, T_BG), contrast(T_MID, T_BG), contrast(T_THEME, T_BG), contrast(T_INK, T_SEL));
-        assert((p == 2u) == ux.light);                         /* PAPER is the light one */
+        assert(ux.undertow && !ux.light);
         assert(T_REC == (ux.light ? UI_REC_LIGHT : UI_REC_DARK));
         /* the blend: transparent, solid and an edge between the two, on two backgrounds */
         for (unsigned b = 0; b < 2; b++) {
@@ -86,7 +79,7 @@ int main(int argc, char **argv)
                 assert(m >= (a < z ? a : z) && m <= (a > z ? a : z));   /* no halo */
             }
         }
-        assert(text_w(&AF_S, UI_PALETTES[p].name) <= 60);     /* the THEME row's value */
+        assert(text_w(&AF_S, UI_PALETTES[p].name) <= 60);
         cv_begin(240, 124, T_BG);
         cv_text(4, 2, &AF_M, UI_PALETTES[p].name, T_TEXT);
         for (unsigned k = 0; k < 5; k++) cv_rect(150 + k * 16, 4, 12, 12, tok[k]);
@@ -108,35 +101,17 @@ int main(int argc, char **argv)
         for (unsigned y = 0; y < 124; y++)
             for (unsigned x = 0; x < 240; x++) {
                 uint16_t v = swap16(cv_px[y * 240 + x]);
-                sheet[(p / 4 * 124 + y) * 960 + p % 4 * 240 + x] = v;
+                sheet[y * SHEET_W + x] = v;
             }
     }
-    {   /* (Undertow #27) THEME CUSTOM: eleven colours (RGB565, low byte first) over any palette, which keeps its faces and
-         * widgets; the other tokens derived from them as from a palette's five; none: the palette's own again */
-        static const uint8_t cc[22] = {0xf8, 0xf7, 0xc0, 0xe6, 0x41, 0x08, 0x08, 0x51, 0x02, 0xa9,   /* PAPER-like: a light BG */
-                                       0x00, 0xf8, 0xe0, 0x07, 0x1f, 0x00, 0x1f, 0xf8, 0xe0, 0xff, 0x10, 0x84};
-        ux_cpal = cc;
-        for (unsigned p = 0; p < NPALETTES; p++) {
-            uint16_t *tok = &ux.bg;
-            palette_set(p);
-            for (unsigned k = 0; k < 5; k++) assert(tok[k] == (cc[2 * k] | cc[2 * k + 1] << 8));
-            for (unsigned k = 0; k < UI_NTRK; k++) assert(T_TRK(k) == (cc[10 + 2 * k] | cc[11 + 2 * k] << 8));
-            assert(T_MID == ux_mix(T_BG, T_TEXT, UI_MID_PCT) && T_DIM == ux_mix(T_BG, T_TEXT, UI_DIM_PCT) &&
-                   T_SEL == ux_mix(T_BG, T_THEME, UI_SEL_PCT) && T_RAISE == ux_mix(T_SURF, T_TEXT, UI_RAISE_PCT) &&
-                   T_LANE == ux_mix(T_SURF, T_THEME, 10) && T_INK == T_BG && ux.light && T_REC == UI_REC_LIGHT);
-            assert(ux.crypt == (UNDERTOW_THEME_ART && p == UI_CRYPT_INDEX) && ux.neon == (UNDERTOW_THEME_ART && p == UI_NEON_INDEX) && ux.quark == (UNDERTOW_THEME_ART && p == UI_QUARK_INDEX));
-        }
-        ux_cpal = 0;
-        palette_set(UI_NEON_INDEX);
-        assert(T_BG == UI_PALETTES[UI_NEON_INDEX].bg && T_TRK(5) == UI_TRACKS[UI_NEON_INDEX][5] && !ux.light && ux.neon == !!UNDERTOW_THEME_ART);
+    /* Retired palette IDs and saved overrides must resolve to Undertow. */
+    static const uint8_t legacy[22] = {255};
+    for (unsigned old=1; old<=6; old++) {
+        ux_cpal = legacy;
+        palette_set(old);
+        assert(!ux_cpal && ux.undertow && !ux.neon && !ux.quark && !ux.crypt);
+        assert(T_BG == UI_PALETTES[0].bg && T_TRK(5) == UI_TRACKS[0][5]);
     }
-    /* the ramp cache follows the palette (a stale ramp would blend toward the old background) */
-    palette_set(1);
-    cv_begin(3, 1, T_BG); cv_text(0, 0, &probe, "A", T_THEME);
-    uint16_t hicon = swap16(cv_px[1]);
-    palette_set(2);
-    cv_begin(3, 1, T_BG); cv_text(0, 0, &probe, "A", T_THEME);
-    assert(swap16(cv_px[1]) != hicon);
     /* fonts (Undertow): Barlow Condensed S 13 px Medium, M 16 px Bold, L 28 px Bold; tabular digits; the ellipsis;
      * L has capitals only */
     assert(AF_S.h == 16 && AF_S.asc == 13 && AF_M.h == 20 && AF_M.asc == 16 && AF_L.h == 34 && AF_L.asc == 28);
@@ -160,6 +135,6 @@ int main(int argc, char **argv)
         }
         fclose(f);
     }
-    printf("Palettes: GREY gray, MONO black and white, contrast (worst margin x%.2f), (#27) THEME CUSTOM over each, blending, ramp cache, font metrics and ellipsis passed.\n", worst);
+    printf("Undertow palette, contrast (worst margin x%.2f), blending, font metrics and ellipsis passed.\n", worst);
     return 0;
 }

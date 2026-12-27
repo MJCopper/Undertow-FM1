@@ -283,3 +283,9 @@ can export the actual 240x240 screen.
 ## Archived USB MIDI host prototype
 
 The firmware ships in USB Device mode. The USB MIDI host driver and its integration are retained behind the internal `UNDERTOW_USB_HOST` guard. The driver lives in `firmware/src/usb_host.c`, with its descriptor parser and PHY helper in separate headers. The USB bus model and MIDI integration tests remain in `tests/`.
+
+### Factory preset levels
+
+After a firmware build, run `sh tests/preset_levels_test.sh` to check the trim table and compare the factory sounds at the default track level. The extended suite runs this check too. After changing a bank, inspect `build/host/levels/preset_levels.h`, copy it into `firmware/src/` if the changes are intended, then rebuild and repeat the check.
+
+The probe measures dry notes at two velocities, three pitches and a chord, or all eight lanes for kits. It uses a lower track level for calibration to reduce master limiter interference. The score combines RMS, frequency-weighted RMS and peak levels. It estimates relative loudness and is not a LUFS measurement. Factory corrections range from −10 to +6 dB in half-dB steps. Kits also attenuate unusually loud lanes by up to 3 dB. User preset slots bypass both corrections.

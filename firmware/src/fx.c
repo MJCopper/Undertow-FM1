@@ -1437,6 +1437,22 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, int32
  * PAN; the sends from b, mono, as mix_part's */
 /* Precompute the largest input whose rounded Q12 product fits in a
  * signed word. Beyond it the original mixer ceiling already applies. */
+/* Fold the static factory correction into the block gain. Keep the
+ * distortion input, envelope, motion, mute and user sound levels intact. */
+static inline int32_t track_level_q12(const track_t *t)
+{
+    int32_t level = LEVEL_Q12[t->p[P_LEVEL] & 127];
+#ifndef UNDERTOW_UNTRIMMED_PROBE
+    unsigned e = t->engine, slot = t->preset;
+    if (!t->user && e + 1 < NELEM(trim_offset)) {
+        unsigned i = trim_offset[e] + slot;
+        if (i < trim_offset[e + 1])
+            level = (level * trim_q12[20 + factory_trim[i]] + 2048) >> 12;
+    }
+#endif
+    return level;
+}
+
 static inline uint32_t lvl_limit(uint32_t lvl)
 {
     return lvl ? (0x7fffffffu - 2048u) / lvl : 0x7fffffffu;
@@ -1471,7 +1487,7 @@ static inline int32_t dly_send_r(int32_t *dl, int32_t gl, int32_t gr)
 static __attribute__((noinline)) AUDIO_RAM void lpan_mix(track_t *t, const int32_t *b, const int32_t *d, const int32_t *e,
                                                uint32_t n SM_DECL)
 {
-    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+    int32_t lvl = track_level_q12(t), pan = t->p[P_PAN];
     uint32_t level_limit = lvl_limit((uint32_t)lvl);
     uint32_t level_width = 2u * level_limit + !lvl;
     int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
@@ -1509,7 +1525,7 @@ static __attribute__((noinline)) AUDIO_RAM void mix_spread(track_t *t, int32_t *
 {
     int32_t *d = SPREAD_BUF(t), *e = t->lpan_on ? LPAN_BUF(t) : 0;
     uint32_t i, k = (uint32_t)(t - trk);
-    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
+    int32_t lvl = track_level_q12(t), pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
     uint32_t level_limit = lvl_limit((uint32_t)lvl);
     uint32_t level_width = 2u * level_limit + !lvl;
     int32_t pa = clamp(pan - s, -64, 63), pb = clamp(pan + s, -64, 63);
@@ -1643,7 +1659,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         goto part_done;
     }
     {
-        int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+        int32_t lvl = track_level_q12(t), pan = t->p[P_PAN];
         uint32_t level_limit = lvl_limit((uint32_t)lvl);
         uint32_t level_width = 2u * level_limit + !lvl;
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);

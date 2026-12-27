@@ -73,6 +73,14 @@ int main(void){
   settings_leds=LEDS_OFF;ui_leds();unsigned q=panel.btn[button[i]];led_pos[q]=(uint8_t)q;ui_leds();
   bad+=check("PANEL: normal page indicator does not remain active in Performance",!(fm1_led[q>>3]&(1u<<(q&7)))&&!(fm1_led_breath[q>>3]&(1u<<(q&7))));
  }
+ setup();press(B_ARP);frames(100);
+ bad+=check("ARP: Performance opens ARP with playback running",arp_seq_page()&&!gn.visible&&gn.on&&song.playing);
+ press(B_PLAY);press(B_ARP);frames(100);
+ bad+=check("ARP: repeated Performance exit returns to ARP",arp_seq_page()&&!gn.visible&&song.playing);
+ press(B_PLAY);press(B_FX);
+ bad+=check("FX: Performance covering ARP opens FX",!ui.home&&cur_fam()==FAM_FX&&!gn.visible&&song.playing);
+ press(B_PLAY);press(B_ARP);
+ bad+=check("ARP: Performance covering FX opens ARP",arp_seq_page()&&!gn.visible&&song.playing);
  /* Repeat HOME from different retained pages; it must land on Tracks, without cycling to another Home view. */
  for(unsigned i=0;i<8;i++){
   setup();if(i&1)open_family(FAM_FX);
