@@ -92,12 +92,20 @@ static int launch_here(const track_t *t, uint32_t len, uint32_t period, uint32_t
         return 1;
     return (at - launch_steps) * div_samples(2) - launch_pos + t->seq_pos < period / 2u;   /* (its line < half a step on) */
 }
+/* Keep the source of an open ARP write preview stable. Automatic advances
+ * stay queued until the next loop after apply/cancel. Manual launches still
+ * replace the pattern. Lookahead must use the same rule for ties and nudges. */
+static inline int launch_preview_hold(unsigned k)
+{
+    return launch_q[k].adv && arp_preview.active && arp_preview.track == k;
+}
+
 /* .. its staged pattern comes in now (a song's: once the pattern playing has made its passes, take.c take_p0) */
 static int launch_due(const track_t *t, uint32_t len, uint32_t period)
 {
     uint32_t k = trk_index(t);
     const launch_t *q = &launch_q[k];
-    if ((uint16_t)(take_pass[k] - take_p0[k]) < q->reps)
+    if (launch_preview_hold(k) || (uint16_t)(take_pass[k] - take_p0[k]) < q->reps)
         return 0;
     return launch_here(t, len, period, q->mode, q->at);
 }
@@ -108,7 +116,7 @@ static int launch_ahead(const track_t *t, uint32_t len)
 {
     uint32_t k = trk_index(t);
     const launch_t *q = &launch_q[k];
-    if (!q->armed)
+    if (!q->armed || launch_preview_hold(k))
         return 0;
     return q->mode != LAUNCH_LOOP || (seq_pass_last(t, len) && (uint16_t)(take_pass[k] - take_p0[k]) >= q->reps);
 }

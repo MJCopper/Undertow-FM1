@@ -264,7 +264,18 @@ int main(void)
                  t->seq_n && t->seq_notes[0] == 60);
     seq_release(t);
     gn.on = gn.running = 0;
+    t->seq_idx = 3;
+    launch_q[0] = (launch_t){.armed=1, .adv=1, .mode=LAUNCH_LOOP};
+    bad += check("automatic chain advances stay queued while auditioning ARP",
+                 !launch_ahead(t,4) && !launch_step(t,4,div_samples(2)) &&
+                 launch_q[0].armed && arp_seq_valid() && !memcmp(source,t->step,sizeof source));
+    launch_q[0].adv = 0;
+    bad += check("manual launches still override ARP",launch_due(t,4,div_samples(2)));
+    launch_q[0].adv = 1;
     arp_seq_close(0);
+    bad += check("queued chain resumes after closing ARP",launch_ahead(t,4) && launch_due(t,4,div_samples(2)));
+    memset(launch_q,0,sizeof launch_q);
+    t->seq_idx = 0;
     bad += check("cancelling preview retains the original pattern",
                  !arp_preview.active && !memcmp(source, t->step, sizeof source));
     arp_seq_refresh();
