@@ -305,7 +305,7 @@ static int cc_map_test(void)
     int bad = 0, ok = 1; uint32_t i, e; int16_t before[P_COUNT];
     midi_test_reset();
     bad += check("power-on parts: (custom) SYNTH, FM6, LOFI, DRUM, SYNTH (SAMPLE with the factory samples), DRUM", trk[0].eng_req == ENGI_SYNTH && trk[1].eng_req == ENGI_FM6 &&
-                 trk[2].eng_req == 3u && trk[3].eng_req == ENGI_DRUM && trk[4].eng_req == (SMP_FACTORY ? ENGI_SAMPLE : ENGI_SYNTH) && trk[5].eng_req == ENGI_DRUM);
+                 trk[2].eng_req == 3u && trk[3].eng_req == ENGI_DRUM && trk[4].eng_req == ENGI_SYNTH && trk[5].eng_req == ENGI_DRUM);
     for (i = 0; i < NELEM(COMMON); i++) {
         queued(0xB0, COMMON[i].cc, 127, 1);
         ok &= trk[0].p[COMMON[i].id] == TP[COMMON[i].id].max;

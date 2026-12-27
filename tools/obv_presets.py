@@ -171,6 +171,10 @@ def main():
         env = [v[s["P_AA"]], v[s["P_AD"]], v[s["P_AS"]], v[s["P_AR"]]]
         fx = [v[s["P_DRIVE"]], v[s["P_CHO_MIX"]], v[s["P_DLY_MIX"]], v[s["P_REV_MIX"]]]
         nm = name if name not in seen else "OV " + name if len(name) <= 9 else name + " 2"   # (12 at most)
+        if nm == "DUAL SAW":
+            b, bs, semi, det, mix = "1 + SY_VA", 0, 0, 42, 63
+            fx[0:2] = [48, 38]
+            more = [more[0], "{P_SPRD, 84}"]
         seen.add(nm)
         ext = []                                # sound values only; ARP belongs to the track
         sh = v[s["P_LFO_SHAPE"]]

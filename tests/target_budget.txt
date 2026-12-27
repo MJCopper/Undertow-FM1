@@ -1,11 +1,14 @@
 # UNDERTOW target cost budget (tests/target_budget.py): instructions in the loops of each
 # function in build/undertow.dis, x4 per nesting level, divides x9. The check allows +10 %.
 # Rewritten by BUDGET_UPDATE=1.
+phase_single 24
+phys_out_dry 52
+fm6_op_steady_add 17
 phase_render 83
 lofi_render 124
 formant_render 312
-grain_render 1726
-grain_block 133
+cloud_render 2404
+rs_render 856
 phys_render 61
 drum_render 129
 drum_out 73
@@ -131,6 +134,3 @@ gen_drop_level 0
 gen_fill_active 0
 gen_gate 0
 gen_elapsed_ms 0
-
-# Restored user drum ADPCM path: initial measured target baseline.
-drum_smp 141

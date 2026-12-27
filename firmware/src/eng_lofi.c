@@ -151,6 +151,22 @@ static void lofi_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     if (p[P_E5])
         inc += (uint32_t)(((int32_t)(inc >> 12) * (((osc_sine(v->ph[1]) >> 8) * p[P_E5]) >> 4)) >> 4);   /* no overflow */
     v->ph[1] += 0x01000000u;
+    /* A pulse between edges has one quantized level for the whole
+     * block. Do not discard a hold countdown left by a live CRSH edit. */
+    if (n && wave == RW_PLS && hold == 1 && cnt <= 1 &&
+        (uint64_t)inc * n <= (ph0 < duty ? duty - 1u : UINT32_MAX) - ph0) {
+        int32_t sample = (ph0 < duty ? 32767 : -32768) - ((int32_t)(duty >> 16) - 32768);
+        int32_t quantum = 1 << (16 - bits);
+        held = (sample + quantum / 2) & -quantum;
+        ph0 += inc * n;
+        cnt = 1;
+        lpk = clamp(lpk, 0, 32767);
+        for (i = 0; i < n; i++) {
+            lp += mulq15(held - lp, lpk);
+            out[i] += voice_amp(lp, m, i);
+        }
+        goto store;
+    }
     if (lpk > 32767)
         lpk = 32767;
     for (i = 0; i < n; i++) {
@@ -200,6 +216,7 @@ static void lofi_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         lp += mulq15(held - lp, lpk);
         out[i] += voice_amp(lp, m, i);
     }
+store:
     v->ph[0] = ph0;
     v->s[0] = held;
     v->s[1] = cnt;
@@ -209,7 +226,7 @@ static void lofi_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
 
 static const preset_t LOFI_PRESETS[] = {
     {"PULSE LD", {0, 0, 32, 0, 0, 20, 0, 127}, {0, 60, 90, 30}, 0, 0, FX(0, 0, 40, 20), TAG(PT_LEAD)},
-    {"WAVE BASS", {1, 1, 0, 0, 0, 0, 0, 90}, {0, 50, 70, 20}, 0, 0, FX(0, 0, 10, 0), TAG(PT_BASS)},
+    {"WAVE BASS", {1, 4, 68, 0, 0, 0, 0, 90}, {0, 50, 70, 20}, 0, 0, FX(0, 0, 10, 0), TAG(PT_BASS)},
     {"ARP 8BIT", {2, 0, 96, 0, 0, 0, 2, 110}, {0, 60, 80, 40}, 0, 0, FX(0, 0, 30, 20), TAG(PT_LEAD)},
     /* wave RAM VOXA (DUTY 92 / 8 = 11), a little vibrato */
     {"WAVE LEAD", {0, 4, 92, 0, 0, 18, 0, 110}, {0, 70, 90, 30}, 0, 0, FX(0, 0, 40, 25), TAG(PT_LEAD)},

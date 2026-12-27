@@ -8,7 +8,11 @@ static struct {
     dx_lane_t kit[DV_NLANE];
     uint8_t engine, preset, user, slot, own_ok, revision, active;
     pb_ref_t ref;
-} pb_original __attribute__((section(".ramx")));
+} pb_original
+#if BOARD_SMK37
+    __attribute__((section(".ramx")))
+#endif
+    ;
 
 static void sound_session_begin(unsigned track)
 {

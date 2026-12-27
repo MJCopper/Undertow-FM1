@@ -21,5 +21,5 @@ static int eng_retired(uint32_t e)
     if (e >= NENGINES)                   /* (not an engine: never one, as eng_ok) */
         return 0;
     return e == ENGI_ANALOG || e == ENGI_TRIO || e == ENGI_WHEEL || e == ENGI_NOISE || e == ENGI_DRUMX ||
-           (!UNDERTOW_SAMPLER && e == ENGI_SAMPLE) || (!UNDERTOW_SLICE && e == ENGI_SLICE);
+           (!UNDERTOW_SLICE && e == ENGI_SLICE);
 }

@@ -1090,7 +1090,8 @@ static uint32_t steps_hash(const track_t *t)
         h = (h ^ (st->note[0] + st->n * 128u + st->time * 1024u + st->flags * 4096u + st->note[1] * 65536u)) *
             16777619u;
         h = (h ^ (st->hit | (uint32_t)st->acc << 8 | (uint32_t)st->note[2] << 16 | (uint32_t)st->note[3] << 24)) * 16777619u;
-        h = (h ^ (uint8_t)st->nudge) * 16777619u;   /* ((Undertow) the roll and the grid draw it) */
+        h = (h ^ ((uint8_t)st->nudge | (uint32_t)st->probability << 8 | (uint32_t)st->cond << 16)) *
+            16777619u;
     }
     return h;
 }
@@ -1102,132 +1103,7 @@ static uint32_t str_hash(uint32_t h, const char *s)
     return h;
 }
 
-/* One shared, reduced sample display. Decode only in the UI/main loop with a
- * private IMA state, 512 samples per frame; no audio voice state is touched.
- * Cache follows the sample zone, selected note and user-slot generation. */
-#define SAMPLE_WAVE_COLS 96u
-static struct {
-    int16_t lo[SAMPLE_WAVE_COLS], hi[SAMPLE_WAVE_COLS];
-    const smp_zone_t *zone;
-    uint32_t key, gen, pos;
-    int32_t pred, index, peak;
-    uint8_t ready;
-} sample_wave;
 
-static uint32_t sample_wave_zone(const track_t *t)
-{
-    uint32_t si = (uint32_t)t->p[P_E0] % SMP_NALL, i, zi = 0xFFFFu;
-    if (si < SMP_NSETS) {
-        const smp_set_t *set = &SMP_SETS[si];
-        for (i = 0; i < set->nz; i++)
-            if (last_note >= SMP_ZONES[set->z0 + i].lo && last_note <= SMP_ZONES[set->z0 + i].hi) zi = set->z0 + i;
-        if (zi == 0xFFFFu && set->nz) zi = set->z0;
-    }
-
-    return zi;
-}
-
-static void sample_wave_tick(const track_t *t)
-{
-    uint32_t zi = sample_wave_zone(t), key = zi + ((uint32_t)last_note << 16), i;
-    if (key != sample_wave.key || sample_wave.gen != smp_user_gen || !sample_wave.zone) {
-        sample_wave.key = key; sample_wave.gen = smp_user_gen;
-        sample_wave.zone = zi == 0xFFFFu ? 0 : smp_zone(zi);
-        sample_wave.pos = 0; sample_wave.pred = sample_wave.index = 0;
-        sample_wave.peak = 1; sample_wave.ready = 0;
-        for (i = 0; i < SAMPLE_WAVE_COLS; i++) sample_wave.lo[i] = sample_wave.hi[i] = 0;
-    }
-    const smp_zone_t *z = sample_wave.zone;
-    if (!z || !z->n || sample_wave.ready) return;
-    for (i = 0; i < 512u && sample_wave.pos < z->n; i++) {
-        uint32_t pos = sample_wave.pos, b = SMP_DATA[z->off + (pos >> 1)];
-        uint32_t code = (pos & 1u) ? b >> 4 : b & 15u;
-        int32_t step = IMA_STEP[sample_wave.index], d = step >> 3;
-        if (code & 4u) d += step;
-        if (code & 2u) d += step >> 1;
-        if (code & 1u) d += step >> 2;
-        sample_wave.pred = clamp(sample_wave.pred + ((code & 8u) ? -d : d), -32768, 32767);
-        sample_wave.index = clamp(sample_wave.index + IMA_IDX[code & 7u], 0, 88);
-        uint32_t col = pos * SAMPLE_WAVE_COLS / z->n;
-        int32_t v = sample_wave.pred, a = v < 0 ? -v : v;
-        if (v < sample_wave.lo[col]) sample_wave.lo[col] = (int16_t)v;
-        if (v > sample_wave.hi[col]) sample_wave.hi[col] = (int16_t)v;
-        if (a > sample_wave.peak) sample_wave.peak = a;
-        sample_wave.pos++;
-    }
-    sample_wave.ready = sample_wave.pos == z->n;
-}
-
-static void graph_sample(uint16_t c)
-{
-    uint32_t i;
-    const smp_zone_t *z = sample_wave.zone;
-    cv_rect(PANEL_X0, 48, PANEL_W, 1, T_RAISE);
-    for (i = 0; i < SAMPLE_WAVE_COLS; i++) {
-        int32_t x = 12 + (int32_t)i * 216 / (SAMPLE_WAVE_COLS - 1u);
-        cv_line(x, 48 - sample_wave.hi[i] * 38 / sample_wave.peak,
-                x, 48 - sample_wave.lo[i] * 38 / sample_wave.peak, c);
-    }
-    if (z->looped && TSEL->p[P_E3]) {
-        int32_t left = 12 + (int32_t)(z->ls * 216u / z->n), right = 12 + (int32_t)(z->le * 216u / z->n);
-        cv_line(left, 4, left, 90, T_MID); cv_line(right, 4, right, 90, T_MID);
-    }
-}
-
-#if UNDERTOW_SLICE
-/* SLICES (ui_slice.c): the waveform from the marker before the selected one to the one after it (the selected
- * slice tinted, its marker the accent, outside the slices DIM), under it the whole material with every marker and
- * the view; then the selected slice's length and the source */
-static void graph_slices(void)
-{
-    uint32_t a, b, len, n = slice_count(), j = slice_sel(), i, src, div, ma, mb;
-    char t[20], u[12];
-    if (!slice_src(&src, &div) || !n) {             /* (it plays a sine: eng_slice.c) */
-        panel_alert(ICON_X_NOFILE, "SAMPLE NOT FOUND");
-        return;
-    }
-    slice_view(&a, &b, &len);
-    slice_env(a, b);
-    ma = slice_mark(0);
-    mb = slice_mark(n);
-#define SPX(p) (12 + (int32_t)((uint32_t)((p) - a) * SP_COLS / (b - a)))   /* p in [a, b] */
-    if (j < n) {                                     /* the selected slice */
-        uint32_t s0 = slice_mark(j), s1 = slice_mark(j + 1u);
-        int32_t x0 = SPX(s0 > a ? s0 : a), x1 = SPX(s1 < b ? s1 : b);
-        if (x1 > x0)
-            cv_rect(x0, 6, x1 - x0, 80, T_TINT);
-    }
-    for (i = 0; i < SP_COLS; i++) {
-        uint32_t p = a + (uint32_t)((uint32_t)i * (b - a) / SP_COLS);
-        cv_line(12 + (int32_t)i, 46 - sp.hi[i] * 38 / 64, 12 + (int32_t)i, 46 - sp.lo[i] * 38 / 64,
-                p >= ma && p < mb ? T_THEME : T_DIM);
-    }
-    for (i = 0; i <= n; i++) {                       /* the markers in the view (the selected one last: on top) */
-        uint32_t p = slice_mark(i);
-        if (i != j && p >= a && p <= b)
-            cv_rect(SPX(p), 4, 1, 84, T_MID);
-    }
-    {
-        uint32_t p = slice_mark(j);
-        if (p >= a && p <= b)
-            cv_rect(SPX(p) > 226 ? 226 : SPX(p), 2, 2, 88, T_ACCENT);
-    }
-#undef SPX
-    cv_rrect(12, 96, (int32_t)SP_COLS, 3, 1, T_RAISE, T_SURF);   /* the whole: every marker, the view */
-    for (i = 0; i <= n; i++)
-        cv_rect(12 + (int32_t)((uint32_t)slice_mark(i) * (SP_COLS - 1u) / len), 94, 1, 7, i == j ? T_ACCENT : T_MID);
-    {
-        int32_t x0 = 12 + (int32_t)((uint32_t)a * SP_COLS / len), x1 = 12 + (int32_t)((uint32_t)b * SP_COLS / len);
-        cv_rect(x0, 103, x1 - x0 < 2 ? 2 : x1 - x0, 2, T_THEME);
-    }
-    str_cpy(t, "LEN ", sizeof t);
-    slice_time(u, j < n ? slice_mark(j + 1u) - slice_mark(j) : len - mb);
-    str_cpy(t + 4, u, sizeof t - 4);
-    str_cpy(t + str_len(t), " S", sizeof t - str_len(t));
-    cv_text(12, 106, &AF_S, t, T_MID);
-    cv_text_r(228, 106, &AF_S, N_SLC_SRC[src], SLC_SRC_USR(src) ? T_THEME : T_DIM, T_SURF);
-}
-#endif
 
 /* ((custom) WHEEL's drawbar graph went with WHEEL: retire.c) */
 /* The FM charts' parts: an operator box 21 x 17 (rows 23 px apart, columns 24), junction dots, Manhattan routes */
@@ -1387,23 +1263,26 @@ static void graph_fm6(const track_t *t, uint16_t c)
     FM6_CHART_HOOK(FMH_END, alg, 0);
 }
 
-/* Save-bank validity is expensive (CRC/import). Refresh it once per redraw or
- * twice per second, rather than parsing every project on every UI frame. */
-static char graph_pname[PROJECT_SLOTS][13];                       /* .. and the slots' names ("" none) */
+/* Revalidate stored projects only when their contents change. */
+static char graph_pname[PROJECT_SLOTS][13];
 static uint32_t graph_pname_sig;
-static int graph_project_used(uint32_t slot)
+static uint32_t graph_project_mask(void)
 {
-    static uint32_t ms, frame;
-    static uint32_t mask; static uint8_t ready;
-    if (!ready || fm1_ms - ms >= 500u || (ui.force && frame != ui.frame)) {
-        uint32_t i; mask = 0;
-        for (i = 0; i < PROJECT_SLOTS; i++) mask |= (uint32_t)((project_name(i, graph_pname[i]) != 0) << i);
+    static uint32_t seen, mask;
+    static uint8_t ready;
+    uint32_t gen = project_slots_gen();
+    if (!ready || seen != gen) {
+        mask = 0;
+        memset(graph_pname, 0, sizeof graph_pname);
+        for (uint32_t i = 0; i < PROJECT_SLOTS; i++)
+            if (project_name(i, graph_pname[i])) mask |= 1u << i;
         graph_pname_sig = fnv(2166136261u, graph_pname, sizeof graph_pname);
-        ready = 1; ms = fm1_ms; frame = ui.frame;
+        seen = gen;
+        ready = 1;
     }
-    return (mask >> (slot % PROJECT_SLOTS)) & 1u;
+    return mask;
 }
-static const char *graph_project_name(uint32_t slot)  /* (after graph_project_used) */
+static const char *graph_project_name(uint32_t slot)  /* after graph_project_mask */
 {
     return graph_pname[slot % PROJECT_SLOTS];
 }
@@ -1477,7 +1356,7 @@ static void graph_title(void)
     cv_text_in(0, y, 240, f, ti, T_THEME, T_SURF);
 }
 
-#include "ui_home.c"                                  /* Undertow: HOME's four tracks (graph_tracks, home_sig) */
+#include "ui_home.c"                                  /* Undertow: HOME's six tracks (graph_tracks, home_sig) */
 /* (2.5, #97, the user's 8C) MENU > LARGE on HOME: the strip under the tall cards names the six tracks' sounds, two
  * columns of three, the selected one a band of its colour (the themes' lanes as HOME's: CRYPT's stone, NEON's sign,
  * QUARK's beam). */
@@ -1521,8 +1400,11 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u + ui.page * 1291u;
     if (strip_kind() == SK_TITLE)                    /* MENU > LARGE: the page's title (its engine, its number) */
         return h ^ 0x5A17u;
-    if (pg->graph == GR_NONE || pg->graph == GR_SMIX) h ^= ui.frame / 2u;   /* the scope; (#21)
-                                                      * SAMPLES' waveform as EDIT's */
+    if (pg->graph == GR_SLOTS) {
+        uint32_t mask = graph_project_mask();
+        return h ^ (mask * 16777619u + graph_pname_sig + (uint32_t)song.g[G_SLOT] * 13u);
+    }
+    if (pg->graph == GR_NONE) h ^= ui.frame / 2u;
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
     h ^= (uint32_t)TSEL->preset * 7u + (uint32_t)song.g[G_SLOT] * 13u + TSEL->user * 257u + up_gen * 7919u + ui.uslot * 104729u;
@@ -1543,15 +1425,10 @@ static uint32_t graph_signature(void)
         h ^= sheet_of(pg->graph)->sig();
     if (pg->graph == GR_SLCR && t->p[P_SLCR])        /* the SLICER's step playing */
         h ^= (sl[song.sel].idx + 1u) * 2654435761u;
-    if (pg->graph == GR_SLOTS) {                     /* (a checksum over each slot) */
-        for (i = 0; i < PROJECT_SLOTS; i++)
-            h = (h ^ (uint32_t)graph_project_used(i)) * 16777619u;
-        h += graph_pname_sig;
-    }
     if (pg->graph == GR_LANES || pg->graph == GR_LMIX)   /* (Undertow U3) the levels, the lane; ((2.0, #36) the pans; #35 */
         for (i = 0; i < 8u; i++)                         /* a user kit's lanes: an upload) */
             h = (h ^ (uint32_t)t->p[P_LN0 + i] << 8 ^ (uint32_t)(t->p[P_LPAN0 + i] + 64) << 16 ^ (i == page_lane()) ^
-                 smp_user_gen << 24) * 16777619u;
+                 0u) * 16777619u;
     if (pg->graph == GR_EVENTS) {                    /* AUTOMATION: the rows, the one selected, + ADD LOCK's place; (U3)
                                                       * the top row's PLAY and count */
         h = (h ^ (ui.ev_top * 3u + motion_enabled(t)) * 7919u ^ motion_count(t) * 131u) * 16777619u;
@@ -1562,9 +1439,6 @@ static uint32_t graph_signature(void)
                       (uint16_t)motion.event[idx[i]].value)) * 16777619u;
         h = (h ^ (n + 1u) * 40503u ^ ev_row(n) * 2654435761u ^ ((uint32_t)ui.ev_step << 8 | ui.ev_id) * 104729u) * 16777619u;
     }
-#if UNDERTOW_SLICE
-    if (pg->graph == GR_SLICES && slice_page_ok()) h ^= slice_sig();
-#endif
     if (step_page(pg->graph)) {   /* The selected step range and notes. */
         for (i = sel_lo(); nsel.picked && i <= sel_hi(); i++)
             h = (h ^ nsel.vp[i] << (i & 15u)) * 16777619u;
@@ -1601,7 +1475,6 @@ static uint32_t graph_signature(void)
         h ^= (ui.hot_t ? ui.hot_col + 1u : 0u) * 65537u;
     if (pg->scope == SC_ENGINE && t->eng_req % NENGINES == ENGI_FM6)   /* the patch (PAT's algorithm, levels, FB) */
         h ^= (fm6_pgen[(t - trk) % NTRK] + 1u) * 2246822519u;
-    if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) h ^= sample_wave.pos * 13u + sample_wave.key;
     if (pg->graph == GR_STEPS || step_page(pg->graph)) {
         uint32_t ph = song.playing ? t->seq_idx : 0xFFFFu;
         if (pg->graph != GR_STEPS && ph / 16u != ui.bank)
@@ -1626,8 +1499,8 @@ static const char *eng_abbr(const char *name)
 {
     static const char *const A[][2] = {{"ANALOG", "ANLG"},
                                        {"PHASE", "PHAS"}, {"LOFI", "LOFI"},
-                                       {"SAMPLE", "SMPL"}, {"VOICE", "VOCL"}, {"TRIO", "TRIO"}, {"WHEEL", "WHEL"},
-                                       {"GRAIN", "GRAN"}, {"PHYS", "PHYS"}, {"DRUM", "DRUM"},
+                                       {"SYNTH R", "SMPL"}, {"VOICE", "VOCL"}, {"TRIO", "TRIO"}, {"WHEEL", "WHEL"},
+                                       {"SYNTH C", "GRAN"}, {"PHYS", "PHYS"}, {"DRUM", "DRUM"},
                                        {"NOISE", "NOIS"}, {"FM6", "FM6"}, {"SLICE", "SLCE"}, {"DRUM-X", "DRMX"}};
     uint32_t i;
     for (i = 0; i < sizeof A / sizeof A[0]; i++)
@@ -1964,11 +1837,12 @@ static void graph_slots(void)
 {
     uint32_t i;
     uint32_t selected = (uint32_t)song.g[G_SLOT] - 1u;
+    uint32_t mask = graph_project_mask();
     uint32_t first = (uint32_t)clamp((int32_t)selected - 2, 0, PROJECT_SLOTS - 6);
     for (i = first; i < PROJECT_SLOTS && i < first + 6u; i++) {
         int32_t y = 8 + (int32_t)(i - first) * 19;
         char b[4];
-        int sel = (int32_t)i + 1 == song.g[G_SLOT], used = graph_project_used(i);
+        int sel = (int32_t)i + 1 == song.g[G_SLOT], used = (mask >> i) & 1u;
         const char *n = graph_project_name(i);
         b[0] = (char)('A' + i);
         b[1] = 0;
@@ -2545,13 +2419,15 @@ static void draw_graph(void)
         draw_tracks();
         return;
     }
-    if (!ui.home && (pg->scope == SC_ENGINE || pg->graph == GR_SMIX) && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE)
-        sample_wave_tick(t);
     sig = fr.on ? steps_hash(t) + (uint32_t)t->p[P_SLEN] * 7u + (song.playing ? t->seq_idx + 1u : 0u) * 977u + 0xF7EEu
                 : graph_signature() + (ui.take_t ? take_box.gen * 2654435761u + 0x7A6Bu : 0u);   /* (Undertow: the TAKE box) */
     if (!ui.force && sig == ui.graph_sig)
         return;
     ui.graph_sig = sig;
+    if (home_lanes()) {
+        graph_tracks();
+        return;
+    }
     if (!ui.home && !fr.on && pg->graph == GR_ARPSEQ) {
         sheet_of(GR_ARPSEQ)->draw(t, c);
         return;
@@ -2578,9 +2454,6 @@ static void draw_graph(void)
         else if (k == SK_STEPS) graph_steps(t, c);
         else graph_title();
         graph_ht = 100;
-    } else if (ui.home) {
-        cv_oy = 0;
-        graph_tracks();                          /* Undertow: the four tracks (ui_home.c) */
     } else {
         switch (pg->graph) {
         case GR_ADSR:
@@ -2706,16 +2579,8 @@ static void draw_graph(void)
             cv_oy = 0;
             graph_voice2(t, c);
             break;
-#if UNDERTOW_SLICE
-        case GR_SLICES:
-            cv_oy = pad;
-            graph_slices();
-            break;
-#endif
         default:
-            if ((pg->scope == SC_ENGINE || pg->graph == GR_SMIX) && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE &&
-                     sample_wave.ready) graph_sample(c);   /* ((#21) SAMPLES: the sample's) */
-            else if (pg->scope == SC_ENGINE && t->eng_req % NENGINES == ENGI_FM6) graph_fm6(t, c);   /* EDIT 1 and 2 */
+            if (pg->scope == SC_ENGINE && t->eng_req % NENGINES == ENGI_FM6) graph_fm6(t, c);   /* EDIT 1 and 2 */
             else { cv_oy = 0; graph_scope(c); }   /* (it centres itself in the canvas) */
             break;
         }

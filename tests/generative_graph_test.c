@@ -10,11 +10,15 @@ static int level_bar_backgrounds(void){
  int ok=1;
  for(unsigned half=0;half<2;half++){
   int offset=half?GEN_GRAPH_SPLIT:0;cv_begin(240,half?GEN_LANES_END-GEN_GRAPH_SPLIT:GEN_GRAPH_SPLIT,T_SURF);gen_lanes(&s,offset);
-  for(unsigned k=half?3:0;k<(half?NTRK:3);k++){
-   unsigned y=GEN_LANE_Y+2+k*GEN_LANE_H-(unsigned)offset;
-   ok&=cv_px[y*240+75]==swap16(T_RAISE);
-   ok&=cv_px[y*240+45]==swap16(k==1?T_RAISE:ux.trk[k]);
-   if(k==1||k==2)ok&=cv_px[y*240+53]==swap16(T_RAISE);
+  for(unsigned k=half?2:0;k<(half?NTRK:2);k++){
+   unsigned top=GEN_LANE_Y+k*GEN_LANE_H;
+   unsigned bottom=GEN_LANE_Y+(k+1)*GEN_LANE_H-2;
+   unsigned y=(top+bottom-12)/2-(unsigned)offset;
+   ok&=cv_px[(y-1)*240+58]==swap16(T_SURF)&&cv_px[(y+12)*240+58]==swap16(T_SURF);
+   ok&=cv_px[(y+11)*240+58]==swap16(T_RAISE);
+   ok&=cv_px[y*240+58]==swap16(T_RAISE);
+   ok&=cv_px[y*240+38]==swap16(k==1?T_RAISE:ux.trk[k]);
+   if(k==1||k==2)ok&=cv_px[y*240+42]==swap16(T_RAISE);
   }
  }
  return ok;
@@ -35,19 +39,20 @@ static int marker_centres_match(void){
  for(unsigned j=0;j<16;j++){
   memset(&s.v,0,sizeof s.v);s.source[0]=(uint16_t)(1u<<j);s.v.cell[0][j].flags=GV_VALID|GV_TRIGGER|GV_SOURCE;
   cv_begin(240,20,T_BG);gen_trace(&s,0,3);cv_blit(0,0);
-  unsigned centre=84+(2*j+1)*152/32,first=240,last=0,count=0;
-  for(unsigned x=84;x<240;x++){unsigned raw=host_screen[7*240+x];if((((raw>>8)|(raw<<8))&65535)==ux.trk[0]){if(x<first)first=x;last=x;count++;}}
-  ok&=count==7&&first+last==2*centre;
-  for(unsigned x=84;x<240;x++)ok&=host_screen[19*240+x]==swap16(T_BG);
+  unsigned centre=66+11*j,first=240,last=0,count=0;
+  for(unsigned x=61;x<240;x++){unsigned raw=host_screen[7*240+x];if((((raw>>8)|(raw<<8))&65535)==ux.trk[0]){if(x<first)first=x;last=x;count++;}}
+  ok&=count==9&&first+last==2*centre&&first>=62&&last<=235;
+  for(unsigned y=4;y<16;y++)ok&=host_screen[y*240+centre]==swap16(ux.trk[0]);
+  for(unsigned x=61;x<240;x++)ok&=host_screen[19*240+x]==swap16(T_BG);
   s.source[0]=0;s.v.cell[0][j].flags=GV_VALID|GV_TRIGGER;
   cv_begin(240,20,T_BG);gen_trace(&s,0,3);cv_blit(0,0);
   first=240;last=count=0;
-  for(unsigned x=84;x<240;x++){if(host_screen[6*240+x]==swap16(ux.trk[0])){if(x<first)first=x;last=x;count++;}}
-  ok&=count==7&&first+last==2*centre&&host_screen[10*240+centre]==swap16(ux.trk[0]);
+  for(unsigned x=61;x<240;x++){if(host_screen[4*240+x]==swap16(ux.trk[0])){if(x<first)first=x;last=x;count++;}}
+  ok&=count==9&&first+last==2*centre&&host_screen[10*240+centre]==swap16(ux.trk[0]);
   s.up[0]=(uint16_t)(1u<<j);cv_begin(240,20,T_BG);gen_trace(&s,0,3);cv_blit(0,0);
-  ok&=host_screen[2*240+centre]==swap16(T_TEXT);s.up[0]=0;
+  ok&=host_screen[centre]==swap16(T_TEXT);s.up[0]=0;
   s.down[0]=(uint16_t)(1u<<j);cv_begin(240,20,T_BG);gen_trace(&s,0,3);cv_blit(0,0);
-  ok&=host_screen[5*240+centre]==swap16(T_TEXT);s.down[0]=0;
+  ok&=host_screen[2*240+centre]==swap16(T_TEXT);s.down[0]=0;
   s.source[0]=(uint16_t)(1u<<j);s.v.cell[0][j].flags=GV_VALID|GV_SOURCE;
   cv_begin(240,20,T_BG);gen_trace(&s,0,3);cv_blit(0,0);
   ok&=host_screen[10*240+centre]==swap16(ux.trk[0]);
@@ -272,14 +277,14 @@ static int ornament_indicators(void){
  t->step[4]=(step_t){.time=ST_NOTE,.n=1,.note={64}};
  gn.value[GN_MELODY][1]=100;
  seq_fire(t,1,div_samples(2),0);
- int x=gen_step_center(1),pixel=40*240+x;
+ int x=gen_step_center(1),pixel=(gen_detail_y(0)+8)*240+x;
  gen_screen_t view;gen_snapshot(&view);
- cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
  int passing=t->seq_notes[0]==62&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[1]);
- int indicators=host_screen[47*240+51]==swap16(UI_EFFECT_KNOBS[1])&&host_screen[(GEN_LANE_Y+GEN_LANE_H+15)*240+51]==swap16(T_BG);
+ int indicators=host_screen[(gen_detail_y(0)+16)*240+44]==swap16(UI_EFFECT_KNOBS[1])&&host_screen[(gen_detail_y(1)+16)*240+44]==swap16(T_BG);
  gn.value[GN_MELODY][1]=0;gn.value[GN_MELODY][3]=100;
  seq_fire(t,1,div_samples(2),0);
- gen_snapshot(&view);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ gen_snapshot(&view);cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
  int echo=t->seq_notes[0]==60&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[3]);
  t->step[1]=(step_t){.time=ST_NOTE,.n=1,.note={72}};
  t->step[4]=(step_t){.time=ST_NOTE,.n=1,.note={60}};
@@ -287,7 +292,7 @@ static int ornament_indicators(void){
  t->step[8]=(step_t){.time=ST_NOTE,.n=1,.note={64}};
  gn.value[GN_RHYTHM][1]=4;gn.value[GN_MELODY][1]=100;gn.value[GN_MELODY][3]=0;
  seq_fire(t,1,div_samples(2),0);
- gen_snapshot(&view);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ gen_snapshot(&view);cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
  int rotated=t->seq_notes[0]==62&&(gv.cell[0][1].flags&GV_SOURCE)&&host_screen[pixel]==swap16(UI_EFFECT_KNOBS[1]);
  return passing&&indicators&&echo&&rotated;
 }
@@ -301,10 +306,10 @@ static int phrase_end_indicators(void){
  seq_fire(t,10,div_samples(2),0);
  gen_screen_t view;gen_snapshot(&view);
  int x=gen_step_center(10);
- cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
  int ok=(gv.cell[0][10].pitch&127u)==60&&(gv.cell[0][10].pitch&128u)&&
-  (view.down[0]&(1u<<10))&&host_screen[40*240+x]==swap16(T_TEXT)&&
-  host_screen[40*240+x-2]==swap16(UI_EFFECT_KNOBS[0])&&t->step[10].note[0]==62;
+  (view.down[0]&(1u<<10))&&host_screen[(gen_detail_y(0)+8)*240+x]==swap16(T_TEXT)&&
+  host_screen[(gen_detail_y(0)+8)*240+x-2]==swap16(UI_EFFECT_KNOBS[0])&&t->step[10].note[0]==62;
  gn.value[GN_MELODY][2]=100;seq_fire(t,10,div_samples(2),0);gen_snapshot(&view);
  ok&=(gv.cell[0][10].pitch&127u)==72&&(gv.cell[0][10].pitch&128u)&&(view.up[0]&(1u<<10));
  gn.value[GN_MELODY][2]=0;t->step[10].note[0]=60;
@@ -315,10 +320,10 @@ static int phrase_end_indicators(void){
  ok&=!(gv.cell[0][10].flags&GV_TRIGGER)&&!(gv.cell[0][10].pitch&128u);
  t->step[10].probability=0;gn.value[GN_RHYTHM][1]=5;
  seq_fire(t,5,div_samples(2),0);gen_snapshot(&view);
- x=gen_step_center(5);cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ x=gen_step_center(5);cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
  ok&=(gv.cell[0][5].flags&GV_TRIGGER)&&!(gv.cell[0][5].flags&GV_SOURCE)&&
-  (gv.cell[0][5].pitch&128u)&&host_screen[40*240+x]==swap16(T_TEXT)&&
-  host_screen[39*240+x-3]==swap16(UI_EFFECT_KNOBS[0]);
+  (gv.cell[0][5].pitch&128u)&&host_screen[(gen_detail_y(0)+8)*240+x]==swap16(T_TEXT)&&
+  host_screen[(gen_detail_y(0)+7)*240+x-4]==swap16(UI_EFFECT_KNOBS[0]);
  return ok;
 }
 static int note_effect_markers(void){
@@ -360,10 +365,10 @@ static int note_effect_markers(void){
   if((dynamics&0xb00u)==0xb00u)break;
  }ok&=(dynamics&0xb00u)==0xb00u;
  gn.page=GN_DYNAMICS;gen_screen_t view;gen_snapshot(&view);
- cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+ cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
  int x=gen_step_center(0)-3;
- for(unsigned knob=0;knob<4;knob++)if(knob!=2)ok&=host_screen[46*240+x+2*knob]==swap16(UI_EFFECT_KNOBS[knob]);
- ok&=host_screen[47*240+60]==swap16(UI_EFFECT_KNOBS[2]);
+ for(unsigned knob=0;knob<4;knob++)if(knob!=2)ok&=host_screen[(gen_detail_y(0)+16)*240+x+2*knob]==swap16(UI_EFFECT_KNOBS[knob]);
+ ok&=host_screen[(gen_detail_y(0)+16)*240+50]==swap16(UI_EFFECT_KNOBS[2]);
  t->step[0].flags=SF_ACCENT;seq_fire(t,0,period,0);
  ok&=!(gv.cell[0][0].fx&GF_ACCENT);
  t->step[0].flags=0;t->step[1].time=ST_TIE;seq_fire(t,0,period,0);
@@ -386,11 +391,11 @@ static int note_effect_markers(void){
  x=gen_step_center(0)-3;
  for(unsigned page=0;page<4;page++){
   view.g.page=page;cv_begin(240,20,T_BG);gen_trace(&view,0,3);cv_blit(0,0);
-  uint16_t unmarked[4];for(unsigned knob=0;knob<4;knob++)unmarked[knob]=host_screen[16*240+x+2*knob];
+  uint16_t unmarked[4];for(unsigned knob=0;knob<4;knob++)unmarked[knob]=host_screen[18*240+x+2*knob];
   for(unsigned effect=0;effect<4;effect++){
    view.v.cell[0][0].fx=1u<<(page*4+effect);
    cv_begin(240,20,T_BG);gen_trace(&view,0,3);cv_blit(0,0);
-   for(unsigned knob=0;knob<4;knob++)ok&=host_screen[16*240+x+2*knob]==
+   for(unsigned knob=0;knob<4;knob++)ok&=host_screen[18*240+x+2*knob]==
     (knob==effect?swap16(UI_EFFECT_KNOBS[knob]):unmarked[knob]);
   }
   view.v.cell[0][0].fx=0;
@@ -405,10 +410,10 @@ static int effect_bank_indicators(void){
   gn.page=page;
   for(unsigned knob=0;knob<4;knob++)gn.value[page][knob]=1;
   gen_screen_t view;gen_snapshot(&view);
-  cv_begin(240,112,T_BG);gen_lanes(&view,0);cv_blit(0,0);
+  cv_begin(240,3*GEN_LANE_H,T_BG);gen_lanes(&view,GEN_LANE_Y);cv_blit(0,GEN_LANE_Y);
   for(unsigned k=0;k<3;k++)for(unsigned knob=0;knob<4;knob++){
    int expected=k==0||(k==1&&page!=GN_MELODY)||(page==GN_SPACE&&knob==1);
-   unsigned pixel=(GEN_LANE_Y+15+k*GEN_LANE_H)*240+41+knob*10;
+   unsigned pixel=(gen_detail_y(k)+16)*240+38+knob*6;
    ok&=host_screen[pixel]==swap16(expected?UI_EFFECT_KNOBS[knob]:T_BG);
   }
  }
@@ -502,17 +507,21 @@ int main(int argc,char**argv){
  for(unsigned page=0;page<GN_NPAGE;page++){gn.page=(uint8_t)page;before.page=(uint8_t)page;ui.force=1;gen_draw();immutable&=!memcmp(&before,&gn,sizeof gn);if(argc>1)picture(argv[1],names[page]);}
  gn.page=GN_RHYTHM;gn.value[GN_RHYTHM][2]=45;ui.force=1;gen_draw();
  int panels=T_BG==0&&T_SURF==0x0841;
- const unsigned panel_y[]={30,GEN_GRAPH_SPLIT-1,GEN_GRAPH_SPLIT,GEN_LANES_END-3,GEN_LANES_END};
+ const unsigned panel_y[]={GEN_LANE_Y,GEN_GRAPH_SPLIT-3,GEN_GRAPH_SPLIT,GEN_LANES_END-3,GEN_HEADING_Y};
  for(unsigned i=0;i<NELEM(panel_y);i++)
   panels&=host_screen[panel_y[i]*240+3]==swap16(T_SURF);
  bad+=check("GRAPH: the track panel and effects heading use the shared surface",panels);
+ int padding=1;
+ for(unsigned y=GEN_HEADING_Y;y<GEN_HEADING_Y+2;y++)
+  for(unsigned x=2;x<238;x++)padding&=host_screen[y*240+x]==swap16(T_SURF);
+ bad+=check("GRAPH: two clear panel rows above the effects title",padding);
  int dividers=1;
  for(unsigned k=0;k<NTRK-1;k++){
   unsigned y=GEN_LANE_Y+(k+1)*GEN_LANE_H-2;
-  for(unsigned x=2;x<238;x++)dividers&=host_screen[y*240+x]==swap16(T_BG);
-  dividers&=host_screen[(y-1)*240+3]==swap16(T_SURF)&&host_screen[(y+1)*240+3]==swap16(T_SURF);
+  for(unsigned x=2;x<238;x++)for(unsigned j=0;j<2;j++)dividers&=host_screen[(y+j)*240+x]==swap16(T_BG);
+  dividers&=host_screen[(y-1)*240+3]==swap16(T_SURF)&&host_screen[(y+2)*240+3]==swap16(T_SURF);
  }
- bad+=check("GRAPH: one black pixel separates each track panel",dividers);
+ bad+=check("GRAPH: two black pixels separate each track panel",dividers);
  int progress=T_RAISE!=T_SURF,cells=1;
  for(unsigned y=19;y<25;y++)progress&=host_screen[y*240+234]==swap16(T_RAISE);
  for(unsigned c=0;c<4;c++){
@@ -528,20 +537,20 @@ int main(int argc,char**argv){
  gen_draw();
  knob_focus&=host_screen[rail]==swap16(T_RAISE);
  bad+=check("GRAPH: the turned knob gets the ARP colour edge and it clears on expiry",knob_focus);
- bad+=check("GRAPH: track level bars and mute labels use the control grey",level_bar_backgrounds());
+ bad+=check("GRAPH: track level bars are centred and mute labels use the control grey",level_bar_backgrounds());
  int shaded=1;for(unsigned k=0;k<NTRK;k++){
-  unsigned y=GEN_LANE_Y+k*GEN_LANE_H+20,mid=host_screen[y*240+88],edge=host_screen[y*240+84],outside=host_screen[y*240+94];
+  unsigned y=GEN_LANE_Y+k*GEN_LANE_H+1,mid=host_screen[y*240+66],edge=host_screen[y*240+62],outside=host_screen[y*240+72];
   shaded&=(((mid>>8)|(mid<<8))&65535)==T_RAISE&&(((edge>>8)|(edge<<8))&65535)==T_SURF&&(((outside>>8)|(outside<<8))&65535)==T_SURF;
  }
- unsigned previousLuma=0;for(unsigned x=84;x<=88;x++){unsigned raw=host_screen[(GEN_LANE_Y+20)*240+x];unsigned luma=ux_luma(((raw>>8)|(raw<<8))&65535);shaded&=luma>=previousLuma;previousLuma=luma;}
+ unsigned previousLuma=0;for(unsigned x=62;x<=66;x++){unsigned raw=host_screen[(GEN_LANE_Y+1)*240+x];unsigned luma=ux_luma(((raw>>8)|(raw<<8))&65535);shaded&=luma>=previousLuma;previousLuma=luma;}
  bad+=check("GRAPH: all six lanes share a beat column with smoothly faded edges",shaded);
  unsigned savedMeter=gn.meter,savedStep=gn.step;int aligned=1;
  for(unsigned m=0;m<4;m++)for(unsigned step=0;step<32;step++){
   gn.meter=(uint8_t)m;gn.step=step;ui.force=1;gen_draw();
-  unsigned expected=84+(2*(step%16)+1)*152/32,peakCount=0,peak=0;
-  for(unsigned x=84;x<236;x++){
-   for(unsigned y=27;y<30;y++)aligned&=host_screen[y*240+x]==swap16(T_BG);
-   unsigned raw=host_screen[(GEN_LANE_Y+20)*240+x],colour=((raw>>8)|(raw<<8))&65535;
+  unsigned expected=66+11*(step%16),peakCount=0,peak=0;
+  for(unsigned x=61;x<237;x++){
+   for(unsigned y=25;y<GEN_HEADING_Y;y++)aligned&=host_screen[y*240+x]==swap16(T_BG);
+   unsigned raw=host_screen[(GEN_LANE_Y+1)*240+x],colour=((raw>>8)|(raw<<8))&65535;
    if(colour==T_RAISE){peak=x;peakCount++;}
   }
   aligned&=peakCount==1&&peak==expected;
@@ -558,7 +567,7 @@ int main(int argc,char**argv){
  bad+=check("GRAPH: an update during snapshot release survives the draw",gn.pending==GN_DROP&&gn.dirty);
  gen_draw();bad+=check("GRAPH: preserved updates are consumed by the next draw",!gn.dirty);gn.pending=0;
  gn.page=GN_RHYTHM;gn.dirty=0;ui.force=0;fm1_ms=1000;gen_draw();unsigned rows=host_blit_rows;fm1_ms=1030;gen_draw();
- bad+=check("GRAPH: animated redraws are capped at 15 Hz",host_blit_rows==rows);fm1_ms=1067;gen_draw();bad+=check("GRAPH: all six enlarged lanes advance when the next frame is due",host_blit_rows==rows+GEN_LANES_END);
+ bad+=check("GRAPH: animated redraws are capped at 15 Hz",host_blit_rows==rows);fm1_ms=1067;gen_draw();bad+=check("GRAPH: all six enlarged lanes advance when the next frame is due",host_blit_rows==rows+GEN_HEADING_Y+GEN_LANES_H);
  rows=host_blit_rows;gv.dirty=1;fm1_ms=1084;gen_draw();int timely=host_blit_rows==rows&&gv.dirty;
  fm1_ms=1100;gen_draw();timely&=host_blit_rows==rows+GEN_LANES_H&&!gv.dirty;
  bad+=check("GRAPH: note activity refreshes at 33 ms without waiting for the 67 ms idle interval",timely);
@@ -567,7 +576,7 @@ int main(int argc,char**argv){
  ui.force=1;gen_draw();int same_grid=1;
  for(unsigned y=0;y<GEN_LANES_H;y++)same_grid&=!memcmp(incremental[y],host_screen+(GEN_LANE_Y+y)*240+GEN_STEP_X,sizeof incremental[y]);
  bad+=check("GRAPH: note-only DMA region matches a forced complete redraw",same_grid);
- seq_stop();gen_draw();int cleared=1;for(unsigned k=0;k<NTRK;k++){unsigned y=GEN_LANE_Y+k*GEN_LANE_H+20;unsigned raw=host_screen[y*240+88];cleared&=(((raw>>8)|(raw<<8))&65535)==T_SURF;}
+ seq_stop();gen_draw();int cleared=1;for(unsigned k=0;k<NTRK;k++){unsigned y=GEN_LANE_Y+k*GEN_LANE_H+1;unsigned raw=host_screen[y*240+66];cleared&=(((raw>>8)|(raw<<8))&65535)==T_SURF;}
  bad+=check("GRAPH: stopping clears the beat-column shading",cleared);gn.dirty=0;ui.force=0;rows=host_blit_rows;fm1_ms+=1000;gen_draw();bad+=check("GRAPH: stopped unchanged screens remain idle",host_blit_rows==rows);
  if(argc>1){ui.force=1;gen_draw();picture(argv[1],"ready");gen_request(GN_INTRO);seq_start();gn.cue=GN_OUTRO;gn.step=100;gn.bar=6;gn.start=0;gn.page=GN_FORM;for(unsigned k=0;k<NTRK;k++)gn.gain[k]=gen_gain(k)*32768/127;ui.force=1;gen_draw();picture(argv[1],"outro");gn.cue=GN_TAIL;for(unsigned k=0;k<NTRK;k++)gn.gain[k]=0;ui.force=1;gen_draw();picture(argv[1],"tail");gn_ui.guide=1;ui.force=1;gen_draw();picture(argv[1],"guide");gn_ui.guide=2;ui.force=1;gen_draw();picture(argv[1],"guide-controls");}
  if(argc>1){gn_ui.guide=0;gen_restore();gn.running=1;gn.cue=GN_MAIN;gn.muted=9;gn.page=GN_RHYTHM;for(unsigned k=0;k<NTRK;k++)gn.gain[k]=((gn.muted>>k)&1u)?0:32768;ui.force=1;gen_draw();picture(argv[1],"muted");}

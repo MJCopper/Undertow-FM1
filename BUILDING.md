@@ -48,8 +48,7 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `./build.sh --release 1.5` makes a release build: the package identity becomes `FM-1_74215`
 (the product's 742XY identity) and the version string `v1.5`; the package is `build/undertow.1.5.fwsc`, and
 `build/release-1.5/` holds what a release ships: the package, the app
-(`undertow-1.5-app.bin`), `SHA256SUMS`, the samples' attributions (`ATTRIBUTION.txt` for the CC0 sets,
-`ATTRIBUTION-BREAKS.txt` for SLICE's BREAK and FUNK), `LICENSE`, `LICENSING.md` and
+(`undertow-1.5-app.bin`), `SHA256SUMS`, `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
 `web/make_site.py build/undertow.1.5.fwsc 1.5 OUT` makes the GitHub Pages site from it: the browser installer, the
 editor and the package with its licences.
@@ -94,13 +93,9 @@ its largest functions and tables (CI prints it after every build, so it can be r
 fills the FM-1's flash closely: a change that grows it can check the report against the last CI run. `tools/emu_gaps.py`
 (run by CI on the emulator build) lists instructions the FM-1 emulator cannot decode, by function.
 
-## Samples
+## Synth banks
 
-The CC0 instrument samples that the SAMPLE engine uses are in `assets/samples-cc0/`
-(Versilian Studios, see `ATTRIBUTION.txt` there). `tools/fetch_cc0.py` downloads them
-again from the source repositories. Without that folder the build still works, with no
-instrument sets in the SAMPLE engine and no PIANO in SLICE (the PIANO set's middle C): they play a plain sine
-at the note's pitch instead, and the screen says NO SAMPLE.
+SYNTH R and SYNTH C render the Adaptive Lite profiles in `firmware/src/eng_profiles.c`.
 
 ## Browser emulator
 
@@ -113,7 +108,7 @@ python3 -m http.server -d build 8790        # open http://localhost:8790/emu/ (t
 `web/emu/undertow_web.c` builds the firmware's sources as the host tests do, against a simulated FM-1, and
 Emscripten compiles it to WebAssembly (`build/emu/undertow.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
 keeps the flash's storage sectors (projects, user presets, settings) in the browser. Not emulated: USB (audio,
-MIDI out, the editor, updates), TRS MIDI and user sample storage. The site has it at
+MIDI out, the editor, updates), TRS MIDI. The site has it at
 <https://illuminus5.github.io/skiff/try/> (`web/make_site.py` copies `build/emu` there: build it with `EMU_PREVIEW=0` after
 the release build). The upstream reference, after X0X, is: <https://hugelton.github.io/Felucca/webapp/try/> runs the original upstream firmware.
 
@@ -124,7 +119,7 @@ tests/run_tests.sh
 ```
 
 Run after `./build.sh` to check current settings, presets, projects, atomic flash storage, input, MIDI,
-editor transfers, sample storage, UI and audio. Node checks the current web protocol and bundle.
+editor transfers, UI and audio. Node checks the current web protocol and bundle.
 `EXTENDED=1 tests/run_tests.sh` additionally checks screen goldens and runs sanitizers with bounded fuzzing.
 The retired-engine, old-format conversion and duplicate build matrices are removed.
 
@@ -168,8 +163,7 @@ starts, recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-tr
 in `web/editor.html` for offline use. `--check` verifies the generated copy and
 `--output PATH` creates a separate editor copy for the desktop plugin.
 
-The FM-1 app uses the former 16 KiB user-sample bank. User samples cannot be
-uploaded or restored on FM-1; built-in sample sources remain. The first installation
+The first installation
 requires M-Flasher and a backup beforehand. See [storage](docs/shared-storage.md).
 
 ## LED refresh during flash writes
@@ -285,3 +279,7 @@ the Undertow name. The boot display retains its
 400 ms input/audio settling period. `tests/branding_test.c` checks contour
 bounds, crossings, all six track colours, white text and black margins, and
 can export the actual 240x240 screen.
+
+## Archived USB MIDI host prototype
+
+The firmware ships in USB Device mode. The USB MIDI host driver and its integration are retained behind the internal `UNDERTOW_USB_HOST` guard. The driver lives in `firmware/src/usb_host.c`, with its descriptor parser and PHY helper in separate headers. The USB bus model and MIDI integration tests remain in `tests/`.

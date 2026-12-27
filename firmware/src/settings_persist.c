@@ -43,6 +43,9 @@ static int settings_import(void *b, int n)
 {
     sks_t *s = (sks_t *)b;
     if (n != (int)sizeof *s || s->magic != SKS_MAGIC) return 0;
+#if UNDERTOW_USB_HOST
+    undertow_host_setting = s->room[0] == 0x48u;
+#endif
     settings.magic = SETTINGS_MAGIC;
     settings.palette = palette_from_stored(s->palette);
     settings.lowcut = s->lowcut <= 2u ? s->lowcut : 0;
@@ -72,6 +75,9 @@ static int settings_import(void *b, int n)
 static void settings_export(sks_t *s)
 {
     s->magic = SKS_MAGIC;
+#if UNDERTOW_USB_HOST
+    s->room[0] = undertow_host_setting ? 0x48u : 0u;
+#endif
     settings.palette = UI_UNDERTOW_INDEX;
     s->palette = palette_to_stored(UI_UNDERTOW_INDEX);
     s->lowcut = settings.lowcut;

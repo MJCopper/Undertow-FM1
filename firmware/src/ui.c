@@ -27,6 +27,7 @@ static void up_auto_name(char *b, uint32_t e, uint32_t k);   /* naming (ui_name.
 static void up_ui_named(uint32_t op, uint32_t k, const char *name);
 static int project_save_as(uint32_t slot, const char *name);
 static int project_name(uint32_t slot, char *b);
+static uint32_t project_slots_gen(void);
 static int project_rename(uint32_t slot, const char *name);
 static int project_erase(uint32_t slot);   /* (1.2.1, #6) SAVE > PROJECT: DELETE, NEW (project.c) */
 static void project_new(void);
@@ -380,7 +381,7 @@ static struct {
 enum { CF_NONE, CF_CLEAR_SEQ, CF_OVR_PROJ, CF_OVR_USER,
        CF_INIT_SOUND, CF_CLEAR_MOTION, CF_ERASE_USER,
        CF_ERASE_BANK, CF_CLEAR_ENTRY, CF_LOAD_PROJ, CF_STORE_SCENE, CF_RESET_SET, CF_ERASE_PROJ, CF_NEW_PROJ,
-       CF_EMPTY_BANK, CF_CLEAR_UNUSED, CF_CLEAR_SONG, CF_CLEAR_TRKS, CF_COUNT };   /* ui.confirm: TOOLS' clears; SAVE
+       CF_EMPTY_BANK, CF_CLEAR_UNUSED, CF_CLEAR_SONG, CF_CLEAR_TRKS, CF_USB_HOST, CF_COUNT };   /* ui.confirm: TOOLS' clears; SAVE
                                    * over a used slot; USER ERASE; (Undertow phase 5) SAVE > PATTERNS: CLEAR an unused pattern; SONG:
                                    * CLEAR the entry; (Undertow U1) PROJECT LOAD over the session; ((2.0, #46) SAVE >
                                    * PATTERNS: EMPTY a pattern, CLEAR every unused one; (2.5, 3A) SAVE > PROJECT's KNOB 3:
@@ -619,10 +620,12 @@ static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_
  * taller (ADSR and LFO grow into it, the fixed layouts sit centred: graph_pad) */
 #define FOOT_LINE 16u
 static uint32_t foot_less(void) { return FOOT_LINE; }
-static uint32_t graph_h(void) { return synth_editor_open() ? 0 : (large_kind() == LK_TALL ? LG_H_GRAPH : editor_graph_gap() ? 122u : H_GRAPH) + foot_less() - editor_extra(); }
+enum { HOME_ROW_H = 26, HOME_FOOT_Y = Y_GRAPH + NTRK * HOME_ROW_H };
+static int home_lanes(void);
+static uint32_t graph_h(void) { return home_lanes() ? NTRK * HOME_ROW_H : synth_editor_open() ? 0 : (large_kind() == LK_TALL ? LG_H_GRAPH : editor_graph_gap() ? 122u : H_GRAPH) + foot_less() - editor_extra(); }
 static int32_t graph_pad(void) { return (int32_t)(foot_less() + (!editor_graph_gap() && large_kind() != LK_TALL ? UI_GRAPH_EXTRA : 0)) / 2; }
-static uint32_t foot_y(void) { return Y_FOOT + foot_less(); }
-static uint32_t foot_h(void) { return H_FOOT - foot_less(); }
+static uint32_t foot_y(void) { return home_lanes() ? HOME_FOOT_Y : Y_FOOT + foot_less(); }
+static uint32_t foot_h(void) { return home_lanes() ? 240 - HOME_FOOT_Y : H_FOOT - foot_less(); }
 static int32_t foot_line_y(void) { return 19 - (int32_t)foot_less(); }   /* the names' line in the footer's canvas */
 static int large_face_has(const char *s)                /* every glyph of s in the sparse L face */
 {
@@ -673,9 +676,6 @@ static uint8_t fm_ui[3] __attribute__((section(".pool")));
  * engine is not there: on the hits (engine_t.oneshot, DRUM and DRUM-X) ENV, ENV DEST, VOICE, VOICE 2 and SCL (its scale
  * and chords); where the operators are the envelope (ownenv, FM6) ENV and ENV DEST. (N2) ROLL is a melodic track's: on
  * a drum track STEP is its grid */
-/* (#21) EDIT > SAMPLES: of the USR set the selected SAMPLE track plays (else 0xFF: a built-in set, an empty slot, another
- * engine), the sample KNOB 1 picked (smx_sel, its number: kept within the slot's), or the one a key played plays since
- * (the last zone holding it, as SET's waveform shows); its slot in *k */
 static int page_visible(uint32_t i)
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
@@ -690,21 +690,14 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == ENGI_DRUM && !trk_dx(TSEL);
     if (PAGES[i].graph == GR_LMIX)                      /* ((2.0, #36) a kit's: DRUM, DRUM-X) */
         return drum_engine(TSEL->eng_req % NENGINES);
-    if (PAGES[i].graph == GR_SMIX)                     /* ((#21) a SAMPLE track's on a USR set with samples) */
-        return 0;
     if (e->oneshot && (PAGES[i].fam == FAM_SCL || (id == P_ATK && !drum_engine(TSEL->eng_req % NENGINES)) ||
                        id == P_EG2_ATK || id == P_VOICE || id == P_ALLOC))   /* ((custom) DRUM: ENV is its FILTER's */
         return 0;
     if (e->ownenv && (id == P_ATK || id == P_EG2_ATK))   /* ((Undertow phase 9) ENV 2: where ENV is; (2.0) MOD dims the
                                                           * ENV's routes) */
         return 0;
-#if UNDERTOW_SLICE
-    if (PAGES[i].graph == GR_SLICES)
-        return ENGINES[TSEL->eng_req % NENGINES] == &ENG_SLICE;
-#else
     if (PAGES[i].graph == GR_SLICES)
         return 0;
-#endif
     return 1;
 }
 
@@ -734,7 +727,11 @@ static void clock_wait_poll(void)                /* ((2.2) when the audio ISR gi
         return;
     midi_clock.starved = 0;
     if (song.g[G_CLOCK])
-        ui_way(song.g[G_CLOCK] == 1 ? "WAITING FOR USB CLOCK" : "WAITING FOR TRS CLOCK", "MENU > MIDI > CLOCK");
+        ui_way(
+#if UNDERTOW_USB_HOST
+               song.g[G_CLOCK] == MIDI_SOURCE_HOST ? "WAITING FOR HOST CLOCK" :
+#endif
+               song.g[G_CLOCK] == 1 ? "WAITING FOR USB CLOCK" : "WAITING FOR TRS CLOCK", "MENU > MIDI > CLOCK");
 }
 
 #if UNDERTOW_CPU2
@@ -812,9 +809,6 @@ static void ui_way(const char *s, const char *way)
 #define WAY_MOTION "AUTOMATION: DELETE ONE"           /* AUTOMATION FULL: free a record */
 /* a message led by an icon: its first byte (ui_draw.c draw_head draws the icon, then the words) */
 #define MSG_NOFILE "\x01"                      /* the no-file icon (ICON_X_NOFILE) */
-/* a missing sample (ui_input.c sample_notice): NO SAMPLE (SAMPLE NOT FOUND, the SLICES page's, is 4 px too wide
- * for the header's 130 px after the icon) */
-#define MSG_NO_SAMPLE MSG_NOFILE "NO SAMPLE"
 
 #include "transport_control.c"
 
@@ -1579,8 +1573,6 @@ static void midi_pc_poll(void)                       /* main loop (ui_input) */
                                                                          * the selected track may play) */
 
 static int set_engine_of(track_t *t, uint32_t ei);
-/* (Undertow phase 6) an engine a light track may not play (engines.c eng_allowed), asked for: said, nothing changes */
-static void eng_refused(uint32_t e) { ui_say(ENGINES[e % NENGINES]->name, ": T1-T4 ONLY"); }
 
 /* the engine's defaults and its first preset. With the audio IRQ off: the ISR sees the old engine with
  * its values or the new one with its own (voice.c engine_block), never one with the other's. 0 done; 1 refused (an
@@ -1591,10 +1583,6 @@ static int set_engine_preset_of(track_t *t, uint32_t ei, uint32_t preset)
     uint32_t i;
     if (!eng_ok(ei)) return 1;
     e = ENGINES[ei];
-    if (!eng_allowed(trk_index(t), ei)) {
-        eng_refused(ei);
-        return 1;
-    }
     load_begin(t, UNDO_SOUND | (ei == ENGI_DRUM && drum_pkit(preset) ? UNDO_KIT : 0u));
     fm1_irq_off();
     t->eng_req = (uint8_t)(ei % NENGINES);
@@ -1841,7 +1829,6 @@ static void track_select(uint32_t i)
     ui.force = 1;
 }
 
-#include "ui_slice.c"                             /* EDIT > SLICES: SLICE's slices by hand (an action page too) */
 #include "ui_events.c"                            /* SEQ > AUTO LIST: the locks and events as a list (an action page) */
 
 /* ---------------------------------------------------- action pages --- */
@@ -1946,8 +1933,6 @@ static uint32_t act_cols(void)                   /* the columns that are actions
         return 14u;                              /* ((Undertow U2) NAME, was EDIT; (1.2.1) DELETE or NAME) LOAD (or NEW) SAVE */
     if (pg->graph == GR_BANK)
         return 8u;                               /* ((Undertow phase 5) the pool view: CLEAR, always picked: act_col) */
-    if (pg->graph == GR_SLICES)
-        return slice_page_ok() ? 12u : 0u;       /* SPLIT JOIN (a SLICE track only) */
     if (pg->scope == SC_GLOBAL)
         for (c = 0; c < 4u; c++)
             if (go_id(pg->id[c]))
@@ -2028,10 +2013,6 @@ static int act_ready(void)
     if (cur_page()->graph == GR_BANK)                   /* (Undertow phase 5) a pattern nothing uses, stopped */
         return !transport_busy() && (ui.bact == BA_UNUSED ? pool_unused() != 0u : pool_used(ui.bslot % NPAT) &&
                                      (ui.bact == BA_EMPTY || !pool_refs(ui.bslot % NPAT)));   /* ((2.0) ACTION) */
-#if UNDERTOW_SLICE
-    if (cur_page()->graph == GR_SLICES)
-        return slice_act_ready(c);
-#endif
     id = cur_page()->id[c & 3u];
     if (id == G_LOAD)                                   /* ((1.2.1, #6) an empty slot: NEW, always) */
         return 1;

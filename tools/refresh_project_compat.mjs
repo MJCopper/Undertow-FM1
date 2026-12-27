@@ -10,7 +10,6 @@ for(const manifestPath of manifestPaths){
  const manifest=JSON.parse(fs.readFileSync(manifestPath)),folder=path.dirname(manifestPath);
  for(const item of manifest.projects){
   const filePath=path.join(folder,item.file),file=JSON.parse(fs.readFileSync(filePath)),before=readProjectFile(file);
-  if(before.samples.size)throw Error('Do not relabel projects that need user samples.');
   for(const [engine,name] of file.engines.entries())if(name!==fixture.engines[engine]){
     if(name!=='-'||before.graph.enginesByTrack.some(used=>used.has(engine)))throw Error('Engine definitions changed; re-export the project.');
   }

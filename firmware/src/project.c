@@ -73,6 +73,10 @@ project_store_t proj_slot[PROJECT_SLOTS] __attribute__((section(".noinit")));
 static project_store_t *proj_at(uint32_t slot) { return &proj_slot[slot % PROJECT_SLOTS]; }
 #endif
 
+/* Changes to stored project contents invalidate the Projects list. */
+static uint32_t project_slots_generation;
+static uint32_t project_slots_gen(void) { return project_slots_generation; }
+
 #include "project_codec.c"
 
 static uint32_t proj_slot_refs(uint32_t id)
@@ -131,6 +135,7 @@ static void proj_fetch(uint32_t slot)
         if (!proj_pack2(q, &proj_scratch, f))
             memset(q->raw, 0, 4);
     }
+    if (slot < 4u) project_slots_generation++;
 }
 #endif
 
@@ -215,6 +220,7 @@ static project_result_t project_rename_slot(uint32_t slot, const char *name)
     }
 #endif
     memcpy(proj_at(slot), &proj_wire, sizeof proj_wire);
+    project_slots_generation++;
     if (proj_cur == (slot % PROJECT_SLOTS)) {                      /* (the music's name too: as it was, saved or not) */
         int was = !project_changed();
         proj_name_get(proj_name, (const uint8_t *)p->name);
@@ -260,7 +266,6 @@ static project_result_t project_load_slot(uint32_t slot)
  * boot (the .noinit copies are garbage after a power-off). */
 #include "settings_persist.c"
 #if UNDERTOW_FLASH && UNDERTOW_SLICE
-#include "slice_store.c"                          /* SLICE's MAN slices, kept in the user slots */
 #endif
 #if UNDERTOW_FLASH
 static sks_t persist_saved;
@@ -287,7 +292,7 @@ static void persist_boot(void)                    /* before settings_init / pane
     if (!flash_ok)
         return;
 #if !BOARD_SMK37
-    { /* Mirrored owners live outside the sample bank. A settings save erases
+    { /* Mirrored owners live in the settings footers. A settings save erases
        * only one, and stamps it again before its A/B commit header. */
         const uint32_t owner[2] = {FL_LAYOUT_TAG_OFF, FL_LAYOUT_TAG2_OFF};
         uint32_t tag[2] = {0, 0};
@@ -308,13 +313,9 @@ static void persist_boot(void)                    /* before settings_init / pane
         }
     }
 #endif
-    fl_plain_window_init();                        /* flash above 0x97000 (SMK 0x9D000) reads as plaintext through XIP
-                                                    * (user sample sets are played from there) */
+    fl_plain_window_init();                        /* flash above 0x97000 (SMK 0x9D000) reads as plaintext through XIP */
 #if BOARD_SMK37
     st_owner_check();                              /* never parse another firmware's store (storage.c) */
-#endif
-#if UNDERTOW_SLICE
-    slc_store_boot();                              /* (the scans read each slot's stored slices) */
 #endif
     {
         int n = st_load(OBJ_SETTINGS, &p, sizeof p);
@@ -327,7 +328,6 @@ static void persist_boot(void)                    /* before settings_init / pane
         uint32_t i;
         for (i = 0; i < 4u; i++)proj_fetch(i);
     }
-    { uint32_t k; for (k = 0; k < SMP_USER_SLOTS; k++) smp_user_scan(k); }
     up_boot();                                     /* user presets */
 #endif
 }
@@ -343,9 +343,6 @@ static void settings_poll(void)
 {
 #if UNDERTOW_FLASH
     sks_t p;
-#if UNDERTOW_SLICE
-    slc_store_poll();                              /* SLICE's slices edited on the SLICES page */
-#endif
     if (!persist_pending || !flash_ok || transport_busy())
         return;
     p = persist_saved;
@@ -534,6 +531,7 @@ static project_result_t project_delete_slot(uint32_t slot)
     }
 #endif
     memset(proj_at(slot), 0, sizeof(project_store_t));
+    project_slots_generation++;
     if (proj_cur == slot) {
         proj_cur = PROJ_NO_SLOT;
         pj_clean = autosave_sig() + 1u;
@@ -599,7 +597,6 @@ static void project_new(void)
     sync_reload = 1;
     ui.force = 1;
     ui_message("NEW PROJECT");
-    memset(snd_said, 0, sizeof snd_said);
 }
 
 /* nothing going on that an erase (the audio stopped ~40 ms) would be heard in, or would race */

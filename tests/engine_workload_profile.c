@@ -13,7 +13,7 @@ static uint64_t hash_pcm(uint64_t hash, const int32_t *pcm, unsigned count)
     return hash;
 }
 
-static int presets(void)
+static int presets(int selectable)
 {
     static const unsigned notes[] = {48, 55, 60};
     for (unsigned engine = 0; engine < NENGINES; engine++) {
@@ -26,7 +26,14 @@ static int presets(void)
             rng_state = 0x81238a7u;
             host_tracks_init();
             track_t *t = &trk[0];
-            host_preset(t, engine, preset);
+            if (selectable) {
+                if (preset_orig(ENGINES[engine], preset) != preset) continue;
+                t->engine = t->eng_req = engine;
+                apply_preset_sound(t, preset, drum_engine(engine) ? drum_pkit(preset) : 0);
+            } else {
+                host_preset(t, engine, preset);
+            }
+            uint64_t total = 0;
             uint64_t hash = 1469598103934665603ull, window = 0, peak = 0;
             for (unsigned block = 0; block < 512; block++) {
                 if (!(block % 128u)) {
@@ -40,12 +47,14 @@ static int presets(void)
                 track_render(t, pcm, CTL);
                 window += now_ns() - start;
                 if ((block & 31u) == 31u) {
+                    total += window;
                     if (window > peak)
                         peak = window;
                     window = 0;
                 }
                 hash = hash_pcm(hash, pcm, CTL);
             }
+            if (selectable) printf("%llu ", (unsigned long long)total);
             printf("preset %u %u %s %016llx %llu\n", engine, preset, ENGINES[engine]->presets[preset].name,
                    (unsigned long long)hash, (unsigned long long)peak);
         }
@@ -56,7 +65,9 @@ static int presets(void)
 int main(int argc, char **argv)
 {
     if (argc == 1)
-        return presets();
+        return presets(0);
+    if (argc == 2 && !strcmp(argv[1], "--selectable"))
+        return presets(1);
     if (argc != 3)
         return 1;
     reset();

@@ -500,7 +500,7 @@ static void tl_cook_notes(track_t *t, uint32_t len, uint32_t g)
  * step as it is: its chord, accent, CHANCE, RATCH ..; a TIE: the note it holds), else the root (ROOT, near C4); the
  * other steps are emptied, but a TIE that holds a note on (its note's ties: the note keeps its length); the emptied
  * steps lose their locks when it is applied. The values stay for the next one (until the power goes). The track's steps
- * as it opened are its own copy (eu_from; the undo copy is the next load's, a MIDI Program Change or the editor's on
+ * as it opened are its own copy (eu_source; the undo copy is the next load's, a MIDI Program Change or the editor's on
  * another track meanwhile), and it stays on the track it opened on */
 static struct { uint8_t on, hits, steps, rot, trk; } eu;
 static track_t *eu_track(void) { return &trk[eu.trk % NTRK]; }
@@ -513,15 +513,15 @@ static int eu_hit(uint32_t i)                           /* step i (0..) of the c
 static const step_t *eu_src(uint32_t i)
 {
     uint32_t j = i;
-    while (j && eu_from[j].time == ST_TIE)
+    while (j && eu_source[j].time == ST_TIE)
         j--;
-    return eu_from[j].time == ST_NOTE && eu_from[j].n && (j == i || eu_from[i].time == ST_TIE) ? &eu_from[j] : 0;
+    return eu_source[j].time == ST_NOTE && eu_source[j].n && (j == i || eu_source[i].time == ST_TIE) ? &eu_source[j] : 0;
 }
 static void eu_render(track_t *t)                       /* (t: ignored, EUCLID's own track) */
 {
     t = eu_track();
     uint32_t len = tl_len(t), i, l = ui.lane % NLANE;
-    memcpy(t->step, eu_from, sizeof t->step);
+    memcpy(t->step, eu_source, sizeof t->step);
     if (drum_track(t)) {
         for (i = 0; i < len; i++)
             grid_hit(t, i, l, eu_hit(i));
@@ -531,7 +531,7 @@ static void eu_render(track_t *t)                       /* (t: ignored, EUCLID's
         step_t *s = &t->step[i];
         const step_t *o = eu_src(i);
         if (eu_hit(i)) {
-            if (o != &eu_from[i]) {                   /* (a REST, an empty step, a TIE: a NOTE of its own) */
+            if (o != &eu_source[i]) {                   /* (a REST, an empty step, a TIE: a NOTE of its own) */
                 int32_t r = 60 + t->p[P_ROOT] % 12;
                 step_clear(s);
                 s->time = ST_NOTE;
@@ -571,7 +571,7 @@ static void eu_say(void)                               /* "EUCLID 5/16" ("+2": t
 static void eu_open(track_t *t)
 {
     tl_undo_take(t, TL_UNDO[TL_EUCLID]);
-    memcpy(eu_from, t->step, sizeof eu_from);
+    memcpy(eu_source, t->step, sizeof eu_source);
     eu.trk = (uint8_t)trk_index(t);
     if (!eu.steps) {                                    /* (the first since the power came: 4 / 16) */
         eu.hits = 4;
@@ -613,10 +613,10 @@ static void eu_close(track_t *t, int apply)
     len = tl_len(t);
     eu.on = 0;
     if (apply) {
-        tl_unlock(t, tl_used_of(eu_from, len), len);
+        tl_unlock(t, tl_used_of(eu_source, len), len);
         return;
     }
-    memcpy(t->step, eu_from, sizeof t->step);
+    memcpy(t->step, eu_source, sizeof t->step);
 }
 
 /* ------------------------------------------------------- DOUBLE, HALF --- */

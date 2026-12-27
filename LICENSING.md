@@ -2,7 +2,7 @@
 
 Undertow software and firmware development: **MCopper**.
 
-Based on **[skiff-atlatl](https://github.com/LIkst4/skiff-atlatl)** by LIkst4 (GPL-3.0-only), including the restored user-sample functionality.
+Based on **[skiff-atlatl](https://github.com/LIkst4/skiff-atlatl)** by LIkst4 (GPL-3.0-only).
 
 Undertow is free software, licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`, full text in `LICENSE`). See the component and asset notices below for
@@ -48,22 +48,11 @@ All by Hügelton Instruments (Leo Kuroshita), in this tree:
 | The screen mirror's messages and queue: `screen_mirror.c` / `.h` by Patrick F. Kellogg (<https://github.com/pfkellogg/fm1-mirror>), as OberVave carries them; its use here (`mirror.c` with the sound playing, the web editor's Mirror tab) this project's | MIT (screen_mirror); the rest GPL-3.0-only | `firmware/src/screen_mirror/`, `firmware/src/mirror.c` |
 | The PHASE engine's waveforms: a C port of the oscillator of CrispyZebra (<https://github.com/hugelton/CrispyZebra>) | GPL-3.0 | `firmware/src/eng_phase.c` |
 | The DRUM voices and kit | GPL-3.0-only | `firmware/src/drum_voice.c`, `firmware/src/eng_drum.c` |
-| The Hügelton Sample Pack: Felucca's drum sounds, made by `tools/gen_waves.py` (not CC0; the SLICE engine's BREAK was built from them through Skiff 1.1, the SLICE test's loop still is) | GPL-3.0-only | `tools/gen_waves.py` |
 | The Fukiai icon font (<https://github.com/hugelton/Fukiai>): the firmware's icons (rasterised at build time by `tools/gen_aa_icons.py`) and the web editor's | MIT | `web/fukiai.ttf`, `LICENSES/MIT-Fukiai.txt`, `web/FUKIAI-LICENSE.txt` |
 
 Skiff's changes to Felucca, marked (Skiff) in the sources, and its pictures (`docs/undertow.png` from the firmware's
 screen renders, `docs/controls.jpg` and `docs/keystrip.pdf` drawn by `tools/gen_panel_diagram.py`) are GPL-3.0-only
-too. SLICE's BREAK and FUNK are original drum arrangements generated from the GPL-3.0-only
-voices in `tools/gen_waves.py`. Their editable source is `tools/gen_breaks.py`.
-The default firmware includes the Versilian flute and sax material for GRAIN. The full sample generator also supports the documented Versilian piano material and Undertow's synthesized
-BREAK and FUNK loops. Current firmware builds disable the SLICE engine.
-All 11 bundled Versilian WAV excerpts match the corresponding upstream WAV prefixes.
-See [sample provenance](assets/samples-cc0/ATTRIBUTION.txt) and [loop provenance](assets/breaks/ATTRIBUTION.txt).
-Earlier releases used output from [Multimodal Art Projection’s YuE2](https://github.com/multimodal-art-projection/YuE/blob/main/MODEL_LICENSE) for these loops.
-The source trees for releases [1.3](https://github.com/MJCopper/Undertow-FM1/blob/1.3/assets/breaks/ATTRIBUTION.txt)
-and [1.4](https://github.com/MJCopper/Undertow-FM1/blob/1.4/assets/breaks/ATTRIBUTION.txt) have their own loop
-attribution. Those tags describe the files in their source trees. The standard build configuration for those
-versions omits the SLICE loops; the tagged notices apply to builds that included them.
+too.
 
 Factory sound and model labels describe the sound. The upstream credits below record the origin of imported
 patch banks, synthesis code and measurements. Preset slots and parameter values retain their original numbering.
@@ -82,12 +71,11 @@ and modifications are described in the credits below.
 | --- | --- | --- |
 | Barlow Condensed font (Medium, Bold) by The Barlow Project Authors (<https://github.com/jpt/barlow>): Skiff's UI text, rasterised into the firmware at build time (`tools/gen_aa_font.py --preset barlow-condensed`; the generated tables are not offered as a font, and the font declares no Reserved Font Name); (Skiff 1.0) also the web editor's headings, labels and values, served with it from `web/fonts/` (its OFL text beside it) | SIL OFL 1.1 | `assets/fonts/BarlowCondensed-Medium.ttf`, `assets/fonts/BarlowCondensed-Bold.ttf`, `web/fonts/`, `LICENSES/OFL-BarlowCondensed.txt` |
 | Inter Tight font by The Inter Project Authors: Felucca's UI text (the `inter-tight` preset, kept in the tree) | SIL OFL 1.1 | `assets/fonts/InterTight[wght].ttf`, `LICENSES/OFL-InterTight.txt` (also `assets/fonts/OFL.txt`) |
-| Instrument samples (Versilian Studios VSCO-2 Community Edition, VCSL): the SAMPLE sets, also the SLICE engine's PIANO (the PIANO set's middle C) | CC0 1.0 | `assets/samples-cc0/`, provenance in `ATTRIBUTION.txt` there |
 | DaisySP by Electrosmith, Corp and Emilie Gillet (<https://github.com/electro-smith/DaisySP>): the PHYS engine's modal and string models and the resonator, ported to fixed point | MIT | `firmware/src/phys_dsp.c`, `LICENSES/MIT-DaisySP.txt` |
 | Rings by Emilie Gillet (<https://github.com/pichenettes/eurorack>): the PHYS engine's sympathetic strings, ported to fixed point | MIT | `firmware/src/phys_symp.c`, `LICENSES/MIT-Rings.txt` |
 | msfa by Google Inc. and Pascal Gauthier, from Dexed (<https://github.com/asb2m10/dexed>): the FM6 engine's synthesis, ported to integer C (Dexed itself is GPL-3.0; only msfa is used; the FM6 factory patches are Felucca's own) | Apache-2.0 | `firmware/src/fm6_core.c`, `LICENSES/Apache-2.0-msfa.txt` |
 | JIANT FM by juanjiant-bit (<https://github.com/juanjiant-bit/JIANT>), a Felucca fork: the synthesis now used for PULSE and PULSE+ (upstream DRUM-X; its voice and factory kit as written; its engine wrapper, kit pages and test adapted to Skiff, modified 2026-10-10). DRUM-X follows the idea of Sonic Charge's Microtonic; no Microtonic code is involved | GPL-3.0-only | `firmware/src/drumx_voice.c`, `firmware/src/eng_drumx.c`, `firmware/src/ui_dx.c`, `tests/drumx_test.c` |
-| Hortator by DEADACTIVE (<https://github.com/deadactive/hortator>), a Felucca fork: the MD kits' drum models (808 / 909 voices, the TRX and E-FM families measured from an emulator of a classic digital drum machine, measurements only; the M1-C integer ports of Mutable Instruments' Plaits drums, MIT, Emilie Gillet), as written but for `dm_state.h` (the SAMPLE model's state left out of the union, 2026-11-03); the shim and the kits are this project's | GPL-3.0-only (the Plaits ports: MIT, their notice in `dm_dsp.c`) | `firmware/src/md/`, `tests/md_test.c` |
+| Hortator by DEADACTIVE (<https://github.com/deadactive/hortator>), a Felucca fork: the MD kits' drum models (808 / 909 voices, the TRX and E-FM families measured from an emulator of a classic digital drum machine, measurements only; the M1-C integer ports of Mutable Instruments' Plaits drums, MIT, Emilie Gillet), the shim and the kits are this project's | GPL-3.0-only (the Plaits ports: MIT, their notice in `dm_dsp.c`) | `firmware/src/md/`, `tests/md_test.c` |
 | FLT, the track FILTER (custom, 2026-11-03): original implementations of well-known filter topologies (ladder, state variable, Sallen-Key, OTA cascade, diode ladder, comb, formant); no code from any product | GPL-3.0-only | `firmware/src/flt.c`, `firmware/src/flt_tables.h`, `tools/gen_flt_tables.py`, `tests/flt_test.c` |
 | SYNTH (custom, 2026-11-03): the engine and its wavetable / additive tables, this project's own; ORGAN's registrations are WHEEL's (Felucca, retired); X-MOD and DRIFT follow the ideas of OBERVAVE by zvenson (<https://github.com/zvenson/obervave>, GPL-3.0-only: its X-MOD and VINTAGE; no code taken), 63 presets are its factory programs brought over by `tools/obv_presets.py` (Copyright (C) 2026 zvenson, GPL-3.0-only: `firmware/src/synth_obv.h`), the 303 page the Devil Fish's (accent sweep, accent decay, muffler); POLY MOD and B LOW the Prophet-5's (as Melodee's Prophet panel by Kerem Kilic lays them out, <https://github.com/keremimo/melodee>, GPL-3.0-only: no code or programs taken); FOLD, CHORD and SWARM after Mutable Instruments' Plaits (Emilie Gillet, MIT, <https://github.com/pichenettes/eurorack>: its waveshaper, chord and swarm engines; the chord intervals as Plaits' table, no code taken) | GPL-3.0-only | `firmware/src/eng_synth.c`, `firmware/src/synth_obv.h`, `tools/obv_presets.py`, `firmware/src/synth_tables.h`, `tools/gen_synth_tables.py`, `tests/synth_test.c` |
 | FMini-1 by Guilherme Ruppert (<https://github.com/ruppert/fmini-1>), built on Felucca: the FMINI engine's voice (oscillators, the Minimoog ladder after the CA-72 project's measurements, the contour) and its 200 factory patches and presets; ported 2026-11-03 (SLOT picks a factory patch, 192 of them; the presets' patterns became types, ten renamed) | GPL-3.0-only | `firmware/src/eng_fmini.c`, `firmware/src/fmini/`, `tests/fmini_test.c` |
@@ -165,3 +153,7 @@ Undertow never enables the Bluetooth / Wi-Fi radio of the hardware.
 ## Practice melody sources
 
 The current FM‑1 build has no Practice mode. In the legacy practice branch, see `docs/practice-songs.md` for the traditional melodies and public-domain transcriptions.
+
+## USB MIDI host
+
+The optional FM-1 USB host build includes the MPL-2.0 USB host port from [felucca-bsp at c29b169](https://github.com/hugelton/felucca-bsp/tree/c29b16931fa017a0ec4ede14c96d4176b1fa294f), adapted from [Melodee](https://github.com/keremimo/melodee). Copyright (C) 2026 Adrien Tibi (Recursive Field Instruments) and Kerem Kilic (Ellic Studio). The upstream [NOTICE](https://github.com/hugelton/felucca-bsp/blob/c29b16931fa017a0ec4ede14c96d4176b1fa294f/NOTICE) records the original revisions and licensing permission. The covered files are `firmware/src/usb_host.c`, `firmware/src/usb_host_desc.h`, `firmware/hal/fm1_usb_host.h`, and `tests/usb_host_test.c`. Their licence is in `LICENSES/MPL-2.0.txt`.

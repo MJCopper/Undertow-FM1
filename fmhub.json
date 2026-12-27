@@ -7,5 +7,5 @@
   "cheat": "https://github.com/MJCopper/Undertow-FM1/blob/main/docs/generative-performance.md",
   "image": "docs/img/splash.png",
   "color": "#22C3B4",
-  "sounds": "licensed: Versilian Studios VSCO-2 Community Edition flute and VCSL sax and piano samples (CC0 1.0); Felucca drum sounds, FMini-1 and OBERVAVE patches, and Undertow synthesized BREAK and FUNK loops (GPL-3.0-only). The default FM-1 build ships the flute and sax samples for GRAIN. See LICENSING.md."
+  "sounds": "licensed: Synthesized instruments and drums, including Felucca drum voices, FMini-1 and OBERVAVE patches (GPL-3.0-only). See LICENSING.md."
 }

@@ -195,10 +195,6 @@ static int unit_tests(void){
   uint8_t sectors[256]={0};int disjoint=1;
   for(unsigned i=0;i<ST_ROOT_COUNT;i++){uint32_t off=st_root_addr(i);disjoint&=FL_STORE_OK(off,ST_SECTOR)&&!sectors[off/ST_SECTOR]++;}
   for(unsigned i=0;i<PS_SECTORS;i++){uint32_t off=ps_addr(i*8u);disjoint&=FL_STORE_OK(off,ST_SECTOR)&&!sectors[off/ST_SECTOR]++;}
-#if UNDERTOW_USER_SAMPLES
-  for(uint32_t off=FL_SLOT_LO;off<FL_SLOT_HI;off+=ST_SECTOR)
-   disjoint&=FL_STORE_OK(off,ST_SECTOR)&&!sectors[off/ST_SECTOR]++;
-#endif
   const unsigned objs[]={OBJ_SETTINGS,OBJ_UPRESET0,OBJ_UPRESET0+1u,OBJ_UPFM6};
   for(unsigned i=0;i<sizeof objs/sizeof objs[0];i++)for(unsigned copy=0;copy<2;copy++){
    uint32_t off=st_sector(objs[i],copy);disjoint&=FL_STORE_OK(off,ST_SECTOR)&&!sectors[off/ST_SECTOR]++;

@@ -390,11 +390,9 @@ static inline int32_t spk_bass(int32_t m)
  * note's harmonics stopped falling at ~-100 dBFS, whatever MASTER was */
 static inline int32_t softclip22(int32_t x)
 {
-    int32_t a = x < 0 ? -x : x, i = a >> 15, y;
-    if (i >= 256)
-        y = TANH_Q15[256] << 7;
-    else
-        y = (TANH_Q15[i] << 7) + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (a & 32767)) >> 8);
+    uint32_t a = x < 0 ? 0u - (uint32_t)x : (uint32_t)x;
+    uint32_t point = TANH_SEGMENT[a >= (256u << 15) ? 256u : a >> 15];
+    int32_t y = (int32_t)(((point & 65535u) << 7) + (((point >> 16) * (a & 32767u)) >> 8));
     return x < 0 ? -y : y;
 }
 
@@ -441,7 +439,7 @@ static uint32_t beat_samples(void)
 static uint32_t div_samples(uint32_t div)
 {
     uint32_t quarter = beat_samples();
-    return div < 6u ? quarter / DIV_DEN[div] : div < 10u ? quarter << (div - 5u) : quarter / DIV_DEN[div % 6u];
+    return div < 6u ? quarter / DIV_DEN[div] : div < 10u ? quarter << (div - 5u) : div == 10u ? quarter * 2u / 3u : quarter / 12u;
 }
 
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
@@ -807,14 +805,17 @@ static __attribute__((noinline)) void cho_st(const int32_t *cho_in, int32_t *wet
 static __attribute__((noinline)) void dly_mono(const int32_t *in, int32_t *wet, uint32_t n, int32_t fb, int32_t col,
                                                int32_t dmix)
 {
-    uint32_t i, dl = delay_samples();
-    for (i = 0; i < n; i++) {
-        int32_t x = dly_buf[dly_at(fx.dly_w, dl)];
-        fx.dly_lp += mulq15(x - fx.dly_lp, col);
-        dly_buf[fx.dly_w] = (int16_t)clamp((in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
-        fx.dly_w = dly_next(fx.dly_w);   /* ((custom) DLY_LEN no power of two: dly_at) */
-        wet[i] += mulq15(x << 1, dmix);
+    uint32_t w = fx.dly_w, dl = delay_samples();
+    int32_t lp = fx.dly_lp;
+    for (uint32_t i = 0; i < n; i++) {
+        int32_t x = dly_buf[dly_at(w, dl)];
+        lp += mulq15(x - lp, col);
+        dly_buf[w] = (int16_t)clamp((in[i] >> 1) + mulq15(lp, fb), -32768, 32767);
+        w = dly_next(w);
+        wet[i] += mulq15(x * 2, dmix);
     }
+    fx.dly_w = w;
+    fx.dly_lp = lp;
 }
 
 /* (2.5) the DELAY in STEREO and PING (the user's pick: true stereo at half the rate): dly_buf as two lines, the left
@@ -838,25 +839,27 @@ static __attribute__((noinline)) void dly_stereo(const int32_t *inl, const int32
     uint32_t i, dl = delay_samples() >> 1, ping = fx.dmode == DM_PING;
     int32_t kd = 32768 - (2 * col - ((col * col) >> 15));   /* the low-pass for two samples: (1 - c)^2 of the step left */
     int32_t pl = fx.dpl, pr = fx.dpr, mp = fx.dmp, sp = fx.dsp;
+    int32_t lp = fx.dly_lp, lpr = fx.dly_lpr;
+    uint32_t w = fx.dly_w;
     int16_t *bl = dly_buf, *br = dly_buf + DLY_HALF;
     for (i = 0; i < HL_NC; i++) {
         int32_t xl = (pl + 2 * inl[2u * i] + inl[2u * i + 1u]) >> 2, xr = (pr + 2 * inr[2u * i] + inr[2u * i + 1u]) >> 2;
-        uint32_t w = fx.dly_w, r = w >= dl ? w - dl : w + DLY_HALF - dl;   /* ((custom) w inside a half: below) */
+        uint32_t r = w >= dl ? w - dl : w + DLY_HALF - dl;   /* ((custom) w inside a half: below) */
         int32_t yl = bl[r], yr = br[r], m, s;
         pl = inl[2u * i + 1u];
         pr = inr[2u * i + 1u];
-        fx.dly_lp = yl + mulq15z(fx.dly_lp - yl, kd);   /* (towards the line: it reaches it, no offset kept) */
-        fx.dly_lpr = yr + mulq15z(fx.dly_lpr - yr, kd);
+        lp = yl + mulq15z(lp - yl, kd);   /* (towards the line: it reaches it, no offset kept) */
+        lpr = yr + mulq15z(lpr - yr, kd);
         if (ping) {
-            bl[w] = (int16_t)clamp(((xl + xr) >> 2) + mulq15z(fx.dly_lpr, fb), -32768, 32767);
-            br[w] = (int16_t)clamp(mulq15z(fx.dly_lp, fb), -32768, 32767);
+            bl[w] = (int16_t)clamp(((xl + xr) >> 2) + mulq15z(lpr, fb), -32768, 32767);
+            br[w] = (int16_t)clamp(mulq15z(lp, fb), -32768, 32767);
         } else {
-            bl[w] = (int16_t)clamp((xl >> 1) + mulq15z(fx.dly_lp, fb), -32768, 32767);
-            br[w] = (int16_t)clamp((xr >> 1) + mulq15z(fx.dly_lpr, fb), -32768, 32767);
+            bl[w] = (int16_t)clamp((xl >> 1) + mulq15z(lp, fb), -32768, 32767);
+            br[w] = (int16_t)clamp((xr >> 1) + mulq15z(lpr, fb), -32768, 32767);
         }
-        fx.dly_w = w + 1u >= DLY_HALF ? 0u : w + 1u;
-        yl = mulq15(yl << 1, dmix);
-        yr = mulq15(yr << 1, dmix);
+        w = w + 1u >= DLY_HALF ? 0u : w + 1u;
+        yl = mulq15(yl * 2, dmix);
+        yr = mulq15(yr * 2, dmix);
         m = (yl + yr) >> 1;
         s = (yl - yr) >> 1;
         wet[2u * i] += (mp + m) >> 1;
@@ -866,6 +869,9 @@ static __attribute__((noinline)) void dly_stereo(const int32_t *inl, const int32
         mp = m;
         sp = s;
     }
+    fx.dly_w = w;
+    fx.dly_lp = lp;
+    fx.dly_lpr = lpr;
     fx.dpl = pl, fx.dpr = pr, fx.dmp = mp, fx.dsp = sp;
 }
 
@@ -1042,11 +1048,17 @@ static __attribute__((noinline,minsize)) uint16_t part_estimate(const track_t*t,
   const int16_t*p=t->p;
   unsigned a=clamp(p[P_E0],0,SY_N-1),b=sy_bmodel(clamp(p[P_E3],0,SYB_N-1));
   /* Relative work estimates: extra oscillators and per-voice filter passes. */
-  voice_cost=120+(a==SY_MODAL?128:a==SY_SWARM?120:a==SY_ADD?72:a==SY_CHORD?64:a==SY_ORGAN?56:24);
+  voice_cost=120+(a==SY_MODAL?128:a==SY_SWARM?120:a==SY_ADD?184:a==SY_RESYNTH?156:a==SY_CHORD?64:a==SY_ORGAN?56:24);
   if(b!=SY_BOFF&&(p[P_E7]||p[P_SYXMOD]||p[P_SYPMB]))
-   voice_cost+=b==SY_MODAL?128:b==SY_SWARM?120:b==SY_ADD?72:b==SY_CHORD?64:b==SY_ORGAN?56:44;
+   voice_cost+=b==SY_MODAL?128:b==SY_SWARM?120:b==SY_ADD?184:b==SY_CHORD?64:b==SY_ORGAN?56:44;
   if(p[P_FTYPE])voice_cost+=40;
   if(p[P_SYF2])voice_cost+=32;
+ } else if (voices && engine == ENGI_FMINI) {
+  const uint8_t *g = fmini_g(t);
+  voice_cost = 262u;
+  for (unsigned i=0; i<3; i++)
+   if ((g[FG_SW1] & (1u << i)) && g[FG_L1+i]) voice_cost += (g[FG_RW1+i] >> 3) >= 3 ? 32u : 20u;
+  if (g[FG_SW1] & FS_NZ) extra = (g[FG_SW1] & FS_PINK) ? 42u : 12u;
  } else if (voices && engine == ENGI_FM6) {
   unsigned track = (unsigned)(t - trk);
   const uint8_t *patch = fm6_patch[track];
@@ -1059,14 +1071,8 @@ static __attribute__((noinline,minsize)) uint16_t part_estimate(const track_t*t,
   voice_cost += modulated * 10u;
   if ((int)patch[FP_FB] + t->p[P_E1] > 0 || t->p[P_LD_SHP] || t->p[P_ED_SHP])
    voice_cost += 32u;
- } else if (voices && engine == ENGI_GRAIN && !grain_off(t)) {
-  const gr_part_t *part = eng_part(t);
-  unsigned grains = 0, reverse = 0;
-  for (unsigned i = 0; i < GR_NG; i++) {
-   grains += part->g[i].owner != 0;
-   reverse += part->g[i].owner != 0 && part->g[i].rev;
-  }
-  extra = grains * 28u + reverse * 20u;
+ } else if (voices && (engine == ENGI_CLOUD || engine == ENGI_ACOUSTIC)) {
+  voice_cost = engine == ENGI_CLOUD ? (t->p[P_E3] ? 170u : 110u) : 268u;
  }
  unsigned raw = (extra+voices*voice_cost+active*(60u+
   (t->p[P_ITYPE]?32u:0u)+(t->p[P_FTYPE]&&t->engine!=ENGI_SYNTH?24u:0u)+
@@ -1429,14 +1435,27 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, int32
  * SPREAD a kit kept from another engine, hidden, spreads its hits as in 1.x until a lane is panned) */
 /* .. (2.0, #36) a panned kit's end: each channel less its far side's sum (d the left's, e the right's), then the track's
  * PAN; the sends from b, mono, as mix_part's */
-/* (2.5, #110) a track's sum x (Q15 voices, |x| < 2^20) at its LEVEL lvl (Q12, < 2^14), rounded: (x >> 2) * lvl (no
- * overflow) and the 2 bits that shift drops through their own product. Before, x >> 2 floored them away: a fading note
- * left in steps of 4, its error tied to the note. Held to 16 x full scale (never reached by music; sixteen voices at the
- * top LEVEL could), so the pans' Q12 products after it never wrap */
-static inline int32_t lvl_mul(int32_t x, int32_t lvl)
+/* Precompute the largest input whose rounded Q12 product fits in a
+ * signed word. Beyond it the original mixer ceiling already applies. */
+static inline uint32_t lvl_limit(uint32_t lvl)
 {
-    return clamp(((x >> 2) * lvl + (((x & 3) * lvl) >> 2) + 512) >> 10, -524287, 524287);
+    return lvl ? (0x7fffffffu - 2048u) / lvl : 0x7fffffffu;
 }
+
+static inline int32_t lvl_mul(int32_t x, int32_t lvl, uint32_t limit, uint32_t width)
+{
+    if ((uint32_t)x + limit > width)
+        return x < 0 ? -524287 : 524287;
+    return (x * lvl + 2048) >> 12;
+}
+
+/* Track pan gains are multiples of 64 in Q12. Removing those bits
+ * preserves rounding and keeps even a two-sum drum difference in range. */
+static inline int32_t pan_q6(int32_t sample, int32_t gain)
+{
+    return (sample * gain + 32) >> 6;
+}
+
 /* (2.5) the delay's send *dl (Q15) of a track at PAN gains gl, gr (Q12, as its dry's): in a stereo MODE (G_DMODE) the
  * left part stays in *dl and the right one is returned (a centred track sends whole to both); MONO: *dl as it is and 0,
  * nothing right (2.2's sums, bit for bit) */
@@ -1453,15 +1472,24 @@ static __attribute__((noinline)) AUDIO_RAM void lpan_mix(track_t *t, const int32
                                                uint32_t n SM_DECL)
 {
     int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+    uint32_t level_limit = lvl_limit((uint32_t)lvl);
+    uint32_t level_width = 2u * level_limit + !lvl;
     int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
     int32_t c = t->p[P_CHOR] * 258, dl = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak, de;
     int32_t xmax = c > dl ? c : dl;
     uint32_t i;
     xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);
     de = dly_send_r(&dl, gl, gr);
+    /* Balance attenuates just the far channel. The near side is unity. */
+    int32_t *near = pan < 0 ? SM(l) : SM(r);
+    int32_t *far = pan < 0 ? SM(r) : SM(l);
+    const int32_t *near_loss = pan < 0 ? d : e;
+    const int32_t *far_loss = pan < 0 ? e : d;
+    int32_t far_gain = (pan < 0 ? gr : gl) >> 6;
     for (i = 0; i < n; i++) {
-        int32_t x = lvl_mul(b[i], lvl), a = x < 0 ? -x : x, xs = clamp(x, -xmax, xmax);
-        int32_t yl = lvl_mul(d[i], lvl), yr = lvl_mul(e[i], lvl);
+        int32_t x = lvl_mul(b[i], lvl, level_limit, level_width), a = x < 0 ? -x : x, xs = clamp(x, -xmax, xmax);
+        int32_t near_value = lvl_mul(near_loss[i], lvl, level_limit, level_width);
+        int32_t far_value = lvl_mul(far_loss[i], lvl, level_limit, level_width);
         if (a > pk)
             pk = a;
         if (c)
@@ -1472,8 +1500,8 @@ static __attribute__((noinline)) AUDIO_RAM void lpan_mix(track_t *t, const int32
             SM(e)[i] += mulq15(xs, de);
         if (r)
             SM(v)[i] += mulq15(xs, r);
-        SM(l)[i] += ((x - yl) * gl + 2048) >> 12;
-        SM(r)[i] += ((x - yr) * gr + 2048) >> 12;
+        near[i] += x - near_value;
+        far[i] += pan_q6(x - far_value, far_gain);
     }
     t->peak = pk;
 }
@@ -1482,6 +1510,8 @@ static __attribute__((noinline)) AUDIO_RAM void mix_spread(track_t *t, int32_t *
     int32_t *d = SPREAD_BUF(t), *e = t->lpan_on ? LPAN_BUF(t) : 0;
     uint32_t i, k = (uint32_t)(t - trk);
     int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
+    uint32_t level_limit = lvl_limit((uint32_t)lvl);
+    uint32_t level_width = 2u * level_limit + !lvl;
     int32_t pa = clamp(pan - s, -64, 63), pb = clamp(pan + s, -64, 63);
     int32_t gla = 4096 - (pa > 0 ? pa * 64 : 0), gra = 4096 + (pa < 0 ? pa * 64 : 0);
     int32_t glb = 4096 - (pb > 0 ? pb * 64 : 0), grb = 4096 + (pb < 0 ? pb * 64 : 0);
@@ -1520,8 +1550,10 @@ static __attribute__((noinline)) AUDIO_RAM void mix_spread(track_t *t, int32_t *
         lpan_mix(t, b, d, e, n SM_ARG(sm));
         return;
     }
+    /* The averaged gains are multiples of 32 in Q12. */
+    glm >>= 5; grm >>= 5; gld >>= 5; grd >>= 5;
     for (i = 0; i < n; i++) {
-        int32_t x = lvl_mul(b[i], lvl), a = x < 0 ? -x : x, y = lvl_mul(d[i], lvl);
+        int32_t x = lvl_mul(b[i], lvl, level_limit, level_width), a = x < 0 ? -x : x, y = lvl_mul(d[i], lvl, level_limit, level_width);
         int32_t xs = clamp(x, -xmax, xmax);
         if (a > pk)
             pk = a;
@@ -1533,30 +1565,11 @@ static __attribute__((noinline)) AUDIO_RAM void mix_spread(track_t *t, int32_t *
             SM(e)[i] += mulq15(xs, de);
         if (r)
             SM(v)[i] += mulq15(xs, r);
-        SM(l)[i] += ((x * glm + 2048) >> 12) + ((y * gld + 2048) >> 12);   /* ((2.5) rounded) */
-        SM(r)[i] += ((x * grm + 2048) >> 12) + ((y * grd + 2048) >> 12);
+        SM(l)[i] += ((x * glm + 16) >> 7) + ((y * gld + 16) >> 7);   /* ((2.5) rounded) */
+        SM(r)[i] += ((x * grm + 16) >> 7) + ((y * grd + 16) >> 7);
     }
     t->peak = pk;
 }
-
-/* (Undertow, #21) a voice on a user sample's sound (eng_sample.c usr_mix; voice.c track_render, track k): rendered at the
- * sound's LEVEL (dsp.c vmod_level, as DRUM's lanes) into dst as any voice, and into the REVERB and DELAY sums mix_part
- * adds track k into (vs_sm) as much as the sound's REV and DLY say more than the track's sends (127 at most in all), at
- * the track's LEVEL and the gains its block ended on last time: the SLICER's gate and repeat, the FX layer's mute, the
- * DUCK (a block late: 0.7 ms). The sound as it plays, before DRIVE and the INSERT. (Out of line: the voices' loop in
- * mix_part stays as it was) */
-#if UNDERTOW_CPU2
-static mixsum_t *vs_sm[NPART];                          /* (mix_part: mx[0] or the second core's mx[1]) */
-#define VS_R(k) (vs_sm[k]->v)
-#define VS_D(k) (vs_sm[k]->d)
-#define VS_E(k) (vs_sm[k]->e)
-#else
-#define VS_R(k) send_r
-#define VS_D(k) send_d
-#define VS_E(k) send_e
-#endif
-/* (2.5) a stereo DELAY MODE: the voice's delay send to the right as well (fe: its share, smx_render); a loop of its own,
- * smx_render's as before */
 
 
 /* one synth part into the dry mix and the sends (of sm: mx[0]; mx[1] on the second core); a part with no voice sounding
@@ -1604,7 +1617,6 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     uint32_t track_at = OPT_TICKS();
 #endif
 #if UNDERTOW_CPU2
-    vs_sm[(uint32_t)(t - trk) % NPART] = sm;            /* ((#21) smx_render's sums) */
     nr = track_render(t, b, n);
 #else
     uint32_t nr = track_render(t, b, n);
@@ -1612,14 +1624,14 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
 #if UNDERTOW_PROFILE
     opt_track(t, OPT_TICKS() - track_at, nr);
 #endif
-#if UNDERTOW_CPU2
-    part_cost[(uint32_t)(t - trk) % NPART] = AUDIO_FAR(part_estimate)(t,nr);
-#endif
     if (gn.on) AUDIO_FAR(gen_part_audio)(t, b, n);
-    if (nr)
+    uint32_t has_tail_fx = t->p[P_DIST] | t->p[P_ITYPE] | t->p[P_FTYPE];
+    if (!has_tail_fx)
+        t->tail = 0;
+    if (nr && has_tail_fx)
         t->tail = t->p[P_ITYPE] | t->p[P_FTYPE] ? 64 : 16;   /* ((custom) the FILTER's ring too) */              /* blocks of DIST / INSERT state to run out after the last
                                                          * voice ((1.3) the INSERT's: 46 ms, a flanger's feedback) */
-    else if ((!t->tail || !(t->p[P_DIST] | t->p[P_ITYPE] | t->p[P_FTYPE]) || !--t->tail) && !slicer_busy(t)) {
+    else if (!nr && (!t->tail || !--t->tail) && !slicer_busy(t)) {
         slicer_track(t, 0, n);                          /* (the SLICER's step clock runs on) */
         if (t->ins_run && !t->p[P_ITYPE])
             ins_rest(t);                                /* ((1.3) TYPE OFF while silent: no fade-out left for the next
@@ -1632,10 +1644,12 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     }
     {
         int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+        uint32_t level_limit = lvl_limit((uint32_t)lvl);
+        uint32_t level_width = 2u * level_limit + !lvl;
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak, de;
-        int32_t xmax = c > d ? c : d;
-        xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);   /* sends: loud chords at a high LEVEL */
+        int32_t max_send = c > d ? c : d;
+        if (r > max_send) max_send = r;
         if (t->p[P_FTYPE] && t->engine != ENGI_SYNTH)
             AUDIO_FAR(track_filter)(t, b, 0, 0, n);     /* (custom) the FILTER: OFF, nothing ((2.5) mix_part in RAM) */
         de = dly_send_r(&d, gl, gr);                    /* ((2.5) a stereo MODE: the delay's send by the PAN) */
@@ -1652,8 +1666,22 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             for(i=0;i<n&&b[i]==0;i++){}
             if(i==n)goto part_done; /* exact silence only; effects have advanced */
         }
+        if (!max_send && !pan) {
+            for (i = 0; i < n; i++) {
+                int32_t x = lvl_mul(b[i], lvl, level_limit, level_width), a = x < 0 ? -x : x;
+                if (a > pk) pk = a;
+                SM(l)[i] += x;
+                SM(r)[i] += x;
+            }
+            t->peak = pk;
+            goto part_done;
+        }
+        /* Keep the existing send headroom before delay pan splits the gain. */
+        int32_t xmax = max_send ? 0x7FFFFFFF / (max_send | 1) : 524287;
+        gl >>= 6;
+        gr >>= 6;
         for (i = 0; i < n; i++) {
-            int32_t x = lvl_mul(b[i], lvl), a = x < 0 ? -x : x;   /* ((2.5, #110) rounded, no bits lost) */
+            int32_t x = lvl_mul(b[i], lvl, level_limit, level_width), a = x < 0 ? -x : x;   /* ((2.5, #110) rounded, no bits lost) */
             int32_t xs = clamp(x, -xmax, xmax);         /* sends: mulq15 would overflow */
             if (a > pk)
                 pk = a;
@@ -1665,16 +1693,19 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
                 SM(e)[i] += mulq15(xs, de);
             if (r)
                 SM(v)[i] += mulq15(xs, r);
-            SM(l)[i] += (x * gl + 2048) >> 12;
-            SM(r)[i] += (x * gr + 2048) >> 12;
+            SM(l)[i] += pan_q6(x, gl);
+            SM(r)[i] += pan_q6(x, gr);
         }
         t->peak = pk;
     }
 part_done:
+#if UNDERTOW_CPU2
+    part_cost[(uint32_t)(t - trk) % NPART] = AUDIO_FAR(part_estimate)(t, nr);
+#endif
     if (MOD(t).on)
         mod_end(t);                                     /* the stored values back */
 #if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
-    if (sample) sched_track[t-trk].ticks = fm1_ticks() - started;
+    if (sample) sched_measure((unsigned)(t-trk), fm1_ticks() - started);
 #endif
 }
 

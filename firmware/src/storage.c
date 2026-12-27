@@ -21,9 +21,9 @@
 #define ST_PAYLOAD_MAX (ST_SECTOR - ST_PAYLOAD_OFF)
 
 /* FM-1 map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): settings 0xFC000,
- * project roots 0x97000..0x9EFFF and 0xBC000..0xCCFFF, pattern records 0xA0000..0xBBFFF, 0xCD000..0xD7FFF
- * and 0xE8000 / 0xEA000..0xFBFFF. With user samples enabled, 0xD8000..0xDBFFF is also the sample slot;
- * otherwise those four sectors extend the pattern store. User sounds use 0x9F000, 0xDC000..0xDFFFF and 0xFE000;
+ * project roots 0x97000..0x9EFFF and 0xBC000..0xCCFFF, pattern records 0xA0000..0xBBFFF, 0xCD000..0xDBFFF
+ * and 0xE8000 / 0xEA000..0xFBFFF.
+ * User sounds use 0x9F000, 0xDC000..0xDFFFF and 0xFE000;
  * another root sector is at 0xE5000. The stock updater's staging at 0xE6000..0xE7FFF is reserved.
  * On SMK-37 the FM6 patch pair also holds the retired FM6 bank. */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
@@ -49,7 +49,7 @@ static uint32_t st_crc32(const void *p, uint32_t n) { return ~crc32_update(0xfff
  * (the stock VM), in this order: projects 0x9D000..0xA4FFF, user preset banks 0xA5000..0xA8FFF, the autosave 0xA9000 /
  * 0xAA000, the user presets' FM6 patches (OBJ_UPFM6, the pair of the retired OBJ_FM6BANK) 0xAB000 / 0xAC000, settings
  * 0xAD000 / 0xAE000; the owner tag 0xAF000 (st_owner_check); 0xB0000..0xBAFFF spare (eleven sectors). The pattern
- * pool (bank.c) and the user sample slot (eng_sample.c) are in USRFLASH (FL_SMP): twenty sectors each. */
+ * pool (bank.c) occupies twenty sectors in USRFLASH. */
 #define ST_SMK_BASE FL_DATA_LO
 #define ST_SMK_PAIRS 9u
 #define ST_SMK_SECTORS (2u * ST_SMK_PAIRS)
@@ -316,7 +316,7 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
  * pool's sectors that hold one of its chunks (an "SKB1" record, bank.c BK_MAGIC: a stale chunk would come back as the
  * pool's newest copy), then write the tag. Sectors of the pool with anything else in them (the stock mapping, another
  * firmware's sample) are left for the pool's own erase before its first write, so an intact stock mapping stays until
- * then. The user sample (FL_SLOT) checks itself (eng_sample.c). Calibration, pairing and key_mac lie outside every
+ * then. Calibration, pairing and key_mac lie outside every
  * window: never touched. UNDERTOW_DATA_UNTAGGED_OK 1 would keep a store with an erased tag (0: the SMK build never
  * wrote untagged data). Called first in persist_boot (project.c), before any store read. */
 #ifndef SMK_DATA_FAMILY

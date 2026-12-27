@@ -24,9 +24,9 @@ SIZE_FILES = ["preset_sound.c", "undo_history.c", "arrangement.c", "transport_co
               "ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_menu.c", "ui_input.c",
               "storage.c", "upreset.c", "project.c", "settings_persist.c",
               "editor.c", "editor_preferences.c", "editor_backup.c", "editor_menu.c", "console.c",
-              "usb.c", "midi_uart.c", "midi_control.c", "midi_clock.c", "seq.c", "chord.c", "motion.c",
-              "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c", "up_fm6.c", "slice_store.c", "params.c", "editor_fm6.c",
-              "ui_layer.c", "ui_name.c", "ui_slice.c", "ui_events.c", "main.c", "libc.c", "storage_hw.c", "engines.c",
+              "usb.c", "usb_host.c", "usb_host_desc.h", "midi_uart.c", "midi_control.c", "midi_clock.c", "seq.c", "chord.c", "motion.c",
+              "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c", "up_fm6.c", "params.c", "editor_fm6.c",
+              "ui_layer.c", "ui_name.c", "ui_events.c", "main.c", "libc.c", "storage_hw.c", "engines.c",
               # (Undertow) its own main-loop files: the cards, the page graphs, the themes, FM6 LAB, DRUM-X's pages, HOME,
               # TAKES, SEQ TOOLS, the pool and its editor commands (what an interrupt reaches of them stays -Os)
               "ui_blocks.c", "ui_pgraph.c", "ui_crypt.c", "ui_neon.c", "ui_quark.c", "ui_fm6.c", "ui_dx.c", "ui_home.c",
@@ -36,7 +36,7 @@ SIZE_FILES = ["preset_sound.c", "undo_history.c", "arrangement.c", "transport_co
               # (custom) the fork's: ARP STEP's page, the screen mirror, the retired engines' conversions
               "ui_arp.c", "ui_arp_seq.c", "ui_preset_browser.c", "ui_controls.c", "ui_control_dispatch.c", "mirror.c", "retire.c", "generative.c",
               "ui_generative.c", "ui_generative_graph.c", "project_patterns.c", "user_journal.c",
-              "cast.c", "editor_project_file.c", "editor_samples.c", "eng_sample.c", "smk_ui.c"]
+              "cast.c", "editor_project_file.c", "eng_acoustic.c", "smk_ui.c"]
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
@@ -99,10 +99,10 @@ GIANTS = ("draw_graph", "ui_input", "ed_handle", "ui_draw_page", "fm_draw", "edi
 KEEP_INLINE = ("midi_pc_poll", "unit_g_poll", "graph_follow", "scr_input", "rec_clear_poll",
                "graph_events", "graph_slots", "graph_user", "graph_global", "graph_flt",
                "fm_algo", "fm_scroll", "fm_pitch", "fm_sim", "fm_keys",
-               "up_parse", "ed_smp_erase", "autosave_hold", "ed_project_handle", "ed_motion_reply", "ed_menu_handle",
+               "up_parse", "autosave_hold", "ed_project_handle", "ed_motion_reply", "ed_menu_handle",
                "gen_value", "gen_label", "project_save", "song_knob", "feel_turn", "tracks_edit", "menu_head", "mt_follow", "layer_perf", "mute_keys")
 OUT_OF_LINE = ("draw_column_tall", "ed_bk_capture", "ev_oct", "draw_column",
-               "ne_dash", "ne_ramp", "ne_hgrad", "qk_dots", "qk_corners", "note_line", "cr_sword", "cr_leader", "eng_abbr", "cr_spritez")
+               "ne_dash", "ne_ramp", "ne_hgrad", "qk_dots", "qk_corners", "note_line", "cr_sword", "cr_leader", "eng_abbr", "cr_spritez", "usb_host_task", "uh_probe", "uh_ctl", "uh_connect")
 IR_CALL = re.compile(r"\bcall [^@\n]*@\"?([\w.]+)\"?\(")
 # ((custom) ~5 KB) a note's start in the sound code: the engines' note-ons and -offs, DRUM's and DRUM-X's triggers, a
 # voice's and the transport's start. An interrupt runs them, but once a note, never a sample: built for size like the

@@ -13,10 +13,12 @@ typedef struct {
     uint8_t rpn_msb, rpn_lsb;
 } midi_channel_t;
 static midi_channel_t midi_ch[16];
-/* Low bits: track + 1. High bit: key released, held by its channel's pedal. */
+/* Low bits: track + 1. Bits 6 and 7 mark USB host ownership and pedal hold. */
 static uint8_t midi_sel_on[16][128];
 #define midi_notes midi_sel_on
 static uint16_t midi_owners[NTRK];           /* avoids rescanning all 2048 entries for CC123 */
+#define MIDI_NOTE_TRACK 0x0Fu
+#define MIDI_HOST_NOTE 0x40u
 #define MIDI_PEDAL_NOTE 0x80u
 
 static midi_channel_t *midi_channel(uint32_t ch)
@@ -56,7 +58,7 @@ static int midi_note_held(const track_t *t, uint32_t note)
 {
     uint32_t ch, id = trk_index(t) + 1u;
     for (ch = 0; ch < 16u; ch++)
-        if ((midi_notes[ch][note] & 0x7Fu) == id && !mchord_of(ch, note, id))
+        if ((midi_notes[ch][note] & MIDI_NOTE_TRACK) == id && !mchord_of(ch, note, id))
             return 1;
     return mchord_held(id, note);
 }
@@ -76,7 +78,7 @@ static int midi_local_held(const track_t *t, uint32_t note)
 
 static void midi_release(uint32_t ch, uint32_t note)
 {
-    uint32_t id = midi_notes[ch][note] & 0x7Fu;
+    uint32_t id = midi_notes[ch][note] & MIDI_NOTE_TRACK;
     midi_notes[ch][note] = 0;
     if (id) {
         midi_owners[id - 1u]--;
@@ -130,7 +132,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
 static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
 {
     midi_channel_t *c = midi_channel(ch);
-    uint32_t id = midi_notes[ch][note] & 0x7Fu;
+    uint32_t id = midi_notes[ch][note] & MIDI_NOTE_TRACK;
     if (vel) {
         track_t *t = midi_track(ch);
         /* Repeated notes replace the previous press, including a pedal-held one. */
@@ -170,7 +172,7 @@ static void __attribute__((noinline)) midi_forget_track(uint32_t track)
         if (!(midi_ch[ch].targets & (1u << track)))
             continue;
         for (note = 0; note < 128u; note++)
-            if ((midi_notes[ch][note] & 0x7Fu) == track + 1u)
+            if ((midi_notes[ch][note] & MIDI_NOTE_TRACK) == track + 1u)
                 midi_notes[ch][note] = 0;
         midi_ch[ch].targets &= (uint8_t)~(1u << track);
         midi_ch[ch].owned[track] = 0;
@@ -473,3 +475,38 @@ static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint3
         mpc_io[trk_index(midi_track(ch))] = (uint8_t)(0x80u | d1);
     mn.quiet = 0;
 }
+
+#if UNDERTOW_USB_HOST
+/* Source ownership follows the last note-on for each channel/pitch, like the
+ * shared MIDI input engine. Only the host's note and sustain owners are
+ * released when its USB connection goes away. Audio-core state. */
+static uint16_t host_midi_pedal;
+
+static void undertow_host_midi_owner(uint32_t source, uint32_t status, uint32_t ch, uint32_t d1, uint32_t d2)
+{
+    if (status == 0x90u && d2 && source == MIDI_SOURCE_HOST && midi_notes[ch][d1])
+        midi_notes[ch][d1] |= MIDI_HOST_NOTE;
+    if (status == 0xB0u && d1 == 64u) {
+        uint16_t bit = (uint16_t)(1u << ch);
+        if (source == MIDI_SOURCE_HOST && d2 >= 64u)
+            host_midi_pedal |= bit;
+        else
+            host_midi_pedal &= (uint16_t)~bit;
+    }
+}
+
+static void undertow_host_release(void)
+{
+    mn.quiet = 1;
+    for (unsigned ch = 0; ch < 16; ch++) {
+        if (host_midi_pedal & (1u << ch))
+            midi_pedal_up(ch);
+        if (!midi_ch[ch].targets) continue;
+        for (unsigned note = 0; note < 128; note++)
+            if (midi_notes[ch][note] & MIDI_HOST_NOTE)
+                midi_release(ch, note);
+    }
+    host_midi_pedal = 0;
+    mn.quiet = 0;
+}
+#endif

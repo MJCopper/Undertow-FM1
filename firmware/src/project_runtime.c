@@ -16,6 +16,7 @@ static int project_apply_runtime(const project_t *input)
 #endif
     arp_preview.active = 0;
     memset(arp_seq_profile, 0, sizeof arp_seq_profile);
+    memset(&arp_live, 0, sizeof arp_live);
     seq_stop();
     gen_exit();
     launch_drop();                                      /* (Undertow) the bank's staged patterns: not over it (launch.c) */

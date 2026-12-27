@@ -76,7 +76,7 @@ static __attribute__((noinline,minsize)) void throw_snapshot(track_t*t,int16_t*o
  * instead, THR_TONE: SAMPLE's CUT, LOFI's TONE, WHEEL's TOP, GRAIN's TONE, SLICE's TONE), then the reverb, delay and
  * drive sends, the same on every engine */
 static const uint8_t THR_SEND[3] = {P_REV, P_DLY, P_DIST};
-static const uint8_t THR_TONE[NENGINES] = {[3] = P_E7, [ENGI_SAMPLE] = P_E4, [7] = P_E3, [ENGI_GRAIN] = P_E7,
+static const uint8_t THR_TONE[NENGINES] = {[3] = P_E7, [ENGI_ACOUSTIC] = P_E4, [7] = P_E3, [ENGI_CLOUD] = P_E7,
                                            [ENGI_SLICE] = P_E7};   /* (3 LOFI, 7 WHEEL; 0: the HOME KNOB 1) */
 static uint32_t throw_id(const track_t *t, uint32_t c)
 {

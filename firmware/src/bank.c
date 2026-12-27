@@ -44,7 +44,7 @@ static uint8_t bk_bufc;                            /* the chunk + 1 bk_buf holds
                                                     * LIST reads a chunk in, its GETs read on: bank_chunk) */
 
 #if BOARD_SMK37
-/* (SMK-37 Pro) twenty sectors in a row in USRFLASH, after the user sample slot (fm1_flash_map.h FL_BANK); the first
+/* (SMK-37 Pro) twenty sectors in a row in USRFLASH (fm1_flash_map.h FL_BANK); the first
  * erase there releases the stock mapping's marker (storage.c st_stock_release) */
 _Static_assert(FL_BANK_HI - FL_BANK_LO == BK_NSECT * 0x1000u && FL_BANK_LO >= FL_SMP_LO && FL_BANK_HI <= FL_SMP_HI,
                "SMK: the pattern pool's sectors");
@@ -105,7 +105,7 @@ static void bk_lens(uint32_t c)                    /* chunk c's patterns (in bk_
         const uint8_t *p = bk_buf + r * BK_REC;
         int32_t len = (int32_t)p[2] - 64;
         bk.len[c % BK_CHUNKS * BK_PER + r] = (uint8_t)((!bk_ver(p[0]) || p[1] != P_COUNT) ? 0 : len < 1 ? 1 : len > (int32_t)NSTEP ? NSTEP : len);
-        bk.div[c % BK_CHUNKS * BK_PER + r] = (uint8_t)(p[3] >= 64u && p[3] < 74u ? p[3] - 64u : 2u);
+        bk.div[c % BK_CHUNKS * BK_PER + r] = (uint8_t)(p[3] >= 64u && p[3] < 76u ? p[3] - 64u : 2u);
     }
 }
 
@@ -453,7 +453,7 @@ static int ent_on(uint32_t k, uint32_t e) { return bank_used(k, e) || ent_rest(k
 static uint32_t pool_div(uint32_t id)               /* ((2.5, 2B) pattern id's DIV (N_DIV), as pool_len) */
 {
     uint32_t i = pend_at(id), d = i == PEND_N ? bk.div[id % BK_POOL] : (uint32_t)pend_rec[i][3] - 64u;
-    return d < 10u ? d : 2u;
+    return d < 12u ? d : 2u;
 }
 /* (2.5, the user's 2B) a song you can follow, in 48ths of a quarter (voice.c DIV_48; a bar: 192): entry e of track k,
  * one repeat: its pattern's LEN steps of its DIV. A REST, or an empty entry inside the list (song_poll's rest), keeps
@@ -497,7 +497,7 @@ static uint32_t song_at(uint32_t *k, uint32_t *at)
     if (!best)
         return 0;
     t = &trk[kb];
-    u = DIV_48[(uint32_t)t->p[P_SDIV] % 10u];
+    u = DIV_48[(uint32_t)t->p[P_SDIV] % 12u];
     p = (uint16_t)(take_pass[kb] - take_p0[kb]);
     *at = (ent_at48(kb, lists.cur[kb] % NENT) + (p ? p - 1u : 0u) * (uint32_t)t->p[P_SLEN] * u +
            (t->seq_cnt ? t->seq_cnt - 1u : 0u) * u) % best;

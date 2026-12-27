@@ -3,8 +3,8 @@
 /* The SMK-37 Pro flash map (build with -DBOARD_SMK37=1): every 4 KiB sector of the 1 MiB part through the app's
  * allow-list (FL_RANGE_OK / FL_GUARD, fm1_flash_map.h), the update loader's (loader.c) and the RAM driver's own net:
  * none may ever reach the head 0x0-0x3FFF, BTIF / USRTRIM 0xC0000-0xC1FFF, USR 0xF4000-0xFDFFF or key_mac 0xFF000-.
- * Every stored object by its OBJ_* (storage.c, A and B), the owner tag, the pattern pool (bank.c) and the user sample
- * slot (eng_sample.c) inside the allowed windows, none sharing a sector (but the FM6 pair, by design); ranges that wrap
+ * Every stored object by its OBJ_* (storage.c, A and B), the owner tag, the pattern pool (bank.c) and the reserved
+ * region inside the allowed windows, none sharing a sector (but the FM6 pair, by design); ranges that wrap
  * or straddle a boundary are refused. bank_test runs the pool itself on this layout (-DBOARD_SMK37=1). */
 #include <stdint.h>
 #include <stdio.h>
@@ -87,7 +87,7 @@ int main(void)
         ok &= !owner[s >> 12] && FL_GUARD(s, 0x1000u) && FL_IN(s, 0x1000u, FL_SMP_LO, FL_SMP_HI);
         owner[s >> 12] = 102;
     }
-    check("the user sample slot USR1: 80 KiB 0xC2000-0xD5FFF in USRFLASH, nobody else's",
+    check("the reserved range: 80 KiB 0xC2000-0xD5FFF in USRFLASH, nobody else's",
           ok && FL_SLOT_LO == 0xC2000u && FL_SLOT_HI - FL_SLOT_LO == 0x14000u);
     for (ok = 1, s = 0; s < 0x100000u; s += 0x1000u)  /* every allowed sector has an owner, but the spare and staging */
         if (FL_GUARD(s, 0x1000u) && !owner[s >> 12])

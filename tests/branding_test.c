@@ -9,7 +9,7 @@ int main(int argc, char **argv)
         unsigned run=logo_byte(&cursor),count=(run>>4)+1;read++;
         if(count==16){count+=logo_byte(&cursor);read++;}
         pixels+=count;
-        if(cursor>sizeof UNDERTOW_PACKED*2u)return 1;
+        if(cursor>sizeof UNDERTOW_PACKED*8u)return 1;
     }
     bad+=pixels!=UNDERTOW_W*UNDERTOW_H||read!=UNDERTOW_RUN_SIZE;
     bad+=UNDERTOW_W*UNDERTOW_H>CV_MAX;

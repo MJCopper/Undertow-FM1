@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-static uint32_t epf_size(uint32_t kind) { return kind == 4u ? SMP_USER_BYTES : kind == 0u ? PROJ_STORE5 : kind == 3u ? sizeof(up_rec_t) + FM6_PACKED : BK_REC; }
+static uint32_t epf_size(uint32_t kind) { return kind == 0u ? PROJ_STORE5 : kind == 3u ? sizeof(up_rec_t) + FM6_PACKED : BK_REC; }
 static int epf_id(uint32_t kind, uint32_t id, int write)
 {
-    return kind == 4u ? UNDERTOW_USER_SAMPLES && id == 0u : kind == 0u ? id < (write ? PROJECT_SLOTS : PROJECT_SLOTS + 1u) : kind == 1u ? id < NPAT : kind == 2u ? !write && id < NTRK : id < UP_SLOTS;
+    return kind >= 4u ? 0 : kind == 0u ? id < (write ? PROJECT_SLOTS : PROJECT_SLOTS + 1u) : kind == 1u ? id < NPAT : kind == 2u ? !write && id < NTRK : id < UP_SLOTS;
 }
 /* Compatibility covers stored layouts, builtin sounds, and parameter mappings. */
 static uint32_t epf_signature(void)
@@ -10,7 +10,11 @@ static uint32_t epf_signature(void)
     uint32_t h = proj_hash(UNDERTOW_VERSION, sizeof UNDERTOW_VERSION - 1u);
     for (uint32_t e = 0; e < NENGINES; e++) {
         const engine_t *engine = ENGINES[e];
-        h = (h ^ proj_hash(engine->name, str_len(engine->name))) * 16777619u;
+        /* Bank names changed, but the serialized preset IDs and controls are stable. */
+        const char *name = engine->name;
+        if (e == ENGI_ACOUSTIC) name = "SAMPLE";
+        if (e == ENGI_CLOUD) name = "GRAIN";
+        h = (h ^ proj_hash(name, str_len(name))) * 16777619u;
         for (uint32_t p = 0; p < engine->npresets; p++) {
             const preset_t *pr = &engine->presets[p];
             h = (h ^ proj_hash(pr->name, str_len(pr->name))) * 16777619u;
@@ -100,7 +104,6 @@ static int epf_pattern_ok(const uint8_t *r)
 static int epf_validate(void)
 {
     const uint8_t *raw = ED_BK_RAW;
-    if (epf.kind == 4u) return 1; /* streamed samples have no RAM-only dry run */
     if (epf.pos != epf.length || st_crc32(raw, epf.length) != epf.crc) return 2;
     if (epf.kind == 1u) return epf_pattern_ok(raw) ? 0 : 2;
     if (epf.kind == 3u) {
@@ -124,7 +127,6 @@ static int epf_commit(void)
 {
     uint32_t kind = epf.kind, id = epf.id;
     uint8_t *raw = ED_BK_RAW;
-    if (kind == 4u) return epf.pos != epf.length ? 2 : ed_smp_image_commit(epf.length, epf.crc);
     if (epf_validate()) return 2;
     if (kind == 1u) {
         if (!epf_pattern_ok(raw)) return 2;
@@ -177,6 +179,7 @@ static int epf_commit(void)
     if (!flash_ok || st_save(proj_object(id), raw, PROJ_STORE5)) return 4;
 #endif
     memcpy(proj_at(id), raw, PROJ_STORE5);
+    project_slots_generation++;
     if (proj_cur == id) proj_cur = PROJ_NO_SLOT;
     return 0;
 }

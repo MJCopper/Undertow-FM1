@@ -25,7 +25,7 @@ static struct {
 /* Each rendering core owns only its assigned tracks during a block. The
  * primary updates the multipliers after the worker completion barrier. */
 static struct {
-    uint32_t identity, ticks;
+    uint32_t identity, ticks, peak_ticks, average_ticks;
     uint16_t raw, scale;
 } sched_track[NPART];
 
@@ -40,11 +40,22 @@ static void sched_reset(void)
 static unsigned sched_cost(unsigned k, unsigned identity, unsigned raw)
 {
     if (!sched_track[k].scale || sched_track[k].identity != identity) {
+        sched_track[k].peak_ticks = sched_track[k].average_ticks = 0;
         sched_track[k].identity = identity;
         sched_track[k].scale = 256;
     }
     sched_track[k].raw = raw;
     return (raw * sched_track[k].scale + 128u) >> 8;
+}
+
+/* Called by the track owner once per sampled control block. No extra clock reads. */
+static inline void sched_measure(unsigned k, uint32_t ticks)
+{
+    sched_track[k].ticks = ticks;
+    if (!sched_track[k].raw || ticks > SCHED_DEADLINE) return;
+    if (ticks > sched_track[k].peak_ticks) sched_track[k].peak_ticks = ticks;
+    unsigned avg = sched_track[k].average_ticks;
+    sched_track[k].average_ticks = avg ? (7u * avg + ticks + 4u) >> 3 : ticks;
 }
 
 static __attribute__((noinline,minsize)) void sched_train(void)

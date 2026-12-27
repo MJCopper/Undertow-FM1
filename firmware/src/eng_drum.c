@@ -21,8 +21,6 @@ static uint32_t dx_gm_ix(uint32_t note) { return (note >= 35u && note <= 81u ? n
 
 /* 1.5.6 (Discussion #216): DEEP TIGHT PERC (9..11), kits put together from the five's pieces (drum_voice.c DV_KIT),
  * appended. Firmware before (Undertow 1.2, Undertow before 1.5.6) clamps 9..11 to 8 (77) when it loads them (param_fit) */
-/* (2.0, #35, the user's pick A of design/mockups/v2_kits.png) USR1..USR3 (12..14): a user sample slot as the kit
- * (drum_user), appended; the SMK-37 offers USR1 only (SMP_SHOWN) */
 enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP, DK_TIGHT, DK_PERC, DK_USR1, DK_USR2,
        DK_USR3,
        DK_MD808, DK_MD909, DK_MDTRX, DK_MDEFM, DK_MDTRXP, DK_MDMI,   /* (custom) the MD kits (md/md.c MD_KIT), appended */
@@ -32,8 +30,7 @@ enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_D
        DK_COUNT };   /* (stored values) */
 /* the kit a stored KIT value plays: HAND CYM H+CYM (retired after 1.0.4) -> 66 (a conga on TOM), 10 (a cymbal on
  * BELL), 77 (claves on RIM, a cymbal on BELL) */
-/* Only USR1 has storage; the other historical IDs remain aliases of STD. */
-#define DK_USR_PLAYS(k) (UNDERTOW_USER_KITS && (k) == DK_USR1 ? DK_USR1 : DK_STD)
+#define DK_USR_PLAYS(k) DK_STD
 static const uint8_t DK_PLAYS[DK_COUNT] = {DK_STD, DK_66, DK_10, DK_77, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP,
                                            DK_TIGHT, DK_PERC, DK_USR_PLAYS(DK_USR1), DK_USR_PLAYS(DK_USR2),
                                            DK_USR_PLAYS(DK_USR3),
@@ -73,7 +70,6 @@ static const uint8_t DV_TYPE_LANE[DVT_COUNT] = {
     DV_KICK, DV_KICK, DV_SNARE, DV_CLAP, DV_HATC, DV_HATO, DV_TOM, DV_TOM, DV_RIM, DV_RIM, DV_BELL, DV_BELL,
 };
 
-static uint32_t drum_user(const int16_t *p) { return drum_kit_plays(p[P_E0]) == DK_USR1; }
 
 typedef struct {
     union {
@@ -95,7 +91,7 @@ typedef struct {
 
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC",
-                                         UNDERTOW_USER_KITS ? "USR1" : "STD", "STD", "STD", "DEEP A", "CLUB H", "CIRCUIT", "FM DRUM", "CIR P", "MODULAR", "PULSE", "PULSE+",
+                                         "STD", "STD", "STD", "DEEP A", "CLUB H", "CIRCUIT", "FM DRUM", "CIR P", "MODULAR", "PULSE", "PULSE+",
                                          "CRISP"};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
@@ -145,26 +141,9 @@ static uint32_t drum_swaps(const track_t *t)
     return kit >= DK_80 && kit < DK_USR1 ? DK_SWAP[kit - DK_80] : 0u;
 }
 
-/* (2.0, #35) user kit slot k's sample for lane l: the narrowest zone holding the lane's note (DRUM_LANE_NOTE, as
- * SAMPLE picks one), as a voice keeps it (0x8000 | k << 5 | zone); 0 none: the lane silent */
-static uint32_t drum_user_zone(uint32_t k, uint32_t l)
-{
-    uint32_t i, zi = 0, w = 128u, note = DRUM_LANE_NOTE[l & (NLANE - 1u)];
-    k %= SMP_USER_SLOTS;
-    for (i = 0; i < usr_nz[k]; i++) {
-        const smp_zone_t *z = &usr_zone[k][i];
-        if (note >= z->lo && note <= z->hi && (uint32_t)(z->hi - z->lo) <= w) {
-            zi = 0x8000u | k << 5 | i;
-            w = (uint32_t)(z->hi - z->lo);
-        }
-    }
-    return zi;
-}
-/* .. lane l of track t sounds: a user kit's has a sample (LANES and LANE MIX draw one without it empty); every other's */
 static int drum_lane_has(const track_t *t, uint32_t l)
 {
-    uint32_t u = t->eng_req % NENGINES == ENGI_DRUM ? drum_user(t->p) : 0u;
-    return !u || drum_user_zone(u - 1u, l) != 0u;
+    (void)t; (void)l; return 1;
 }
 
 
@@ -272,13 +251,8 @@ static voice_t *drum_reuse(track_t *t, uint32_t note)
 static __attribute__((noinline)) uint32_t drum_strike(track_t *t, drum_lane_t *L, voice_t *v, uint32_t lane, uint32_t note,
                                                       uint32_t role, int32_t st)
 {
-    uint32_t u = drum_user(t->p);
     L->st = (int8_t)st;
     v->s[0] = (int32_t)lane;
-    v->s[5] = 0;                                         /* ((2.7.1, #160) no sample: KIT turned to a user kit while it
-                                                          * rings, it ends (drum_smp), never reading as a zone what the
-                                                          * voice's last engine left (SLICE's DECAY level); a user kit's
-                                                          * strike sets its zone below) */
     if (drum_dx(t->p) && !drum_lane_md(t->p, lane)) {
         L->st = (int8_t)DX_GM[dx_gm_ix(note)][1];        /* (its pitch on the lane as DRUM-X's GM map has it) */
         if (L->pad != 2u) {                              /* (DRUM's own or an MD lane before: from rest) */
@@ -309,14 +283,6 @@ static __attribute__((noinline)) uint32_t drum_strike(track_t *t, drum_lane_t *L
         L->role = 0xFF;
         L->v.type = 0xFF;
     }
-    if (u) {
-        v->s[5] = (int32_t)drum_user_zone(u - 1u, lane);
-        v->ph[0] = v->ph[1] = v->ph[2] = 0;
-        v->s[1] = v->s[2] = v->s[3] = 0;
-        v->s[6] = !v->s[5];                              /* (no sample: ended, the lane silent) */
-        v->s[7] = 1 << 24;
-        return 3;
-    }
     if (L->role != role || L->v.type != dv_run_type(role)) {   /* another drum on this lane: from rest */
         dv_init(&L->v, role);
         L->key.type = 0xFF;
@@ -333,7 +299,7 @@ static volatile uint8_t drum_hitn[DV_NLANE], drum_hitnote[DV_NLANE];
 static void drum_note_on(track_t *t, voice_t *v)
 {
     drum_lane_t *K = drum_kit_of(t), *L, *H;
-    uint32_t i = (uint32_t)(v - t->v), role, lane, u, kind;
+    uint32_t i = (uint32_t)(v - t->v), role, lane, kind;
     int32_t st, old_gain;
     if (!K || i >= NVOICE)
         return;
@@ -345,14 +311,6 @@ static void drum_note_on(track_t *t, voice_t *v)
         drum_hitn[lane]++;
     }
     L = &K[(uint32_t)v->s[0] & (DV_NLANE - 1u)];
-    u = drum_user(t->p);
-    if (u && v->env && L->owner == i + 1u && (v->s[5] & 0x8000) && v->s[6] != 1) {   /* ((#35) its sample still */
-        int32_t o = v->s[3] + (((v->s[1] - v->s[3]) * (int32_t)(v->ph[1] >> 1)) >> 15);   /* playing (env: sounding, */
-        o = t->p[P_E2] < 64 ? (int32_t)v->ph[2] : (o * (v->s[7] >> 9)) >> 15;    /* voice_start): where it is now, */
-        v->s[4] = clamp(o + v->s[4], -32767, 32767);    /* the new hit's declick (drum_smp) */
-    } else {
-        v->s[4] = 0;
-    }
     if (L->owner == i + 1u)                              /* this voice played another lane: it stops there */
         L->owner = 0;
     L = &K[lane];
@@ -384,7 +342,7 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
     if (!v->active)                                      /* (taken for another part: env_tick ended it) */
         return 0;
     if (!L || (L->pad == 2u ? !L->dx.live && !L->dx.trig : L->pad ? !L->md.v.active :
-               drum_user(t->p) ? v->s[6] == 1 : !L->v.live && !L->v.trig)) {   /* ((#35) a user kit's: its sample over) */
+               !L->v.live && !L->v.trig)) {   /* ((#35) a user kit's: its sample over) */
         v->active = v->gate = 0;
         v->stage = 0;
         v->env = 0;
@@ -394,81 +352,9 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
     return 32767;
 }
 
-/* (2.0, #35) a user kit's lane's next sample: ph[0] the position, s[1] s[2] the ADPCM state (s[1] the sample; a call
- * per sample decoded, as SAMPLE's sample_next) */
-static __attribute__((noinline)) void drum_dec(const smp_zone_t *z, voice_t *v)
-{
-    adpcm_next(z, &v->ph[0], &v->s[1]);
-}
-/* .. its render: its sample (s[5] the zone, 0 none) decoded as SAMPLE's (drum_dec; s[3] s[1] the samples interpolated,
- * ph[1] the fraction); PITCH and the lane's TUNE its rate (st, the GM map's semitones), DECAY and the lane's below their
- * middle a fall (s[7] Q24, a time constant of 2^sh samples; s[6] 2, a closed hat's choke: 3 ms), TONE below 64 a
- * low-pass (ph[2]), DRIVE and the lane's LEVEL (m) as the kit's; a muted lane plays on unheard. s[6] 1: over (drum_amp
- * ends the voice). s[4]: a hit struck while the lane's last still played starts from where that one was, the step
- * falling away (a time constant of 32 samples, -40 dB in 3 ms; drum_note_on), not a click. Not inlined: drum_render's
- * own cost stays its synth's (tests/target_budget.txt) */
-static __attribute__((noinline)) void drum_smp(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m,
-                                               uint32_t ln, int32_t st)
-{
-    const int16_t *p = t->p;
-    const smp_zone_t *z = smp_zone((uint32_t)v->s[5]);
-    int32_t d16 = clamp(st * 16 + (p[P_E1] - 64) * 3 + (p[P_LTUNE0 + ln] - 64) * 3, -1536, 576);
-    int32_t dd = p[P_E3] - 64 + p[P_LDECAY0 + ln], sh = v->s[6] == 2 ? 4 : dd < 0 ? clamp(17 + dd / 4, 6, 17) : 0;
-    int32_t lp = p[P_E2] < 64 ? 2000 + p[P_E2] * 480 : 0, y = (int32_t)v->ph[2], drv = p[P_E7], g = 0, mk = 0, s;
-    int32_t off = v->s[4];
-    uint32_t stepq = (pow2_q16(d16) >> 8) * (z->rate >> 8), frac = v->ph[1], i;
-    int heard = !((drum_mute[(uint32_t)(t - trk) % NTRK] >> ln) & 1u);
-    if (!v->s[5] || !z->n || v->s[6] == 1) {             /* (no sample, its slot emptied since: over) */
-        v->s[6] = 1;
-        return;
-    }
-    if (drv > 0) {                                       /* DRV: the kit's soft clip */
-        g = 4096 + drv * 3 * 4096 / 127;
-        mk = (int32_t)((19661u << 15) / (uint32_t)softclip((19661 * g) >> 12));
-    }
-    if (!v->ph[0] && !frac)                              /* (its first sample in) */
-        drum_dec(z, v);
-    for (i = 0; i < n; i++) {
-        frac += stepq;
-        while (frac >= 65536u) {
-            frac -= 65536u;
-            v->s[3] = v->s[1];
-            if (v->ph[0] >= z->n) {                      /* its end */
-                v->s[6] = 1;
-                break;
-            }
-            drum_dec(z, v);
-        }
-        if (v->s[6] == 1)
-            break;
-        s = v->s[3] + (((v->s[1] - v->s[3]) * (int32_t)(frac >> 1)) >> 15);
-        if (sh) {
-            v->s[7] -= v->s[7] >> sh;
-            if (v->s[7] < 1 << 12) {                     /* (-72 dB: over) */
-                v->s[6] = 1;
-                break;
-            }
-            s = (s * (v->s[7] >> 9)) >> 15;
-        }
-        if (lp)
-            s = y += mulq15(s - y, lp);
-        if (off) {                                       /* (the declick: s[4]; no divide here, and it reaches 0) */
-            s += off;
-            off -= (off >> 5) + (off > 0);
-        }
-        if (g)
-            s = (softclip((s * g) >> 12) * mk) >> 15;
-        if (heard)
-            out[i] += voice_amp2(s, m, i);
-    }
-    v->ph[1] = frac;
-    v->ph[2] = (uint32_t)y;
-    v->s[4] = off;
-}
-
 /* (2.1.1, found making the 2.1 video) a synthesized lane struck again while it still rings (dv_run starts the hit from
  * rest) starts from where it was: the step from its last sample to the new hit's first falls away (a time constant of 32
- * samples, -40 dB in 3 ms), as a user kit's (drum_smp) and SAMPLE's re-strikes, not a click. Not inlined: drum_render's
+ * samples, -40 dB in 3 ms). Not inlined: drum_render's
  * own cost stays its synth's (tests/target_budget.txt) */
 static __attribute__((noinline)) void drum_declick(drum_lane_t *L, int32_t *y, uint32_t n, int again)
 {
@@ -497,9 +383,10 @@ static __attribute__((noinline)) int drum_md_run(drum_lane_t *L, const int16_t *
     }
     for (i = 0; i < n; i++)
         y[i] = 0;
-    md_knobs(&M->trk, M->model - 1u, p, ln, L->st);      /* (the knobs move it while it rings) */
-    if (M->v.active)
+    if (M->v.active) {
+        md_knobs(&M->trk, M->model - 1u, p, ln, L->st);
         MD_MODELS[M->model - 1u].render(&M->trk, &M->v, y, n);
+    }
     if (M->choke) {                                      /* choked: out over this block */
         for (i = 0; i < n; i++)
             y[i] = y[i] / (int32_t)n * (int32_t)(n - i); /* (32-bit: no 64-bit divide on the target) */
@@ -573,6 +460,8 @@ static __attribute__((noinline)) void drum_out(const int32_t *y, int32_t *out, u
 {
     int32_t g = 0, mk = 0;
     uint32_t i;
+    /* Lane synthesis and choke processing already ran. Only skip mixing. */
+    if (!(m->amp0 | m->amp1)) return;
     if (!drv && m->amp0 == m->amp1) {
         drum_out_steady(y, out, n, m->amp0);
         return;
@@ -610,8 +499,6 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         again = drum_md_run(L, p, ln, y, n);
         if (again < 0)
             return;
-    } else if (drum_user(p)) {
-        drum_smp(t, v, out, n, m, ln, L->st); return;
     } else {
         again = drum_dv_block(L, p, ln, acc, y, n);
     }
@@ -651,10 +538,6 @@ static __attribute__((noinline)) int drum_pv_block(track_t *t, int32_t *out)
     m = vmod_level(&mu, &ml, clamp(p[P_LN0 + ln], 0, 127));
     for (i = 0; i < CTL; i++)
         out[i] = 0;
-    if (drum_pv_kind == 3u) {
-        if (!drum_user(p) || drum_pv_v.s[6] == 1) return 0;
-        drum_smp(t, &drum_pv_v, out, CTL, m, ln, L->st); return 1;
-    }
     if (drum_pv_kind == 2u) {
         if (drum_dx_run(L, p, dx_kit_of(t), ln, y, CTL) < 0)
             return 0;
@@ -705,11 +588,11 @@ static const preset_t DRUM_PRESETS[] = {
     {"CIRCUIT PERC", {DK_MDTRXP, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 22), TAG(PT_DRUM)},
     {"MODULAR DRUM", {DK_MDMI, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 22), TAG(PT_DRUM)},
     /* (custom) DRUM-X's presets as DX kits (DRUM-X retired; DRUM_PDX: the first; eng_drumx.c drum_pkit: the factory
-     * kit each loads as the project's, PULSE KIT and PULSE HADRON keep the one there is). {KIT, PITCH, TONE (COLOR), DECAY,
+     * kit each loads as the project's, PULSE CURRENT and PULSE HADRON keep the one there is). {KIT, PITCH, TONE (COLOR), DECAY,
      * SNAP (NOISE), ACCENT (MORPH), KICK, DRIVE} */
-    {"PULSE KIT", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
+    {"PULSE CURRENT", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
     {"PULSE HADRON", {DK_DXP, 72, 90, 40, 80, 100, 0, 25}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 30, 25), TAG(PT_DRUM)},
-    {"PULSE FACTORY", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
+    {"PULSE RESET", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), TAG(PT_DRUM)},
     {"PULSE DEEP", {DK_DX, 60, 64, 62, 60, 64, 0, 10}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 30), TAG(PT_DRUM)},
     {"PULSE CLICK", {DK_DX, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 20, 15), TAG(PT_DRUM)},
     {"PULSE IND", {DK_DXP, 62, 70, 64, 70, 64, 0, 40}, {0, 100, 127, 100}, 0, 0, FX(10, 0, 10, 35), TAG(PT_DRUM)},
@@ -722,7 +605,7 @@ static const preset_t DRUM_PRESETS[] = {
     {"BRIGHT KIT", {DK_MD626, 64, 64, 56, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 18),
      MORE({P_ITYPE, 5}, {P_IA, 92}, {P_IB, 116}, {P_IC, 104}), TAG(PT_DRUM)},
 };
-#define DRUM_PDX (BOARD_SMK37 ? 0u : 19u)   /* (custom) PULSE KIT's place (the presets before it: 13, the MD kits' 6) */
+#define DRUM_PDX (BOARD_SMK37 ? 0u : 19u)   /* (custom) PULSE CURRENT's place (the presets before it: 13, the MD kits' 6) */
 #define DRUM_NDX 10u
 _Static_assert(BOARD_SMK37 || NELEM(DRUM_PRESETS) == DRUM_PDX + DRUM_NDX + 1u, "the DX presets: ten, then BRIGHT KIT");
 

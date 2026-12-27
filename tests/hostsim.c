@@ -41,10 +41,6 @@ static struct { volatile uint32_t notes, buttons, virt, vtap, vack, vbtn, vkey, 
 #endif
 #endif
 #include "../firmware/src/core.h"
-#ifndef SMP_USER_XIP
-static unsigned char host_default_samples[16384];
-#define SMP_USER_XIP(k) host_default_samples
-#endif
 #include "../firmware/src/engines.c"
 #include "../firmware/src/params.c"
 #include "../firmware/src/ui_pages.c"
@@ -152,9 +148,9 @@ static void host_preset(track_t *t, uint32_t e, uint32_t pi)
  * for the migration tests, which pass it through a load */
 static void host_legacy_sample_perc(track_t *t)
 {
-    static const preset_t PERC = {"PERC", {SMP_SET_PERC, 0, 0, 0, 127, 0, 0, 0}, {0, 127, 127, 60}, 0, 0};
-    host_preset_values(t, ENGI_SAMPLE, SMP_SET_PERC, &PERC);
-    t->engine = ENGI_SAMPLE;
+    static const preset_t PERC = {"PERC", {RS_SET_PERC, 0, 0, 0, 127, 0, 0, 0}, {0, 127, 127, 60}, 0, 0};
+    host_preset_values(t, ENGI_ACOUSTIC, RS_SET_PERC, &PERC);
+    t->engine = ENGI_ACOUSTIC;
 }
 /* the drums of the render tests: DRUM's kit (the power-on track 4; until 1.0.2 these used SAMPLE PERC) */
 static void host_drums(track_t *t) { host_preset(t, ENGI_DRUM, 0); }
@@ -616,8 +612,8 @@ static int phase_test(const char *dir)
 }
 
 /* Undertow: the parts' shared engine area (engines.c eng_mem). Track 1 plays three PHYS notes (its three slots in its
- * area), then switches to GRAIN: the switch zeroes the area, so past GRAIN's own part it stays zero (PHYS's third
- * slot is gone); GRAIN sounds; back on PHYS a note sounds again; track 2's area (ANALOG: no one's) is never touched */
+ * area), then switches to CLOUD: the switch zeroes the area, so past CLOUD's own part it stays zero (PHYS's third
+ * slot is gone); CLOUD sounds; back on PHYS a note sounds again; track 2's area (ANALOG: no one's) is never touched */
 static int32_t engmem_run(uint32_t blocks)            /* blocks rendered; their peak */
 {
     int32_t o[2 * CTL], pk = 0;
@@ -641,35 +637,36 @@ static int engmem_switch(track_t *t, uint32_t e)      /* the UI's engine change;
 static int engmem_test(void)
 {
     track_t *t = &trk[0];
-    uint32_t grain = 0;
+    uint32_t cloud = 0;
+    const unsigned cloud_bytes = 0; /* CLOUD uses only voice state */
     const uint8_t *a = (const uint8_t *)&eng_mem[0], *b = (const uint8_t *)&eng_mem[1];
     uint32_t i, phys_tail = 0, tail = 0, other = 0;
-    int32_t pk_grain, pk_phys;
+    int32_t pk_cloud, pk_phys;
     int ok;
-    while (grain < NENGINES && ENGINES[grain] != &ENG_GRAIN)
-        grain++;
+    while (cloud < NENGINES && ENGINES[cloud] != &ENG_CLOUD)
+        cloud++;
     host_tracks_init();
     memset(&eng_mem[1], 0x5A, sizeof eng_mem[1]);
     host_preset(t, ENGI_PHYS, 0);
     for (i = 0; i < 3u; i++)
         trk_note_on(t, 48u + 7u * i, 100);
     engmem_run(50);
-    for (i = sizeof(gr_part_t); i < sizeof(eng_mem_t); i++)
+    for (i = cloud_bytes; i < sizeof(eng_mem_t); i++)
         phys_tail += a[i] != 0;
-    ok = engmem_switch(t, grain);
-    for (i = sizeof(gr_part_t); i < sizeof(eng_mem_t); i++)
+    ok = engmem_switch(t, cloud);
+    for (i = cloud_bytes; i < sizeof(eng_mem_t); i++)
         tail += a[i] != 0;
     trk_note_on(t, 60, 100);
-    pk_grain = engmem_run(100);
+    pk_cloud = engmem_run(100);
     ok &= engmem_switch(t, ENGI_PHYS);
     trk_note_on(t, 60, 100);
     pk_phys = engmem_run(100);
     for (i = 0; i < sizeof(eng_mem_t); i++)
         other += b[i] != 0x5A;
-    ok &= phys_tail > 0 && !tail && pk_grain > 300 && pk_phys > 300 && !other;
-    printf("tracks: shared engine area (%u B a part): PHYS -> GRAIN zeroes it (%u B of PHYS's past GRAIN's part, %u "
-           "left), GRAIN peak %d, back to PHYS peak %d, track 2's area changed in %u B %s\n", (unsigned)sizeof(eng_mem_t),
-           (unsigned)phys_tail, (unsigned)tail, (int)pk_grain, (int)pk_phys, (unsigned)other, ok ? "ok" : "FAIL");
+    ok &= phys_tail > 0 && !tail && pk_cloud > 300 && pk_phys > 300 && !other;
+    printf("tracks: shared engine area (%u B a part): PHYS -> CLOUD zeroes it (%u B of PHYS's past CLOUD's part, %u "
+           "left), CLOUD peak %d, back to PHYS peak %d, track 2's area changed in %u B %s\n", (unsigned)sizeof(eng_mem_t),
+           (unsigned)phys_tail, (unsigned)tail, (int)pk_cloud, (int)pk_phys, (unsigned)other, ok ? "ok" : "FAIL");
     return !ok;
 }
 

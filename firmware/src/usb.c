@@ -91,6 +91,7 @@ static struct {
     volatile uint8_t go;         /* the ring is primed: the consumer reads it (0: silence packets) */
     volatile uint8_t flowing;    /* the host takes our packets (it may set alt 1 well before it reads) */
     uint8_t queued;              /* a packet was queued since the stream (re)started */
+    uint8_t starved;             /* the last packet held its final frame */
     uint8_t feed;                /* this render feeds the ring (sampled when it starts) */
     uint8_t wait;                /* polls the queued packet has waited */
     uint8_t e0_rx;               /* SET_CUR sampling frequency: data stage pending */
@@ -538,6 +539,7 @@ static void uac_stream(uint32_t alt)                    /* SET_INTERFACE, config
     uac.alt = (uint8_t)alt;
     uac.acc = 0;
     uac.last = 0;
+    uac.starved = 0;
     if (alt) {                                          /* (the fill range of the last stream stays readable) */
         uac.starts++;
         uac.fill_lo = 0xFFFFFFFFu;
@@ -1189,6 +1191,8 @@ static __attribute__((noinline)) void uac_render_start(void)   /* audio ISR, bef
     if (!uac.go) {                                      /* (re)start: silence ahead, then this render */
         uint32_t r = ua_r, i, prime = UA_PRIME;
         uac.go = 0;
+        uac.last = 0;
+        uac.starved = 0;
         for (i = 0; i < prime; i++)
             ua_ring[UA_AT(r + i)] = 0;
         RING_PUBLISH();
@@ -1259,6 +1263,21 @@ static __attribute__((noinline)) void uac_tap(const int32_t *out, const uint8_t 
     ua_w = w + n;
 }
 
+/* Blend the first eight returning frames from the held stereo sample.
+ * Only underrun recovery changes the PCM. Packet size and ring ownership
+ * remain the same. */
+static __attribute__((noinline)) void uac_resume(uint32_t *d, uint32_t frames, uint32_t last)
+{
+    int32_t left = (int16_t)last, right = (int16_t)(last >> 16);
+    for (uint32_t i = 0; i < frames && i < 7u; i++) {
+        int32_t gain = (int32_t)i + 1;
+        int32_t l = (int16_t)d[i], r = (int16_t)(d[i] >> 16);
+        l = left + (((l - left) * gain) >> 3);
+        r = right + (((r - right) * gain) >> 3);
+        d[i] = (uint32_t)(uint16_t)l | ((uint32_t)(uint16_t)r << 16);
+    }
+}
+
 /* the next packet into d: 44 / 45 frames (+-1 to hold the ring's fill), from the ring or, until it is
  * primed, silence. An empty ring repeats the last frame. Returns the frame count. */
 static uint32_t uac_packet(uint32_t *d)
@@ -1270,6 +1289,7 @@ static uint32_t uac_packet(uint32_t *d)
         n++;
     }
     if (!uac.go) {                                      /* not primed yet */
+        uac.starved = 0;
         for (i = 0; i < n; i++)
             d[i] = 0;
         return n;
@@ -1287,6 +1307,8 @@ static uint32_t uac_packet(uint32_t *d)
     k = fill < n ? fill : n;
     for (i = 0; i < k; i++)
         d[i] = ua_ring[UA_AT(r + i)];
+    if (uac.starved && k) uac_resume(d, k, uac.last);
+    uac.starved = k < n;
     if (k < n) {
         uint32_t last = k ? d[k - 1u] : uac.last;
         uac.underruns++;
@@ -1353,9 +1375,24 @@ static void uac_service(void)
 }
 #endif
 
+#if UNDERTOW_USB_HOST
+#include "../hal/fm1_usb_host.h"
+enum { MIDI_SOURCE_HOST = 3 };
+static uint8_t undertow_host_setting, undertow_host_reboot, undertow_host_target;
+static volatile uint8_t undertow_host_lost;
+static uint32_t undertow_host_links, undertow_host_backpressure;
+#include "usb_host.c"
+#endif
+
 static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 {
     uint32_t iu, it, ir;
+#if UNDERTOW_USB_HOST
+    if (uh.on) {
+        if (uh.run) uh_poll();
+        return;
+    }
+#endif
     if (!usb.up)
         return;
     if (fm1_usb_sof_take()) {                           /* SOF pending: NOT a reliable "host is there" */
@@ -1479,6 +1516,12 @@ static void usb_start(void)                             /* boot, or main-loop re
 static void usb_retry(uint32_t now_ms)
 {
     static uint32_t t;
+#if UNDERTOW_USB_HOST
+    if (uh.on) {
+        if (!usb.detached) usb_host_task(now_ms);
+        return;
+    }
+#endif
     if (usb.up || usb.detached || now_ms - t < 1000u)
         return;
     t = now_ms;
@@ -1489,6 +1532,9 @@ static void usb_retry(uint32_t now_ms)
 static void usb_detach(void)
 {
     usb.detached = 1;
+#if UNDERTOW_USB_HOST
+    uh.run = 0;
+#endif
     usb.up = 0;
 #if UNDERTOW_UAC
     uac_stream(0);

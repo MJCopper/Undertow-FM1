@@ -4,6 +4,24 @@
 int main(void)
 {
  int bad=0;
+ ui_power_on();
+ go_page(GR_SLOTS);
+ uint32_t empty = graph_project_mask();
+ project_save_as(19, "CACHE TEST");
+ bad+=check("cached project list sees new slot T immediately",
+            graph_project_mask()==(empty | (1u<<19)) && str_eq(graph_project_name(19),"CACHE TEST"));
+ project_rename_slot(19, "RENAMED");
+ (void)graph_project_mask();
+ bad+=check("cached project list sees rename immediately",str_eq(graph_project_name(19),"RENAMED"));
+ project_delete_slot(19);
+ bad+=check("cached project list sees deletion immediately",graph_project_mask()==empty);
+ step_t *st = &trk[0].step[0];
+ uint32_t signature = steps_hash(&trk[0]);
+ st->probability = 50;
+ bad+=check("step redraw detects a probability edit",steps_hash(&trk[0])!=signature);
+ signature = steps_hash(&trk[0]);
+ st->cond = 1;
+ bad+=check("step redraw detects a trigger condition edit",steps_hash(&trk[0])!=signature);
  for(uint32_t slot=0;slot<PROJECT_SLOTS;slot++) {
   ui_power_on();
   trk[0].p[P_LEVEL]=(int16_t)(35+slot);

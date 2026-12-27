@@ -44,13 +44,11 @@ static void project_load(uint32_t slot)
 {
     if (slot >= PROJECT_SLOTS) return;
     pb_close(0);
-    if (!project_present(project_load_slot(slot)))
-        memset(snd_said, 0, sizeof snd_said);
+    project_present(project_load_slot(slot));
 }
 static int project_restore_runtime(const project_t *input)
 {
     if (project_apply_runtime(input)) return 1;
     project_present(PS_LOADED);
-    memset(snd_said, 0, sizeof snd_said);
     return 0;
 }

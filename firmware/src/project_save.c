@@ -27,6 +27,7 @@ static project_result_t project_store_slot(uint32_t slot, const char *name)
         return PS_SAVE_IO;
 #endif
     memcpy(proj_at(slot), &proj_wire, sizeof proj_wire);
+    project_slots_generation++;
     proj_name_get(proj_name, (const uint8_t *)p->name);
     proj_cur = (uint8_t)slot;
     project_clean();

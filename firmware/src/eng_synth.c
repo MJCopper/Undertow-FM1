@@ -50,14 +50,19 @@
  * envelope), s[2] its hold (ORGAN: the click's countdown); B's in synth_vc_t. */
 #include "synth_tables.h"
 
+
 enum { SY_VA, SY_WAVE, SY_ADD, SY_NOISE, SY_ORGAN, SY_MODAL, SY_FOLD, SY_CHORD, SY_SWARM, SY_SQR, SY_TRI, SY_PWM, SY_303,
-       SY_AWAVE, SY_N, SY_SYNC = SY_N, SY_RING };   /* OSC A's (stored: appended); B's own two after */
+       SY_AWAVE,
+       SY_RESYNTH,
+       SY_N, SY_SYNC = SY_N, SY_RING };   /* OSC A's (stored: appended); B's own two after */
 /* OSC B's stored values (appended): OFF, the models 1..5 (1 + SY_*), SYNC, RING, (custom) MODAL, FOLD, CHORD, SWARM,
  * SQR, TRI, PWM, 303, AWAVE (B's value - SYB_MODAL + SY_MODAL: A's model) */
 enum { SYB_OFF, SYB_SYNC = 6, SYB_RING, SYB_MODAL, SYB_FOLD, SYB_CHORD, SYB_SWARM, SYB_SQR, SYB_TRI, SYB_PWM, SYB_303,
        SYB_AWAVE, SYB_N };
 static const char *const N_SY_OSC[] = {"VA", "WAVE", "ADD", "NOISE", "ORGAN", "MODAL", "FOLD", "CHORD", "SWARM", "SQR",
-                                       "TRI", "PWM", "ACID", "AWAVE"};
+                                       "TRI", "PWM", "ACID", "AWAVE"
+                                       , "RESYNTH"
+};
 static const char *const N_SY_OSCB[] = {"OFF", "VA", "WAVE", "ADD", "NOISE", "ORGAN", "SYNC", "RING", "MODAL", "FOLD",
                                         "CHORD", "SWARM", "SQR", "TRI", "PWM", "ACID", "AWAVE"};
 _Static_assert(NELEM(N_SY_OSC) == SY_N && NELEM(N_SY_OSCB) == SYB_N, "SYNTH's model names");
@@ -149,6 +154,9 @@ static void sy_vintage(track_t *t, voice_t *v, int32_t dr, int32_t *ns)
 
 static void synth_note_on(track_t *t, voice_t *v)
 {
+    if (t->engine == ENGI_FMINI) { fmini_note_on(t, v); return; }
+    if (t->engine == ENGI_PHASE) { phase_note_on(t, v); return; }
+    if (t->engine == ENGI_FORMANT) { formant_note_on(t, v); return; }
     synth_vc_t *S = synth_vc(t, v);
     int32_t dr = t->p[P_SYDRFT], quiet = !v->env_out;
     int32_t ns = (int32_t)(v->ph[0] ^ (v->ph[2] * 0x2545F491u) ^ (uint32_t)v->s[0] ^ 0x1234567u);   /* (DRIFT's) */
@@ -161,6 +169,8 @@ static void synth_note_on(track_t *t, voice_t *v)
             S->nb = 0x13579BD;
         }
     }
+    if (t->p[P_E0] == SY_RESYNTH)
+        v->s[1] = v->s[2] = 0;
     if (!v->s[0])
         v->s[0] = 0x2468ACE + (int32_t)v->age;           /* noise states */
     v->ph[1] = v->ph[0] + 0x2C000000u;                   /* B a little apart from A */
@@ -527,16 +537,30 @@ static __attribute__((noinline)) void sy_osc(uint32_t md, uint32_t *ph, uint32_t
     case SY_ADD: {
         int32_t b = sh >> 6, f = sh & 63, amp[16], odd = mod * 258;   /* brightness 0..127 -> 0..32 steps */
         uint32_t kmax = 0, k;
-        for (k = 0; k < 16u; k++) {
+        uint64_t harmonic = inc;
+        for (k = 0; k < 16u; k++, harmonic += inc) {
+            if (k && harmonic >= 0x68000000ull) break;
             int32_t a0 = SYN_ADD[b > 32 ? 32 : b][k], a1 = SYN_ADD[b + 1 > 32 ? 32 : b + 1][k];
             amp[k] = a0 + (((a1 - a0) * f) >> 6);
             if (k & 1u)                                      /* (k + 1 even) */
                 amp[k] = mulq15(amp[k], 32767 - odd);
-            if ((uint64_t)inc * (k + 1u) < 0x68000000ull)    /* below ~18 kHz */
-                kmax = k + 1u;
+            kmax = k + 1u;
         }
         while (kmax > 4u && amp[kmax - 1u] < 40)          /* (the partials too quiet to hear: out) */
             kmax--;
+        /* At maximum ODD the Q15 even-partial multiplier is one.
+         * Every nonnegative amplitude below 32768 then rounds down to zero. */
+        if (mod == 127) {
+            for (i = 0; i < n; i++, p += inc) {
+                uint32_t q = PQ(i);
+                int32_t x = mulq15(sine_i(q), amp[0]);
+                if (kmax > 2u) x += mulq15(sine_i(q * 3u), amp[2]);
+                for (k = 4; k < kmax; k += 2)
+                    x += mulq15(SINE[(q * (k + 1u)) >> 22], amp[k]);
+                y[i] += mulq15(x, g);
+            }
+            break;
+        }
         for (i = 0; i < n; i++, p += inc) {
             uint32_t q = PQ(i);
             int32_t x = mulq15(sine_i(q), amp[0]);           /* the first three interpolated, the rest a plain */
@@ -544,8 +568,24 @@ static __attribute__((noinline)) void sy_osc(uint32_t md, uint32_t *ph, uint32_t
                 x += mulq15(sine_i(q * 2u), amp[1]);
             if (kmax > 2u)
                 x += mulq15(sine_i(q * 3u), amp[2]);
-            for (k = 3; k < kmax; k++)
-                x += mulq15(SINE[(q * (k + 1u)) >> 22], amp[k]);
+            /* Descending fallthrough keeps the hot harmonic sum branch-free. */
+#define SY_PARTIAL(h) x += mulq15(SINE[(q * (h)) >> 22], amp[(h)-1])
+            switch (kmax) {
+            case 16: SY_PARTIAL(16); /* fall through */
+            case 15: SY_PARTIAL(15); /* fall through */
+            case 14: SY_PARTIAL(14); /* fall through */
+            case 13: SY_PARTIAL(13); /* fall through */
+            case 12: SY_PARTIAL(12); /* fall through */
+            case 11: SY_PARTIAL(11); /* fall through */
+            case 10: SY_PARTIAL(10); /* fall through */
+            case 9: SY_PARTIAL(9); /* fall through */
+            case 8: SY_PARTIAL(8); /* fall through */
+            case 7: SY_PARTIAL(7); /* fall through */
+            case 6: SY_PARTIAL(6); /* fall through */
+            case 5: SY_PARTIAL(5); /* fall through */
+            case 4: SY_PARTIAL(4); break;
+            }
+#undef SY_PARTIAL
             y[i] += mulq15(x, g);
         }
         break;
@@ -792,9 +832,15 @@ static __attribute__((noinline)) void sy_oscs(track_t *t, voice_t *v, const vmod
          * The direct path keeps the intermediate Q15 rounding. */
         sy_swarm(&v->ph[0], (uint32_t *)S->ma.y, inca, clamp(sha, 0, 127 << 8), p[P_E2], y, n, ga, 1);
     } else {
-        for (i = 0; i < n; i++)
-            ya[i] = 0;
-        sy_osc(ma, &v->ph[0], inca, sha, p[P_E2], ya, n, 32767, &sub, &v->s[0], &v->s[1], &v->s[2], pm, &S->ma);
+        if (ma == SY_RESYNTH) {
+            static const uint8_t sources[] = {0, 2, 3};
+            uint32_t src = sources[clamp(p[P_E2], 0, 2)];
+            rs_render(rs_zone(src, v->note), &v->ph[0], &v->s[2], &v->s[0], &v->s[1], inca, 1,
+                      clamp(sha, 0, 127 << 8) * 258 >> 8, ya, n);
+        } else {
+            memset(ya, 0, n * sizeof *ya);
+            sy_osc(ma, &v->ph[0], inca, sha, p[P_E2], ya, n, 32767, &sub, &v->s[0], &v->s[1], &v->s[2], pm, &S->ma);
+        }
         for (i = 0; i < n; i++)
             y[i] += mulq15(ya[i], ga);
     }
@@ -858,6 +904,9 @@ static int32_t sy_place(uint32_t j, uint32_t nv)        /* UNISON voice j's weig
 
 static void synth_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
+    if (t->engine == ENGI_FMINI) { fmini_render(t, v, out, n, m); return; }
+    if (t->engine == ENGI_PHASE) { phase_dispatch(t, v, out, n, m); return; }
+    if (t->engine == ENGI_FORMANT) { formant_render(t, v, out, n, m); return; }
     const int16_t *p = t->p;
     synth_vc_t *S = synth_vc(t, v);
     int32_t y[CTL], ya[CTL], cm, e15 = 0, bs = 0, pme = p[P_SYPME], pob = p[P_SYPMB], drift = p[P_SYDRFT];
@@ -942,12 +991,15 @@ static void synth_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         out[i] += voice_amp2(soft_knee(y[i] >> 1, 16000), m, i);
 }
 
+static const char *const RS_NAMES[] = {"PIANO", "FLUTE", "SAX"};
 static const param_desc_t SY_MOD_DESC[SY_N] = {
     {"SUB", 0, 0, 127, 0, F_PCT, 0}, {"WARP", 0, 0, 127, 0, F_PCT, 0}, {"ODD", 0, 0, 127, 0, F_PCT, 0},
     {"PITCH", 0, 0, 127, 0, F_PCT, 0}, {"PERC", 0, 0, 127, 0, F_PCT, 0}, {"DAMP", 0, 0, 127, 0, F_PCT, 0},
     {"SKEW", 0, 0, 127, 0, F_PCT, 0}, {"INV", 0, 0, 127, 0, F_PCT, 0}, {"SIDES", 0, 0, 127, 0, F_PCT, 0},
     {"SUB", 0, 0, 127, 0, F_PCT, 0}, {"SUB", 0, 0, 127, 0, F_PCT, 0}, {"DEPTH", 0, 0, 127, 0, F_PCT, 0},
-    {"SUB", 0, 0, 127, 0, F_PCT, 0}, {"WARP", 0, 0, 127, 0, F_PCT, 0}};
+    {"SUB", 0, 0, 127, 0, F_PCT, 0}, {"WARP", 0, 0, 127, 0, F_PCT, 0},
+    {"SOURCE", RS_NAMES, 0, 2, 0, F_ENUM, 0},
+};
 static const param_desc_t *synth_desc(const track_t *t, uint32_t k)
 {
     if (k == 2u)
@@ -957,6 +1009,7 @@ static const param_desc_t *synth_desc(const track_t *t, uint32_t k)
 
 /* {OSC A, SHAPE A, MOD, OSC B, SHAPE B, B TUNE, DETUNE, MIX}; the filter's TYPE CUTOFF RESO and the ENV -> FILTER in MORE */
 #define SYF(ty, cut, res) {P_FTYPE, ty}, {P_FCUT, cut}, {P_FRES, res}
+static const preset_more_t SYNTH_OPEN_FILTER[] = {SYF(FT_OFF, 127, 0), {0, 0}};
 static const preset_t SYNTH_PRESETS[] = {
     {"INIT SYNTH", {SY_VA, 0, 0, 0, 0, 0, 0, 64}, {2, 80, 100, 40}, 20, 0, FX(0, 0, 0, 20),
      MORE(SYF(FT_LPMG, 90, 20), {P_FCHR, 0}), TAG(PT_LEAD)},
@@ -989,8 +1042,8 @@ static const preset_t SYNTH_PRESETS[] = {
     /* the factory samples' sounds, synthesized (the firmware holds no sample data by default: UNDERTOW_BUILTIN_SAMPLES) */
     {"SY PIANO", {SY_ADD, 84, 0, 1 + SY_ADD, 70, 12, 6, 30}, {0, 84, 0, 70}, 34, 0, FX(0, 10, 0, 30),
      MORE(SYF(FT_LPMG, 72, 8), {P_FDRV, 10}), TAG(PT_KEYS)},
-    {"SY LOFI PNO", {SY_ADD, 70, 0, 1 + SY_ADD, 60, 12, 14, 30}, {0, 80, 0, 64}, 28, 0, FX(30, 20, 10, 40),
-     MORE(SYF(FT_LD, 64, 10), {P_LD_PIT, 8}), TAG(PT_KEYS)},
+    {"SY LOFI PNO", {SY_ADD, 55, 0, 1 + SY_ADD, 45, 12, 14, 22}, {0, 84, 0, 64}, 16, 0, FX(0, 15, 10, 40),
+     MORE({P_FTYPE, FT_LPMG}, {P_FCUT, 51}, {P_FDRV, 48}, {P_LD_PIT, 32}), TAG(PT_KEYS)},
     {"SY FLUTE", {SY_ADD, 28, 110, 1 + SY_NOISE, 100, 0, 0, 14}, {14, 80, 118, 50}, 6, 0, FX(0, 10, 15, 45),
      MORE(SYF(FT_SVF, 104, 12), {P_LD_PIT, 6}), CATEGORY(PT_LEAD, PC_WIND)},
     {"SY FLUTE PAD", {SY_ADD, 34, 100, 1 + SY_NOISE, 90, 0, 0, 10}, {80, 90, 120, 100}, 0, 0, FX(0, 60, 25, 90),
@@ -1026,7 +1079,7 @@ static const preset_t SYNTH_PRESETS[] = {
     {"SUB SAW", {SY_VA, 0, 80, 0, 0, 0, 0, 0}, {0, 60, 110, 22}, 20, 0, FX(0, 0, 5, 10),
      MORE(SYF(FT_ANLG, 70, 22), {P_FDRV, 6}), TAG(PT_BASS)},
     {"SINE KEY", {SY_WAVE, 0, 0, 1 + SY_WAVE, 0, 12, 0, 30}, {2, 80, 30, 70}, 0, 0, FX(0, 30, 25, 40),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_KEYS)},
     {"SYN TOM", {SY_WAVE, 0, 0, 0, 0, 0, 0, 0}, {0, 76, 0, 60}, 0, 0, FX(0, 0, 10, 45),
      MORE(SYF(FT_OFF, 127, 0), {P_ED_PIT, 63}), TAG(PT_DRUM)},
     {"SYNC LEAD", {SY_VA, 0, 0, SYB_SYNC, 30, 9, 0, 110}, {2, 70, 100, 40}, 18, 0, FX(0, 10, 40, 25),
@@ -1046,32 +1099,32 @@ static const preset_t SYNTH_PRESETS[] = {
     {"RAIN", {SY_NOISE, 20, 0, 0, 0, 0, 0, 0}, {50, 90, 127, 70}, 0, 0, FX(0, 0, 20, 70),
      MORE(SYF(FT_SVF, 88, 40)), TAG(PT_FX)},
     {"ARCADE", {SY_NOISE, 0, 127, 0, 0, 0, 0, 0}, {0, 80, 0, 50}, 0, 0, FX(0, 0, 10, 20),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_FX)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_FX)},
     {"OCEAN", {SY_NOISE, 60, 0, 0, 0, 0, 0, 0}, {100, 90, 120, 110}, 0, 0, FX(0, 30, 10, 90),
      MORE(SYF(FT_LPMG, 60, 20), {P_LD_FLT, 40}), TAG(PT_FX)},
     {"METAL", {SY_VA, 127, 0, SYB_RING, 127, 7, 0, 127}, {0, 75, 40, 60}, 10, 0, FX(0, 20, 30, 45),
      MORE(SYF(FT_SVF, 100, 40)), TAG(PT_FX)},
     {"FULL ORGAN", {SY_ORGAN, 127, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 45}, 0, 0, FX(20, 40, 10, 35),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_KEYS)},
     {"JAZZ PERC", {SY_ORGAN, 34, 30, 0, 0, 0, 0, 0}, {0, 64, 127, 40}, 0, 0, FX(0, 30, 0, 25),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_KEYS)},
     {"GOSPEL", {SY_ORGAN, 51, 70, 0, 0, 0, 0, 0}, {0, 64, 127, 45}, 0, 0, FX(10, 50, 0, 40),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_KEYS)},
     {"SOFT FLUTE", {SY_ORGAN, 9, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 55}, 0, 0, FX(0, 40, 15, 55),
-     MORE(SYF(FT_OFF, 127, 0)), CATEGORY(PT_KEYS, PC_WIND)},
+     .more = SYNTH_OPEN_FILTER, CATEGORY(PT_KEYS, PC_WIND)},
     {"ROCK DRIVE", {SY_ORGAN, 60, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 40}, 0, 0, FX(35, 40, 10, 25),
      MORE(SYF(FT_LPMG, 110, 0), {P_FDRV, 90}), TAG(PT_KEYS)},
     {"CATHEDRAL", {SY_ORGAN, 102, 0, 0, 0, 0, 0, 0}, {48, 64, 127, 72}, 0, 0, FX(0, 0, 0, 110),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_KEYS)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_KEYS)},
     {"PEDAL BASS", {SY_ORGAN, 119, 0, 0, 0, 0, 0, 0}, {0, 64, 127, 30}, 0, 0, FX(0, 0, 0, 15),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_BASS)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_BASS)},
     /* (custom) the new pieces: the 303 page, MODAL, X-MOD (OberVave's), DRIFT */
     {"DRIVEN ACID", {SY_303, 127, 0, 0, 0, 0, 0, 64}, {0, 58, 20, 20}, 66, 1, FX(30, 0, 45, 15),
      MORE(SYF(FT_ACID, 34, 118), {P_SYACC, 100}), TAG(PT_BASS)},   /* ((custom) the 303's square) */
     {"STRUCK BAR", {SY_MODAL, 64, 40, 0, 0, 0, 0, 0}, {0, 90, 0, 60}, 0, 0, FX(0, 0, 10, 35),
-     MORE(SYF(FT_OFF, 127, 0)), TAG(PT_PLUCK)},
+     .more = SYNTH_OPEN_FILTER, TAG(PT_PLUCK)},
     {"MODAL BELL", {SY_MODAL, 127, 10, 0, 0, 0, 0, 0}, {0, 100, 0, 90}, 0, 0, FX(0, 20, 30, 60),
-     MORE(SYF(FT_OFF, 127, 0)), CATEGORY(PT_KEYS, PC_MALLET)},
+     .more = SYNTH_OPEN_FILTER, CATEGORY(PT_KEYS, PC_MALLET)},
     {"PLUCK STRING", {SY_MODAL, 0, 60, 0, 0, 0, 0, 0}, {0, 80, 0, 50}, 0, 0, FX(0, 10, 25, 40),
      MORE(SYF(FT_LPMG, 110, 0)), TAG(PT_PLUCK)},
     {"XMOD BELL", {SY_WAVE, 0, 0, 1 + SY_WAVE, 0, 19, 0, 0}, {0, 95, 0, 80}, 0, 0, FX(0, 20, 40, 50),

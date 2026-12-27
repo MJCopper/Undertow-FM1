@@ -4,7 +4,6 @@
  * CRC before any write, stale runtime copies, USB resets and timeouts, malformed objects, older
  * project formats, settings values and user preset banks kept byte for byte. */
 static unsigned char nor[0x100000];
-#define SMP_USER_XIP(k) (nor + SMP_USER_BASE + (k) * SMP_USER_SIZE)
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -76,14 +75,13 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
     }
     return na ? 0u : n;
 }
-static uint8_t ed_smp_buf[512] __attribute__((aligned(4)));
+static uint8_t ed_transfer_buf[512] __attribute__((aligned(4)));
 static void fm1_wdt_feed(void) {}
 static int ed_flash_stop(void) { return transport_busy(); }
 static void audio_silence(void) {}
 static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
 static int fl_erase4k(uint32_t off, uint32_t *took) { *took = 0; return st_erase(off); }
 static int fl_write(uint32_t off, const void *data, uint32_t n) { return st_prog(off, data, n); }
-#include "../firmware/src/editor_samples.c"
 #include "../firmware/src/editor_backup.c"
 #include <stddef.h>
 /* Keep the editor's archive preflight aligned with the firmware layouts. */
@@ -244,38 +242,6 @@ int main(void)
     saved.raw[10]^=1;
     bad+=check("corrupt project rejected",put_all(4,&saved,sizeof saved,st_crc32(&saved,sizeof saved))==2);
     bad+=check("incompatible project length refused",put_begin(4,2048,0)==1);
-#if UNDERTOW_USER_SAMPLES
-    {
-        static uint8_t sample[SMP_USER_BYTES], sample_read[SMP_USER_BYTES];
-        smp_user_hdr_t *h=(smp_user_hdr_t *)sample;
-        reset();memset(sample,0,sizeof sample);
-        h->magic=SMP_USER_MAGIC;h->version=1;h->nz=1;h->data_len=1;
-        h->zone[0]=(smp_zone_t){.n=2,.ls=0,.le=1,.rate=32768,.lo=0,.hi=127};
-        sample[SMP_USER_DATA]=0x42;h->crc=st_crc32(sample+SMP_USER_DATA,h->data_len);
-        nor[FL_APP_HI-1]=0x53;nor[FL_SLOT_LO-1]=0x37;nor[FL_SLOT_HI]=0x42;
-        bad+=check("sample archive commits in the relocated slot",
-                   !put_all(32,sample,sizeof sample,st_crc32(sample,sizeof sample)) && usr_nz[0]);
-        bad+=check("sample archive manifest reports its full image",
-                   !list(32,&len,&crc)&&len==sizeof sample&&crc==st_crc32(sample,sizeof sample));
-        bad+=check("sample archive downloads unchanged",
-                   !get_all(32,sample_read,sizeof sample_read)&&!memcmp(sample,sample_read,sizeof sample));
-        usr_nz[0]=0;smp_user_scan(0);
-        bad+=check("sample scan reloads the relocated bank",usr_nz[0]&&usr_zone[0][0].n==2);
-        bad+=check("sample archive leaves adjacent regions unchanged",
-                   nor[FL_APP_HI-1]==0x53&&nor[FL_SLOT_LO-1]==0x37&&nor[FL_SLOT_HI]==0x42);
-        const int cuts[]={0,1,60,61,62};int safe=1;
-        for(unsigned i=0;i<sizeof cuts/sizeof cuts[0];i++){
-            reset();usr_nz[0]=0;
-            nor[FL_APP_HI-1]=0x53;nor[FL_SLOT_LO-1]=0x37;nor[FL_SLOT_HI]=0x42;
-            program_fail_after=cuts[i];
-            int rc=put_all(32,sample,sizeof sample,st_crc32(sample,sizeof sample));
-            program_fail_after=-1;smp_user_scan(0);
-            safe&=rc&&!usr_nz[0]&&nor[FL_APP_HI-1]==0x53&&
-                  nor[FL_SLOT_LO-1]==0x37&&nor[FL_SLOT_HI]==0x42;
-        }
-        bad+=check("interrupted sample imports cannot touch adjacent storage",safe);
-    }
-#endif
     return !!bad;
 }
 

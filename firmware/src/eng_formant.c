@@ -89,6 +89,14 @@ static void fres_coef(fres_t *r, uint32_t f16, uint32_t bw16)
     r->a = (1 << 30) - r->b - r->c;
 }
 
+/* One rounded Q30 resonator. State is owned by the caller so stages can
+ * be chained without coupling the filter to the glottal oscillator. */
+static inline int32_t formant_stage(fres_t r, int32_t x, int32_t last, int32_t older)
+{
+    return (int32_t)(((int64_t)r.a * x + (int64_t)r.b * last +
+                      (int64_t)r.c * older + (1 << 29)) >> 30);
+}
+
 static void formant_note_on(track_t *t, voice_t *v)
 {
     (void)t;
@@ -102,7 +110,7 @@ static void formant_note_on(track_t *t, voice_t *v)
     }
 }
 
-static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static __attribute__((noinline)) void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     fres_t r1, r2, r3, r4;
@@ -123,8 +131,11 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     }
     {   /* RAND: both vowels move towards this note's random vowel (0 = off, 127 = fully random) */
         int32_t rv = (int32_t)(((uint32_t)v->s[7] >> 25) << 8), v0 = p[P_E0] << 8, v1 = p[P_E1] << 8;
-        v0 += ((rv - v0) * p[P_E7] * 258) >> 15;
-        v1 += ((rv - v1) * p[P_E7] * 258) >> 15;
+        if (p[P_E7]) {
+            int32_t amount = p[P_E7] * 258;
+            v0 += ((rv - v0) * amount) >> 15;
+            if (k) v1 += ((rv - v1) * amount) >> 15;
+        }
         vowel_at(v0 + m->cutoff, fa, ba);
         if (k && v1 != v0)
             vowel_at(v1 + m->cutoff, fb, bb);
@@ -187,16 +198,16 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
         }
         /* F1 -> F2 -> F3 -> F4, Q30, rounded; the signal x 64 inside: the rounding
          * dead band of F1 (+-0.5 / A, ~340 at 270 Hz) stays below 6 LSB */
-        a = (int32_t)(((int64_t)r1.a * (x << 6) + (int64_t)r1.b * y1 + (int64_t)r1.c * y2 + (1 << 29)) >> 30);
+        a = formant_stage(r1, x * 64, y1, y2);
         y2 = y1;
         y1 = a;
-        a = (int32_t)(((int64_t)r2.a * a + (int64_t)r2.b * y3 + (int64_t)r2.c * y4 + (1 << 29)) >> 30);
+        a = formant_stage(r2, a, y3, y4);
         y4 = y3;
         y3 = a;
-        a = (int32_t)(((int64_t)r3.a * a + (int64_t)r3.b * y5 + (int64_t)r3.c * y6 + (1 << 29)) >> 30);
+        a = formant_stage(r3, a, y5, y6);
         y6 = y5;
         y5 = a;
-        a = (int32_t)(((int64_t)r4.a * a + (int64_t)r4.b * y7 + (int64_t)r4.c * y8 + (1 << 29)) >> 30);
+        a = formant_stage(r4, a, y7, y8);
         y8 = y7;
         y7 = clamp(a, -(1 << 28), 1 << 28);             /* int32 state stays far from overflow */
         s = soft_knee(clamp((int32_t)(((int64_t)y7 * og + (int64_t)(y7 - y8) * ogk) >> 21), -200000, 200000), 24000);
@@ -245,8 +256,8 @@ static const engine_t ENG_FORMANT = {
     },
     .presets = FORMANT_PRESETS,
     .npresets = NELEM(FORMANT_PRESETS),
-    .note_on = formant_note_on,
-    .render = formant_render,
+    .note_on = synth_note_on,
+    .render = synth_render,
     .knob = {P_E0, P_E4, P_E5, P_E2},
     .poly = 4,
 };

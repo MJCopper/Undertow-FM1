@@ -15,6 +15,6 @@ The complete before/after audit is in `tools/preset-voice-audit.json`. Only fact
 
 Saved projects and user sounds retain their stored voice modes. Manual MONO, LEGATO and UNISON remain available. Preset loading continues to preserve the track's ARP settings.
 
-Playing more simultaneous notes uses more processing time. Engine voice caps and the shared voice budget remain enforced, including voice stealing under load. FMINI supports four voices, FM6 six, PHYS and GRAIN three, and VOICE four; available voices also depend on the global budget and other tracks. Hardware listening and worst-case load testing remain useful before a release.
+Playing more simultaneous notes uses more processing time. Engine voice caps and the shared voice budget remain enforced, including voice stealing under load. FMINI supports four voices, FM6 six, PHYS three, SYNTH C four, and VOICE four; available voices also depend on the global budget and other tracks. Hardware listening and worst-case load testing remain useful before a release.
 
 `tests/preset_poly_test.c` loads every selectable melodic factory preset through the real loader, checks overlapping notes and releases, verifies ARP preservation and saved voice modes, and exercises manual articulation modes and six-track voice stealing. The regular suite also covers MIDI sustain and note ownership. Portable project fingerprints include preset voice mode, filter envelope and effects so incompatible factory banks are detected.

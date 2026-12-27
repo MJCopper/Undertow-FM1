@@ -44,15 +44,44 @@ static const int16_t PHYS_CHORDS[7][PX_NSYMP] = {
 };
 static const int8_t PHYS_DETUNE[PX_NSYMP] = {1, -1, 0};   /* 1/16 semitone (6 cents): the strings beat a little */
 
-/* a project or user preset saved before 1.0 (MODEL 2 was DUST): its E values as today's */
+/* Allocation runs before worker dispatch. Renderers only read the bindings.
+ * A fading voice retains its slot until it actually becomes inactive. */
+#define PHYS_SHARED 4u
+static phys_slot_t phys_pool[PHYS_SHARED] __attribute__((section(".pool")));
+static uint8_t phys_owner[PHYS_SHARED]; /* track * PHYS_POLY + voice, zero is free */
 
-static phys_slot_t *phys_slot_of(track_t *t, voice_t *v)
+static unsigned phys_available(void)
 {
-    uint32_t i;
-    if (t < &trk[0] || t >= &trk[NHEAVY])               /* ((Undertow phase 6) a light track: no PHYS state, silent) */
-        return 0;
-    i = (uint32_t)(v - t->v);
-    return i < PHYS_POLY ? &((phys_slot_t *)eng_part(t))[i] : 0;   /* (Undertow: the part's shared area, engines.c) */
+    unsigned free_count = 0;
+    for (unsigned j = 0; j < PHYS_SHARED; j++) {
+        unsigned key = phys_owner[j];
+        const track_t *owner = &trk[key / PHYS_POLY];
+        if (!key || owner->engine != ENGI_PHYS || !owner->v[key % PHYS_POLY].active) {
+            phys_owner[j] = 0;
+            free_count++;
+        }
+    }
+    return free_count;
+}
+
+static phys_slot_t *phys_slot_of(track_t *t, voice_t *v, int claim)
+{
+    unsigned i = (unsigned)(v - t->v);
+    if (i >= PHYS_POLY || t < trk || t >= trk + NTRK) return 0;
+    if (!i) return (phys_slot_t *)eng_part(t);
+    unsigned key = (unsigned)(t - trk) * PHYS_POLY + i;
+    for (unsigned j = 0; j < PHYS_SHARED; j++)
+        if (phys_owner[j] == key) return &phys_pool[j];
+    if (claim) {
+        phys_available();
+        for (unsigned j = 0; j < PHYS_SHARED; j++)
+            if (!phys_owner[j]) {
+                phys_owner[j] = (uint8_t)key;
+                phys_pool[j].model = PM_COUNT;
+                return &phys_pool[j];
+            }
+    }
+    return 0;
 }
 
 /* a clean state for model md */
@@ -85,7 +114,7 @@ static int32_t phys_nz[NTRK] = {[0 ... NTRK - 1] = 0x6A09E667};
 #endif
 static void phys_note_on(track_t *t, voice_t *v)
 {
-    phys_slot_t *S = phys_slot_of(t, v);
+    phys_slot_t *S = phys_slot_of(t, v, 1);
     uint32_t md = (uint32_t)t->p[P_E0] % PM_COUNT;
     if (!S)
         return;
@@ -114,10 +143,19 @@ static __attribute__((noinline)) void phys_symp_pitches(const track_t *t, const 
     }
 }
 
+static __attribute__((noinline)) void phys_out_dry(const int32_t *y, int32_t *out,
+                                                  uint32_t n, const vmod_t *m, int32_t g)
+{
+    for (unsigned i = 0; i < n; i++) {
+        int32_t sample = px_m(y[i], g, 20);
+        out[i] += voice_amp2(soft_knee(sample, 24000), m, i);
+    }
+}
+
 static void phys_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
-    phys_slot_t *S = phys_slot_of(t, v);
+    phys_slot_t *S = phys_slot_of(t, v, 0);
     uint32_t md = (uint32_t)p[P_E0] % PM_COUNT, i, f0 = m->inc;
     int32_t y[CTL], ax[CTL];
     int32_t strc = p[P_E1] * 516, brit = clamp(p[P_E2] * 516 + m->cutoff * 2, 0, 65536);   /* Q16 0..1 */
@@ -162,6 +200,11 @@ static void phys_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         px_symp_run(&S->u.y, y, y, n);
         break;
     }
+    }
+    /* The exciter still drives the model when its direct mix is off. */
+    if (!exc) {
+        phys_out_dry(y, out, n, m, g);
+        return;
     }
     for (i = 0; i < n; i++) {
         int32_t s = px_m(y[i] + px_m(ax[i], exc, 15), g, 20), a = s < 0 ? -s : s;

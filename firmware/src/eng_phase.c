@@ -184,6 +184,21 @@ static inline uint32_t pd_fold_gain(uint32_t fold, uint32_t inc)
     return PD_FOLD_G0 + (ext >> 4);
 }
 
+/* With one waveform, phase wraps only affect the next block's toggle.
+ * Keep it current in case the player enables WAVE2 during a note. */
+static __attribute__((noinline)) void phase_single(track_t *t, voice_t *v, int32_t *out,
+                                                  uint32_t n, const vmod_t *m)
+{
+    pd_t b[4];
+    pd_bends(b, t, v, m);
+    uint32_t ph = v->ph[0], inc = m->inc;
+    uint64_t end = ph + (uint64_t)inc * n;
+    for (unsigned i = 0; i < n; i++, ph += inc)
+        out[i] += voice_amp2(pd_wave(b, ph >> 16, i), m, i);
+    v->ph[0] = ph;
+    v->s[0] ^= (int32_t)(end >> 32) & 1;
+}
+
 /* the loop: fg 0 (a constant: phase_render's loop, the code as it always was), fg > 0 the fold gain (phase_render_f's
  * own copy: the loop without FOLD gains nothing) */
 static inline __attribute__((always_inline)) void phase_loop(track_t *t, voice_t *v, int32_t *out, uint32_t n,
@@ -285,7 +300,7 @@ static __attribute__((noinline)) void phase_xfade(track_t *t, voice_t *v, int32_
     }
 }
 
-static void phase_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static __attribute__((noinline)) void phase_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     if (t->p[P_E7] > 0) {
         if (v->s[4] == PD_UNFOLDED)
@@ -297,6 +312,16 @@ static void phase_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     } else {
         phase_loop(t, v, out, n, m, 0);
     }
+}
+
+static inline void phase_dispatch(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    const int16_t *p = t->p;
+    /* Both sides of a fold transition need their full crossfade. */
+    if (v->s[4] == PD_UNFOLDED && !(p[P_E1] | p[P_E4] | p[P_E5] | p[P_E6] | p[P_E7]))
+        phase_single(t, v, out, n, m);
+    else
+        phase_render(t, v, out, n, m);
 }
 
 static const preset_t PHASE_PRESETS[] = {
@@ -330,8 +355,8 @@ static const engine_t ENG_PHASE = {
     },
     .presets = PHASE_PRESETS,
     .npresets = NELEM(PHASE_PRESETS),
-    .note_on = phase_note_on,
-    .render = phase_render,
+    .note_on = synth_note_on,
+    .render = synth_render,
     .keep = 0xB0,                /* FOLD's DC blocker (1.5.5), (#41) the last DCW: a retrigger does not restart them */
     .knob = {P_E2, P_E3, P_E4, P_REL},
 };

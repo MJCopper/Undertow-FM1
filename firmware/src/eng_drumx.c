@@ -17,7 +17,7 @@
  * ratio bands (0: the patch as it is); FOLD every sound's oscillator through a wavefolder after its envelope; DRV a
  * soft clip on every hit (x1..x4, the level kept). The knobs move a hit while it rings.
  *
- * State: 8 lanes per part in the part's shared engine area (engines.c eng_mem, eng_lite): each lane's hit. */
+ * State: 8 lanes per part in the part's shared engine area (engines.c eng_mem): each lane's hit. */
 /* ((custom) drumx_voice.c: eng_drum.c includes it, for the DX kits) */
 
 /* engine e plays a kit (DRUM, DRUM-X): a drum track (seq.c drum_track), its kick the duck's source (duck.c) */

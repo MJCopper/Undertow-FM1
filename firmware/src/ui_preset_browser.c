@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Preset references remain engine/slot pairs. A highlighted sound is a reversible audition. */
 #define PB_IDLE_MS 3000u
-typedef struct { uint8_t engine, slot; } pb_ref_t;
-typedef struct { uint8_t engine_rank, slot; } pb_iter_t;
+typedef preset_ref_t pb_ref_t;
+typedef preset_iter_t pb_iter_t;
 static const uint8_t PB_ORDER[] = {PC_ALL, PC_FAVORITE, PC_USER, PC_BASS, PC_LEAD,
     PC_PAD, PC_KEYS, PC_PLUCK, PC_WIND, PC_MALLET, PC_DRUM, PC_LOOP, PC_FX};
 static const char *const PB_NAME[PC_N] = {
@@ -18,21 +18,9 @@ static struct {
 
 static int pb_next(pb_iter_t *it, pb_ref_t *ref)
 {
-    while (it->engine_rank < NENG_SHOWN) {
-        unsigned e = eng_vis(it->engine_rank);
-        const engine_t *en = ENGINES[e];
-        if ((!pb.filter || eng_vis(pb.filter-1) == e) && eng_allowed(pb.track, e)) {
-            while (it->slot < en->npresets) {
-                unsigned k = it->slot++;
-                if (preset_orig(en, k) == k && (!list_mode() || preset_in_list(e,k))) {
-                    *ref = (pb_ref_t){e, k};
-                    return 1;
-                }
-            }
-        }
-        it->engine_rank++;
-        it->slot = 0;
-    }
+    unsigned bank = pb.filter ? eng_vis(pb.filter - 1) : NENGINES;
+    while (factory_next(it, bank, ref))
+        if (!list_mode() || preset_in_list(ref->engine, ref->slot)) return 1;
     while (it->slot < UP_SLOTS) {
         unsigned k = it->slot++;
         if (up_used(k) && eng_allowed(pb.track, up_engine(k)) &&

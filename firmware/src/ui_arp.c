@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ARP STEP controls for the bottom settings row of ARP TO SEQUENCER. */
 static uint8_t arp_ui_step;
-static const char *const ARP_ST_NAME[AS_N] = {"ON", "OFF", "STACC"};
 
 static uint32_t arp_ui_trk(void) { return (uint32_t)(TSEL - trk) % NTRK; }
 static uint32_t arp_step_index(void)

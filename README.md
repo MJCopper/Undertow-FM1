@@ -9,10 +9,11 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 ## What you can do
 
 - Make grooves with polyphonic synths, drum kits, sequencing and effects.
+- PHYS works on all six tracks. Each track has one dedicated physical modelling voice. Four more are shared, up to three per track. New notes reuse a local voice when the pool is full.
 - Save up to **20 projects**, or import ready-to-play [grooves](projects/).
 - Perform intros, builds, drops, fills, breaks and fading outros.
-- Use the built-in SAMPLE and GRAIN sources.
-- Edit sounds, manage projects and back up your music with the [web editor](web/editor.html). It has no user-sample recording or upload controls.
+- Choose SYNTH R for acoustic instruments or SYNTH C for evolving CLOUD textures. The original SY presets are in SYNTH.
+- Edit sounds, manage projects and back up your music with the [web editor](web/editor.html).
 - Connect through USB MIDI and USB audio, mirror the screen, or use the [DAW plugin](plugin/).
 
 ## Start playing
@@ -25,13 +26,15 @@ Software and firmware by **MCopper**. Based on **[skiff-atlatl](https://github.c
 
 Turn **PRESETS** to open the sound browser. Turn **SELECT** to choose a category and **PRESETS** to preview a sound. **ALGORITHM** also changes category while browsing and returns to track selection when the browser closes. Play the keys to audition it, including in Performance. Press **OCT+** or leave both knobs alone for three seconds to load it. **OCT−** restores the original sound. Inside the browser, K1 previews sounds, K2 filters engines, K3 marks or removes favourites and K4 filters the list. Changing filters or favourites pauses automatic loading. Set K2 and K4 to ALL to clear filters.
 
-**SELECT** moves between rows on grouped editors. The white edge marks the row controlled by the four coloured knobs. Tap the family button to skip to the next page. See the [panel guide](docs/FM1-UI.md) for the control locations. On a DRUM track, choose PULSE KIT in the preset browser for the editable PULSE drum sounds.
+**SELECT** moves between rows on grouped editors. The white edge marks the row controlled by the four coloured knobs. Tap the family button to skip to the next page. See the [panel guide](docs/FM1-UI.md) for the control locations. On a DRUM track, choose **PULSE CURRENT** to use your edited kit or **PULSE RESET** to restore the factory kit.
 
 Open **FX, SAV, SEQ** or another screen to edit while performing; tap **PLAY** to return to Performance. Hold PLAY outside Performance to start or stop playback without changing screens. Performance variations leave your saved project intact.
 
+Hold **HOME**, open **Diagnostics** and turn **PRESETS** to **TRACK BLOCK US** to compare sampled average and peak render times for T1–T6. Press **OCT+** to reset the readings before replaying a busy section.
+
 ## Install and learn more
 
-Use **M-Flasher** for the first installation of this expanded FM-1 firmware; older Undertow updaters reject it. Back up projects, sounds and settings first. User samples are no longer supported and USR1 is overwritten. See [storage and migration](docs/shared-storage.md).
+Use **M-Flasher** for the first installation of this expanded FM-1 firmware; older Undertow updaters reject it. Back up projects, sounds and settings first. See [storage and migration](docs/shared-storage.md).
 
 - [Setup and installation](BUILDING.md)
 - [Performance controls](docs/generative-performance.md)
@@ -42,7 +45,7 @@ Use **M-Flasher** for the first installation of this expanded FM-1 firmware; old
 
 Undertow stands on these projects; thank you. The full list, with every licence, is in [LICENSING.md](LICENSING.md).
 
-- [skiff-atlatl](https://github.com/LIkst4/skiff-atlatl) by LIkst4: upstream firmware and user-sample functionality (GPL-3.0).
+- [skiff-atlatl](https://github.com/LIkst4/skiff-atlatl) by LIkst4: upstream firmware (GPL-3.0).
 - [Skiff](https://github.com/illuminus5/skiff) by illuminus5, and [Felucca](https://github.com/hugelton/Felucca) by
   Leo Kuroshita (Hügelton Instruments), the firmware this fork is built on (GPL-3.0).
 - [OberVave](https://github.com/zvenson/obervave) by zvenson: the 63 factory programs brought over as SYNTH presets,

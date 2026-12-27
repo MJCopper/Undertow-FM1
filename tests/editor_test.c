@@ -2,8 +2,6 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The firmware editor handler, USB framing and UART recovery against RAM flash.
  * Build with the generated tables and the same flags as hostsim.c. */
-static unsigned char host_samples[1][0x4000];
-#define SMP_USER_XIP(k) host_samples[k]
 #define UNDERTOW_OTA 1
 #define UNDERTOW_FLASH 0
 #define UNDERTOW_VERSION "TEST"
@@ -60,7 +58,7 @@ static void panel_setup(void) {}
 static uint32_t flash_ok = 1;
 static void audio_silence(void) {}
 static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
-static uint8_t *host_flash_ptr(uint32_t off) { if(off < SMP_USER_BASE || off >= SMP_USER_BASE + SMP_USER_SIZE) abort(); return &host_samples[0][0] + off - SMP_USER_BASE; }
+static uint8_t *host_flash_ptr(uint32_t off) { (void)off; abort(); }
 static int fl_erase4k(uint32_t off, uint32_t *took)
 {
     memset(host_flash_ptr(off), 0xFF, 4096); *took = 0; host_erases++; return 0;
@@ -238,11 +236,11 @@ static int preferences(void)
         host_wire[n - 9 - 16] == 0x4E && host_wire[n - 9 - 15] == 1 && host_wire[n - 9 - 14] == MENU_NI &&   /* MENU settings: 19 items ((Undertow U2) STYLE, FX LATCH gone; #27 PLAYHEAD; (2.0) RETURN; (2.5) KEEP SENDS) */
         host_wire[n - 9 - 13] == 0x52 && host_wire[n - 9 - 12] == 1 && host_wire[n - 9 - 11] == 4 &&   /* RATCH */
         host_wire[n - 9 - 10] == 0x4C && host_wire[n - 9 - 9] == 1 && host_wire[n - 9 - 8] == 1 &&   /* 1.1 parameter locks */
-        host_wire[n - 9 - 7] == 0x54 && host_wire[n - 9 - 6] == 1 && host_wire[n - 9 - 5] == 0x30 &&  /* (Undertow phase 6) T5, T6 */
-        host_wire[n - 9 - 4] == 0 && host_wire[n - 9 - 3] == 6 && host_wire[n - 9 - 2] == 0 &&         /* light: no GRAIN, PHYS */
+        host_wire[n - 9 - 7] == 0x54 && host_wire[n - 9 - 6] == 1 && host_wire[n - 9 - 5] == 0 &&  /* (Undertow phase 6) T5, T6 */
+        host_wire[n - 9 - 4] == 0 && host_wire[n - 9 - 3] == 0 && host_wire[n - 9 - 2] == 0 &&         /* all tracks support all banks */
         host_wire[n - 10] == 0x43 && host_wire[n - 9] == 1 && host_wire[n - 8] == TC_COUNT &&
         host_wire[n - 7] == 0x4B && host_wire[n - 6] == 1 && host_wire[n - 5] == 8 &&    /* (Undertow W3) the kit, */
-        host_wire[n - 4] == 0x57 && host_wire[n - 3] == 1 && host_wire[n - 2] == 95);   /* TRANSPORT .. PERFORM, (#21) SMP_MIX, (2.0) ties */   /* (Undertow W1) the step's FLAM
+        host_wire[n - 4] == 0x57 && host_wire[n - 3] == 1 && host_wire[n - 2] == 95);   /* TRANSPORT .. PERFORM, (#21) RS_MIX, (2.0) ties */   /* (Undertow W1) the step's FLAM
                                                                                           * COND NUDGE */
     request(ED_UI_SET, a, 2);
     bad += check("theme selection is unsupported and Undertow remains active",host_wire[5]==2 && settings.palette==0 && ux.undertow);
@@ -476,70 +474,6 @@ static int steps(void)
     return bad;
 }
 
-static int samples(void)
-{
-#if UNDERTOW_USER_SAMPLES
-    uint8_t a[600], data[256]; int bad=0; reset();
-    memset(host_samples,255,sizeof host_samples); memset(usr_nz,0,sizeof usr_nz);
-    memset(data,0x12,sizeof data);
-    smp_user_hdr_t h={.magic=SMP_USER_MAGIC,.version=1,.nz=1,.name="MY SOUND",.data_len=sizeof data};
-    h.zone[0]=(smp_zone_t){.n=512,.ls=0,.le=511,.rate=32768,.root16=60*16,.lo=0,.hi=127};
-    h.crc=st_crc32(data,sizeof data);
-    request(ED_SMP_INFO,a,0);
-    bad+=check("sample capability: one 16 KiB bank",host_wire[5]==1 && host_wire[6]==16);
-    a[0]=1;uint32_t before=host_erases; request(ED_SMP_BEGIN,a,1);
-    bad+=check("sample bank past USR1 is refused without erasing",host_erases==before);
-    a[0]=0;request(ED_SMP_BEGIN,a,1);
-    bad+=check("sample BEGIN invalidates playback before writing",host_wire[6]==0 && !usr_nz[0]);
-    a[1]=0;a[2]=4;a[3]=0;uint32_t n=4+pack7(data,sizeof data,a+4);
-    request(ED_SMP_WRITE,a,n);
-    bad+=check("sample upload writes ADPCM data in its assigned bank",!host_wire[9] && !memcmp(host_samples[0]+512,data,sizeof data));
-    h.crc^=1;a[0]=0;n=1+pack7((const uint8_t*)&h,sizeof h,a+1);
-    request(ED_SMP_END,a,n);
-    bad+=check("sample CRC failure leaves header uncommitted",host_wire[6]==3 && host_samples[0][0]==255 && !usr_nz[0]);
-    h.crc^=1;h.zone[0].le=512;n=1+pack7((const uint8_t*)&h,sizeof h,a+1);request(ED_SMP_END,a,n);
-    bad+=check("malformed sample zones are rejected before publication",host_wire[6]==2 && host_samples[0][0]==255);
-    h.zone[0].le=511;n=1+pack7((const uint8_t*)&h,sizeof h,a+1);request(ED_SMP_END,a,n);
-    bad+=check("valid sample publishes after CRC and zone validation",host_wire[6]==0 && usr_nz[0]==1);
-    smp_user_scan(0);bad+=check("sample survives a fresh flash scan",usr_nz[0]==1 && gr_find(SMP_NSETS,60)==0);
-    voice_t v={0};track_t t={0};v.note=60;t.p[P_E0]=SMP_NSETS;sample_note_on(&t,&v);
-    int32_t ps[2]={0};uint32_t pos=0;adpcm_next(smp_zone((uint32_t)v.s[4]),&pos,ps);
-    bad+=check("SAMPLE decodes uploaded flash material and selects its zone",v.s[4]==0x8000 && !v.s[6] && pos==1 && ps[0]>0);
-    host_preset(&trk[5],ENGI_DRUM,0);trk[5].engine=ENGI_DRUM;trk[5].p[P_E0]=DK_USR1;
-    song.master_q12=MASTER_FULL;
-    trk_note_on(&trk[5],36,100);int32_t pcm[2*CTL];int energy=0;
-    for (unsigned b=0;b<4;b++){mix_block(pcm,CTL);for(unsigned j=0;j<2*CTL;j++)energy|=pcm[j];}
-    voice_t *hit=0;for(unsigned j=0;j<NVOICE;j++)if(trk[5].v[j].active&&trk[5].v[j].note==36)hit=&trk[5].v[j];
-    bad+=check("track 6 DRUM USR1 plays uploaded samples",hit&&hit->s[5]==0x8000&&hit->ph[0]>0&&energy);
-    trk_note_on(&trk[5],36,110);
-    bad+=check("user drum retrigger restarts its sample instead of restoring old phase",hit&&hit->ph[0]==0);
-    host_samples[0][512]^=1;smp_user_scan(0);
-    bad+=check("corrupt stored audio is rejected on boot scan",!usr_nz[0]);
-    a[0]=0;request(ED_SMP_ERASE,a,1);
-    bad+=check("sample erase touches only its assigned bank",!usr_nz[0]&&host_samples[0][0]==255);
-    uint32_t writes=host_writes;a[0]=0;a[1]=0;a[2]=(SMP_USER_BYTES>>7)&127;a[3]=SMP_USER_BYTES>>14;n=4+pack7(data,sizeof data,a+4);request(ED_SMP_WRITE,a,n);
-    bad+=check("sample writes cannot reach the reserved tail or adjacent projects",host_writes==writes && host_wire[9]!=0);
-    return bad;
-#else
-    uint8_t a[600]={0}, data[256]={0}; int bad=0; reset();
-    memset(host_samples,0x53,sizeof host_samples);
-    uint32_t erases=host_erases,writes=host_writes;
-    request(ED_SMP_INFO,a,0);
-    bad+=check("sample capability: no user banks",host_wire[5]==0 && host_wire[6]==0);
-    a[0]=0;request(ED_SMP_BEGIN,a,1);
-    bad+=check("sample BEGIN is unavailable",host_wire[6]==5);
-    a[1]=0;a[2]=4;a[3]=0;uint32_t n=4+pack7(data,sizeof data,a+4);
-    request(ED_SMP_WRITE,a,n);
-    bad+=check("sample WRITE is unavailable",host_wire[9]==5);
-    a[0]=0;a[1]=0;request(ED_SMP_END,a,2);
-    bad+=check("sample END is unavailable",host_wire[6]==5);
-    a[0]=0;request(ED_SMP_ERASE,a,1);
-    bad+=check("sample ERASE is unavailable without changing application flash",host_wire[6]==5&&host_erases==erases&&host_writes==writes&&host_samples[0][0]==0x53);
-    bad+=check("built-in SAMPLE stays available and retired drum kits resolve to STD",
-               eng_ok(ENGI_SAMPLE)&&SMP_NALL==SMP_NSETS&&drum_kit_plays(DK_USR1)==DK_STD);
-    return bad;
-#endif
-}
 static int arp_cmd(void)
 {
     uint8_t a[40];
@@ -570,14 +504,6 @@ static int arp_cmd(void)
     return bad;
 }
 
-/* (Undertow, #21) SMP_MIX (81): a slot's sounds' LEVEL REV DLY: read (slot, rc, nz, nz x (lo, hi), 16 + 16 + 16 values), set (the
- * 48 values: applied, the slot marked to save), refused on an empty slot (rc 1), set but not kept when the sample fills
- * the slot's last sector (rc 2); other arguments: no reply */
-static int smp_mix(void)
-{
-    uint8_t a[]={0};reset();request(ED_SMP_MIX,a,1);
-    return check("removed sample mixer is unavailable",host_wire[6]==5);
-}
 
 static int song_protocol(void)
 {
@@ -1225,38 +1151,33 @@ static int drum_kit_retired(void)
     return bad;
 }
 
-/* (Undertow phase 6) the light tracks (past NHEAVY: 5 and 6 of six) play no PHYS and no GRAIN, whichever way it is asked:
- * the editor's SET of G_ENGSEL and PRESET, a user preset (UP_LOAD), the PRESETS list, the ENG knob; nothing changes and
- * it is said. The last track is light only with six: with four, it plays them all */
 static int light_tracks(void)
 {
     static uint8_t a[4];
-    uint32_t k = NTRK - 1u, light = k >= NHEAVY, e0, p0, i, n, total, e, ok;
+    uint32_t k = NTRK - 1u, e0, p0, i, n, total, e, ok;
     int bad = 0;
     reset();
     sel_set((uint8_t)k);
     e0 = TSEL->eng_req; p0 = TSEL->preset;
     a[0] = 1; a[1] = G_ENGSEL; a[2] = (8192u + ENGI_PHYS) & 127u; a[3] = (8192u + ENGI_PHYS) >> 7;
     request(ED_SET, a, 4);
-    ok = light ? TSEL->eng_req == e0 && TSEL->preset == p0 && strstr(ui.msg, "PHYS") && strstr(ui.msg, "T1-T4 ONLY")
-               : TSEL->eng_req == ENGI_PHYS;
-    bad += check("the last track: SET G_ENGSEL PHYS refused when light (the sound unchanged, said)", ok);
+    bad += check("T6 selects PHYS via SET G_ENGSEL", TSEL->eng_req == ENGI_PHYS);
     reset();
     sel_set((uint8_t)k);
     e0 = TSEL->eng_req; p0 = TSEL->preset;
-    a[0] = ENGI_GRAIN; a[1] = 1;
+    a[0] = ENGI_CLOUD; a[1] = 1;
     request(ED_PRESET, a, 2);
-    bad += check("  PRESET of GRAIN: refused, not its preset either (light)",
-                 light ? TSEL->eng_req == e0 && TSEL->preset == p0 : TSEL->eng_req == ENGI_GRAIN && TSEL->preset == 1u);
-    reset();                                               /* a GRAIN sound stored from track 1, loaded on the last */
-    set_engine_of(&trk[0], ENGI_GRAIN);
+    bad += check("SYNTH C preset loads on the last track",
+                 TSEL->eng_req == ENGI_CLOUD && TSEL->preset == 1u);
+    reset();                                               /* a SYNTH C sound stored from track 1, loaded on the last */
+    set_engine_of(&trk[0], ENGI_CLOUD);
     (void)up_store(5, "GRN");                             /* (3: RAM only, this build has no flash) */
-    ok = up_used(5) && up_engine(5) == ENGI_GRAIN;
+    ok = up_used(5) && up_engine(5) == ENGI_CLOUD;
     sel_set((uint8_t)k);
     e0 = TSEL->eng_req;
     a[0] = 5;
     request(ED_UP_LOAD, a, 1);
-    bad += check("  a user preset of GRAIN: refused (light)", ok && (light ? TSEL->eng_req == e0 : TSEL->eng_req == ENGI_GRAIN));
+    bad += check("SYNTH C user sound loads on the last track", ok && TSEL->eng_req == ENGI_CLOUD);
     reset();
     set_engine_of(&trk[0], ENGI_PHYS);
     (void)up_store(6, "PHY");
@@ -1585,14 +1506,14 @@ static int song2_cmds(void)
         ok &= request(ED_LIST2, b, 5) && host_wire[6] == 1u;
         b[3] = 64 + 20; b[4] = 0;                     /* (slot 21 empty) */
         ok &= request(ED_LIST2, b, 5) && host_wire[6] == 1u;
-        lists.ent[4][0][0] = (uint8_t)(p1 + 1u);      /* (T5 A: a light track's entry, PHYS) */
+        lists.ent[4][0][0] = (uint8_t)(p1 + 1u);      /* (T5 A: entry, PHYS) */
         b[1] = 4; b[3] = ENGI_PHYS + 1u;
-        ok &= request(ED_LIST2, b, 5) && host_wire[6] == 1u && lists.snd[0][0][0] == ENGI_SYNTH + 1u && !lists.snd[4][0][0];
+        ok &= request(ED_LIST2, b, 5) && !host_wire[6] && lists.snd[0][0][0] == ENGI_SYNTH + 1u && lists.snd[4][0][0] == ENGI_PHYS + 1u;
+        b[3] = 0; ok &= request(ED_LIST2, b, 5) && !host_wire[6];
         b[1] = 0; b[3] = 0; b[4] = 0;
         ok &= request(ED_LIST2, b, 5) && !host_wire[6] && !lists.snd[0][0][0] && !lists.snd[0][0][1] && strstr(ui.msg, "T1 A NO SOUND");
         ok &= !request(ED_LIST2, b, 4) && !request(ED_LIST, b, 5) && request(ED_LIST, 0, 0) == 219u;
-        bad += check("  refused (rc 1): an empty entry, no such engine, DIGITAL, no such preset or user sound, PHYS on a "
-                     "light track; 0 0 takes it off; LIST has no op 9, its reply as before", ok);
+        bad += check("LIST2 refuses invalid sounds, allows PHYS on T5 and clears a sound", ok);
         lists.ent[4][0][0] = 0;
         up_put(3, 0);
     }
@@ -1768,13 +1689,9 @@ static int performance_unmute(void)
 
 int main(void)
 {
-#if defined(TEST_SMK_SAMPLES_ONLY)
-    int bad = samples();
-#else
-    int bad = preferences() + retired_archive() + motion_locks() + wide_ids() + framing() + uart_recovery() + steps() + samples() + smp_mix() + arp_cmd() + song_protocol() + malformed_saves() +
+    int bad = preferences() + retired_archive() + motion_locks() + wide_ids() + framing() + uart_recovery() + steps() + arp_cmd() + song_protocol() + malformed_saves() +
               fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired() +
               light_tracks() + preset_more() + transport_names() + song_cmds() + song2_cmds() + custom_colors() + lane_view() + performance_unmute();
-#endif
     printf("%s\n", bad ? "EDITOR TEST FAILED" : "editor test passed");
     return bad != 0;
 }

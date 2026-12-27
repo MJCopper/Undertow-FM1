@@ -19,7 +19,7 @@ assert.equal(presets.length, 417);
 // Preset labels are editable. Audio compatibility is keyed by engine and slot.
 const pcm = presets.map(({ engine, preset, pcmHash }) => `${engine} ${preset} ${pcmHash}`).join('\n') + '\n';
 assert.equal(createHash('sha256').update(pcm).digest('hex'),
-  '850e49bdf9a9c316cd54e78e0d06d63f72b1f77f006277c9fe67884b64708e47');
+  '0ed5a93330622e26f4fe37d184b2a474fe81cb0868dc16ccea7a69bc1e041741');
 console.log('Repeated notes, chords and release PCM match across all 417 factory presets');
 if (process.env.REPORT_PRESETS) {
   const rows = presets.map(({ engine, preset, name, peakHostWindowNs }) =>
@@ -28,7 +28,7 @@ if (process.env.REPORT_PRESETS) {
 }
 
 const p = readProjectFile(readFileSync(new URL('../projects/Neon Tides.undertow-project.json', import.meta.url), 'utf8'));
-assert.equal(p.live.length + p.users.size + p.factories.size + p.samples.size, 0);
+assert.equal(p.live.length + p.users.size + p.factories.size + p.samples.length, 0);
 const dir = mkdtempSync(join(tmpdir(), 'undertow-neon-'));
 try {
   const input = join(dir, 'project.bin');

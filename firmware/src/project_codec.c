@@ -23,19 +23,6 @@ static int proj_ok(const project_t *q) { return q->magic == PROJ_MAGIC && q->siz
     q->sum == proj_sum(q)
     ; }
 
-/* (Undertow phase 6) tracks from .. NTRK - 1 as at power-on, for a format holding fewer: the engine's defaults, its
- * power-on sound (PROJ_DEF_SOUND: project_restore_runtime loads it), no steps, the init patch, no list */
-static void proj_power_on_trk(project_t *q, uint32_t i)
-{
-    uint32_t k;
-    for (k = 0; k < P_COUNT; k++)
-        q->t[i].p[k] = param_desc_of(trk_def_engine(i), k)->def;
-    q->t[i].engine = (uint8_t)trk_def_engine(i);
-    q->t[i].preset = PROJ_DEF_SOUND;
-    memcpy(q->fm6[i], FM6_INIT, FM6_PACKED);
-    memset(q->arp[i], 0, sizeof q->arp[i]);            /* ((custom) ARP STEP: the default) */
-}
-
 static int proj_import_any(project_t *q, const void *b, int n);
 static const proj_fmt_t *proj_fmt_of(const void *b, int n);
 
@@ -50,14 +37,8 @@ static int proj_engines_ok(const project_t *q)
 
 static int proj_import(project_t *q, const void *b, int n)
 {
-    uint32_t k;
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
-    for (k = NHEAVY; k < NTRK; k++)                /* (Undertow phase 6) a light track holding PHYS or GRAIN (no firmware */
-        if (!eng_allowed(k, q->t[k].engine)) {     /* writes one): as at power-on, its list kept */
-            proj_power_on_trk(q, k);
-            q->sum = proj_sum(q);
-        }
     return 1;
 }
 static int proj_unpack2(project_t *q, const uint8_t *b, const proj_fmt_t *f);
@@ -93,7 +74,7 @@ static uint32_t proj_name_get(char *d, const uint8_t *s)   /* its length */
 static int step_put9(uint8_t *b, const step_t *s)
 {
     uint32_t r = step_ratchet(s) - 1u, j;
-    if (s->n > 4u || s->time > ST_REST || (s->flags & ~(3u | SF_RATCH | SF_FLAM)) || s->probability > 101u ||
+    if (s->n > 4u || s->time > ST_REST || (s->flags & ~(3u | SF_RATCH | SF_FLAM)) || s->probability > STEP_STACC ||
         s->cond >= TC_COUNT || s->nudge < NUDGE_MIN || s->nudge > NUDGE_MAX)
         return 0;
     if ((s->cond & 16u) && s->time != ST_NOTE && s->n == 4u && s->hit)   /* ((custom) NEI's bit 4: nowhere to keep */
@@ -130,7 +111,7 @@ static int step_get9(step_t *s, const uint8_t *b)
     s->vel = b[5] & 127u; meta |= (b[5] & 128u) << 1u;   /* (RATCH bit 0 at bit 8 of meta) */
     s->hit = b[6]; s->acc = b[7];
     s->probability = b[8] & 127u; meta |= (b[8] & 128u) << 2u;   /* (bit 1 at bit 9) */
-    if (((meta & 128u) && (meta >> 8)) || s->n > 4u || s->time > ST_REST || s->probability > 101u)
+    if (((meta & 128u) && (meta >> 8)) || s->n > 4u || s->time > ST_REST || s->probability > STEP_STACC)
         return 0;                                       /* ((Undertow) FLAM: bit 7 of meta, with RATCH x1 only) */
     s->cond = 0;                                        /* (Undertow) the trig condition: bit 7 of the note bytes */
     for (j = 0; j < 4u; j++) {

@@ -200,7 +200,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "CLOUD PAD",
     "index": 0,
     "before": 0,
@@ -208,7 +208,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "GLITCH",
     "index": 1,
     "before": 0,
@@ -216,7 +216,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "FROZEN",
     "index": 2,
     "before": 0,
@@ -224,7 +224,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "SHIMMER",
     "index": 3,
     "before": 0,
@@ -232,7 +232,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "QUARK CLOUD",
     "index": 4,
     "before": 0,
@@ -240,7 +240,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "FLUTE HAZE",
     "index": 5,
     "before": 0,
@@ -248,7 +248,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "SAX DRONE",
     "index": 6,
     "before": 0,
@@ -256,7 +256,7 @@
     "glide": 0
   },
   {
-    "engine": "GRAIN",
+    "engine": "SYNTH C",
     "preset": "SCATTER",
     "index": 7,
     "before": 0,
@@ -2825,7 +2825,7 @@
   },
   {
     "engine": "FMINI",
-    "preset": "PLUCK ARP 2",
+    "preset": "METAL PLUCK",
     "index": 168,
     "before": 0,
     "after": 0,

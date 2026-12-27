@@ -126,7 +126,27 @@ static int synced_envelopes(void)
             }
         }
     }
-    return check("OPT: synced envelope coefficients preserve equal and differing decay/release", ok);
+    midi_beat_samples = 18000;
+    song.g[G_CLOCK] = 1;
+    t->engine = ENGI_SYNTH;
+    t->p[P_ATK] = 30;
+    t->p[P_DEC] = 25;
+    t->p[P_REL] = 0;
+    esync_coef(t);
+    uint32_t attack = esync_one(midi_beat_samples, t->p[P_ATK], 0);
+    ok &= t->esync_k[0] == attack && t->esync_k[2] == ENV_EXP[0];
+    t->p[P_ESYNC] = 0;
+    esync_coef(t);
+    t->p[P_ESYNC] = 1;
+    t->engine = ENGI_DRUM;
+    esync_coef(t);
+    ok &= t->esync_k[0] == attack && t->esync_k[2] == 63208u;
+    midi_beat_samples *= 2;
+    esync_coef(t);
+    ok &= t->esync_k[0] != attack;
+    song.g[G_CLOCK] = 0;
+    midi_beat_samples = 0;
+    return check("OPT: synced envelopes match across rate, clock, bypass and engine changes", ok);
 }
 static int drum_filter_envelope(void)
 {
@@ -227,15 +247,8 @@ static int engine_scheduler(void)
     unsigned feedback = part_estimate(t, 2);
     int bad = check("OPT: FM6 feedback and additional rendering voices raise estimated cost",
                     feedback > clean && part_estimate(t, 3) > feedback);
-    host_preset(t, ENGI_GRAIN, 0);
-    gr_part_t *part = eng_part(t);
-    memset(part, 0, sizeof *part);
-    clean = part_estimate(t, 2);
-    part->g[0].owner = 1;
-    unsigned forward = part_estimate(t, 2);
-    part->g[0].rev = 1;
-    bad += check("OPT: GRAIN cost accounts for active and reverse grains",
-                 forward > clean && part_estimate(t, 2) > forward);
+    host_preset(t, ENGI_CLOUD, 0);
+    bad += check("OPT: CLOUD cost scales with active voices", part_estimate(t, 3) > part_estimate(t, 2));
     return bad;
 }
 int main(void){
@@ -247,7 +260,14 @@ int main(void){
  part_cost_dirty=0;trk_note_on(t,60,100);
  bad+=check("OPT: new notes invalidate cost estimates before handoff",part_cost_dirty&1u);
  c1_refresh_cost();bad+=check("OPT: first-block work is counted before rendering",part_cost[0]>0&&!part_cost_dirty);
- memset(&opt_profile,0,sizeof opt_profile);int32_t out[2*CTL];
+ ui_power_on();
+ t = &trk[0];
+ t->p[P_DIST] = t->p[P_ITYPE] = t->p[P_FTYPE] = 0;
+ t->tail = 16;
+ int32_t out[2*CTL];
+ mix_block(out, CTL);
+ bad += check("OPT: a dry stopped track clears its tail and worker estimate", !t->tail && !part_cost[0]);
+ memset(&opt_profile,0,sizeof opt_profile);
  for(unsigned i=0;i<128;i++)mix_block(out,CTL);
  bad+=check("OPT: optional profiler samples one block in sixty-four",opt_profile.samples==2&&opt_profile.max[0]&&opt_profile.max[1]&&opt_profile.max[2]);
  printf("Runtime optimizations: %s\n",bad?"FAILED":"passed");return !!bad;

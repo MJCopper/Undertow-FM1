@@ -701,21 +701,10 @@ function formatMatches(format, kind) {
 // Keep the browser's existing library and preferences in place across rebrands.
 const STORAGE_KEYS = {library:'felucca-editor',tab:'felucca-editor-tab',zoom:'skiff-sq-zoom',screenScale:'felucca.scrscale',screenControls:'skiff-screen-controls'};
 
-function validateSampleImage(a) {
-  if(a.length!==16128)fail('Sample bank exceeds the current storage layout.');
-  const v=new DataView(a.buffer,a.byteOffset,a.length),len=v.getUint32(16,true),nz=a[6];
-  if(v.getUint32(0,true)!==0x504d5346||v.getUint16(4,true)!==1||!nz||nz>16||!len||len>15616||crc32(a.subarray(512,512+len))!==v.getUint32(20,true))fail('Invalid sample bank or checksum.');
-  for(let i=0;i<nz;i++) {
-    const p=32+i*28,off=v.getUint32(p,true),n=v.getUint32(p+4,true),ls=v.getUint32(p+8,true),le=v.getUint32(p+12,true),rate=v.getUint32(p+16,true);
-    if(!n||off>len||Math.ceil(n/2)>len-off||!rate||rate>262144||a[p+24]>88||ls>le||le>=n||a[p+25]>a[p+26]||a[p+26]>127)fail('Invalid sample zone.');
-  }
-  return a;
-}
-
-return {crc32,pack7,unpack7,formatMatches,validateSampleImage,LEGACY_FORMATS,STORAGE_KEYS};
+return {crc32,pack7,unpack7,formatMatches,LEGACY_FORMATS,STORAGE_KEYS};
 })();
 const UndertowBackup = (() => {
-const { crc32, pack7, formatMatches, validateSampleImage } = UndertowBinary;
+const { crc32, pack7, formatMatches } = UndertowBinary;
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 // Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
@@ -729,8 +718,7 @@ const PREVIOUS_BACKUP_IDS=[...EXTENDED_BACKUP_IDS,...PREVIOUS_PATTERN_STORE_IDS]
 const BACKUP_IDS=[...EXTENDED_BACKUP_IDS,...PATTERN_STORE_IDS];
 const backupIds=n=>n===LEGACY_BACKUP_IDS.length?LEGACY_BACKUP_IDS:n===EXTENDED_BACKUP_IDS.length?EXTENDED_BACKUP_IDS:
   n===PREVIOUS_BACKUP_IDS.length?PREVIOUS_BACKUP_IDS:BACKUP_IDS;
-const retired = id => id===33 || id===34;
-const sample = id => id===32;
+const retired = id => id===32 || id===33 || id===34;
 const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
 const BACKUP_CHUNK = 256;
 const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
@@ -770,7 +758,7 @@ function bkManifest(a) {
     const p = 3 + i * 11;
     if (a[p] !== id) throw new Error("Unexpected archive object");
     const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
-    if (size > (sample(id) ? 16128 : 3840) || (!size && crc)) throw new Error("Archive object too large");
+    if (size > 3840 || (!size && crc)) throw new Error("Archive object too large");
     return { id, size, crc };
   });
 }
@@ -880,16 +868,14 @@ function readBackup(file) {
       (ids.length === PREVIOUS_BACKUP_IDS.length && file.layout !== "uts6"))
     throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   const objects = file.objects.map((o, i) => {
-    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (sample(o.id) ? 16128 : 3840) ||
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > 3840 ||
         !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
         o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
       throw new Error("Invalid backup object");
     const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
     if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
     if (o.id === 8 && o.size) throw new Error("Reserved backup object must be empty");
-    if (retired(o.id) && o.size) throw new Error("This device only supports sample bank USR1");
-    if (sample(o.id) && o.size && o.size !== 16128) throw new Error("Sample bank exceeds the current storage layout");
-    if (sample(o.id) && o.size) validateSampleImage(bytes);
+    if (retired(o.id) && o.size) throw new Error("Archive contains retired data");
     return { ...o, bytes };
   });
   if (!objects[0].size || !objects[1].size) throw new Error("Backup is missing the current music or settings");
@@ -926,10 +912,6 @@ async function restoreBackup(request, file, onProgress = () => {}) {
   if(archive.objects.length!==BACKUP_IDS.length&&archive.objects.length!==PREVIOUS_BACKUP_IDS.length)
     throw new Error("This backup uses the previous storage layout. Import portable project files instead.");
   if (archive.objects.some(o=>!target.some(t=>t.id===o.id))) throw new Error("Backup needs firmware with project-owned pattern storage and 20 project slots");
-  if (archive.objects.some(o=>sample(o.id)&&o.size)) {
-    const info = await request([15, []], {timeout:3000,retries:0});
-    if (!info[0]) throw new Error("This firmware cannot restore user samples. No backup objects were written.");
-  }
   // An older complete archive predates E-T: restore those as empty, so their
   // references cannot point at unrelated patterns restored from the old archive.
   const included=new Set(archive.objects.map(o=>o.id));
@@ -996,7 +978,7 @@ return {bkUnpack,bkManifest,readBackup,captureBackup,restoreBackup,BackupConnect
 const UndertowProject = (() => {
 // SPDX-License-Identifier: GPL-3.0-only
 // Portable SKF5 projects. The browser owns buffers; firmware streams bounded objects.
-const { crc32, pack7, unpack7, formatMatches, validateSampleImage } = UndertowBinary;
+const { crc32, pack7, unpack7, formatMatches } = UndertowBinary;
 const PROJECT_COMMAND = 90;
 const fail = message => { throw new Error(message); };
 const eq = (a,b) => a?.length === b?.length && a.every((v,i) => v === b[i]);
@@ -1023,14 +1005,14 @@ function pattern(a,compat) {
     if(id===pe0)sources.push({at:p+2,value});
   }
   // Validate the fixed timing and steps before a single write is attempted.
-  if(a[2]<65 || a[2]>128 || a[3]<64 || a[3]>73 || a[4]<64 || a[4]>164 || a[5]<64 || a[5]>191 || a[6]<64 || a[6]>67)fail('Invalid pattern timing.');
+  if(a[2]<65 || a[2]>128 || a[3]<64 || a[3]>75 || a[4]<64 || a[4]>164 || a[5]<64 || a[5]>191 || a[6]<64 || a[6]>67)fail('Invalid pattern timing.');
   for(let i=0;i<64;i++) {
     const p=8+i*9;
     const n=a[p+4]&7,time=(a[p+4]>>3)&3,hit=a[p+6];let ties=a[p+7];
     let condition=[0,1,2,3].reduce((v,j)=>v|((a[p+j]>>7)<<j),0);
     if(time===3 || time!==0&&n<4&&(a[p+3]&127)===1 || time!==0&&n===4&&!hit&&(ties&128))condition|=16;
     if(time!==0&&n===4&&!hit)ties&=127;
-    if(n>4 || (a[p+8]&127)>101 || (a[p+4]&128)&&((a[p+5]|a[p+8])&128) || condition>=18 || (ties&~(hit?hit:(1<<n)-1)))fail('Invalid project step.');
+    if(n>4 || (a[p+8]&127)>102 || (a[p+4]&128)&&((a[p+5]|a[p+8])&128) || condition>=18 || (ties&~(hit?hit:(1<<n)-1)))fail('Invalid project step.');
   }
   return sources;
 }
@@ -1077,20 +1059,14 @@ function typed(items,max,size,compat,validate) {
   }
   return map;
 }
-function sampleRef(engine,value,engines,compat) {
+function checkSource(engine,value,engines,compat) {
   const name=engines[engine];if(!name)fail('Unknown engine in project.');
-  if(['SAMPLE','GRAIN'].includes(name) && value>=compat[7]) {
-    const id=value-compat[7];if(id>=compat[8])fail('Unavailable user sample bank.');return id;
-  }
-  if(name==='DRUM' && value===12){if(!compat[8])fail('Unavailable user sample bank.');return 0;}
-  if(name==='DRUM' && (value===13||value===14))fail('Unavailable user sample bank.');
-  return null;
+  if(((engine===4||engine===8)&&value>=compat[7])||(name==="DRUM"&&value>=12&&value<=14))fail("Unsupported sound source.");
 }
-const sampleImage = validateSampleImage;
 function graph(bundle,engines) {
   const {project,patterns,users,factories,live,compat}=bundle,p=parseProject(project,compat);
   if(bundle.pool!==undefined&&(!Array.isArray(bundle.pool)||bundle.pool.length>64||new Set(bundle.pool).size!==bundle.pool.length||bundle.pool.some(id=>!Number.isInteger(id)||id<0||id>=64||!patterns.has(id))))fail('Invalid project pattern bank.');
-  const patternsUsed=new Set(bundle.pool||[]),usersUsed=new Set(),factoryUsed=new Set(),samples=new Set();
+  const patternsUsed=new Set(bundle.pool||[]),usersUsed=new Set(),factoryUsed=new Set();
   const enginesByTrack=p.tracks.map(t=>new Set([t.engine]));
   for(const t of p.tracks)if(t.user!==null)usersUsed.add(t.user);
   for(let k=0;k<6;k++)for(let e=0;e<16;e++) {
@@ -1100,7 +1076,7 @@ function graph(bundle,engines) {
     if(entry.sound?.user!==undefined)usersUsed.add(entry.sound.user);
     if(entry.sound?.engine!==undefined)factoryUsed.add(`${entry.sound.engine}:${entry.sound.preset}`);
   }
-  const add=(engine,value)=>{const id=sampleRef(engine,value,engines,compat);if(id!==null)samples.add(id);};
+  const add=(engine,value)=>checkSource(engine,value,engines,compat);
   for(const t of p.tracks)add(t.engine,t.value);
   for(const id of usersUsed) {const data=users.get(id);if(!data)fail('A referenced user sound is missing.');const s=sound(data,compat);add(s.engine,s.value);}
   for(const id of factoryUsed) {const data=factories.get(id);if(!data)fail('A referenced factory sound is missing.');const s=sound(data,compat);add(s.engine,s.value);}
@@ -1114,7 +1090,7 @@ function graph(bundle,engines) {
       for(const src of pattern(data,compat))for(const engine of enginesByTrack[k])add(engine,src.value);
     }
   }
-  return {...p,patternsUsed,usersUsed,factoryUsed,samples,enginesByTrack};
+  return {...p,patternsUsed,usersUsed,factoryUsed,enginesByTrack};
 }
 function readProjectFile(file) {
   if(typeof file==='string') {if(file.length>2*1024*1024)fail('Project file exceeds 2 MiB.');file=JSON.parse(file);}
@@ -1132,12 +1108,9 @@ function readProjectFile(file) {
     if(!l||!Number.isInteger(l.track)||l.track<0||l.track>5||!Number.isInteger(l.entry)||l.entry<0||l.entry>15||!Number.isInteger(l.pattern)||l.pattern<64||l.pattern>69||!patterns.has(l.pattern)||seen.has(l.track))fail('Invalid live pattern reference.');
     seen.add(l.track);return {...l};
   });
-  const samples=new Map();
-  if(!Array.isArray(file.samples)||file.samples.length>1)fail('Only one user sample bank is supported.');
-  for(const x of file.samples){if(x.id!==0||samples.has(x.id))fail('Invalid sample bank identifier.');samples.set(x.id,sampleImage(unblob(x.blob,16128)));}
-  const bundle={...file,project,patterns,users,factories,live,samples},g=graph(bundle,file.engines);
-  for(const id of g.samples)if(!samples.has(id))fail('A referenced sample is missing.');
-  if(g.patternsUsed.size!==patterns.size||g.usersUsed.size!==users.size||g.factoryUsed.size!==factories.size||g.samples.size!==samples.size)fail('Project file contains unreferenced objects.');
+  if(!Array.isArray(file.samples)||file.samples.length)fail("Unsupported project dependencies.");
+  const bundle={...file,project,patterns,users,factories,live},g=graph(bundle,file.engines);
+  if(g.patternsUsed.size!==patterns.size||g.usersUsed.size!==users.size||g.factoryUsed.size!==factories.size)fail('Project file contains unreferenced objects.');
   return {...bundle,graph:g};
 }
 class ProjectDevice {
@@ -1152,7 +1125,7 @@ class ProjectDevice {
     const a=await this.call(0);this.active=true;
     if((a.length!==122&&a.length!==123&&a.length!==124)||a[0]!==1)fail('Update firmware for portable project files.');
     this.compat=a.slice(0,14);this.timer=setInterval(()=>this.call(8).catch(e=>{this.failure=e;}),4000);this.timer.unref?.();this.live=Array.from({length:6},(_,k)=>({entry:a[14+k*2],present:!!a[15+k*2]}));
-    this.sampleUsed=!!a[123];this.localProjects=!!(a[122]&1);this.patterns=a.slice(26,90);this.users=a.slice(90,122);return this;
+    this.localProjects=!!(a[122]&1);this.patterns=a.slice(26,90);this.users=a.slice(90,122);return this;
   }
   async close() {this.closed=true;clearInterval(this.timer);if(this.active){this.active=false;await this.call(5).catch(()=>{});}}
   async read(kind,id) {
@@ -1215,9 +1188,8 @@ async function collect(device,source,engines,firmware,progress=()=>{}) {
     }
   }
   for(const id of [...patterns.keys()])if(!g.patternsUsed.has(id))patterns.delete(id);
-  const samples=[];for(const id of g.samples){const data=await device.read(4,id);sampleImage(data);samples.push({id,blob:blob(data)});}
   project.fill(0,2976,3052);checksum(project);
-  return {format:'undertow-project',version:1,...(device.localProjects?{pool}:{}),firmware,engines,compat:device.compat,created:new Date().toISOString(),project:blob(project),patterns:[...patterns].map(([id,data])=>({id,blob:blob(data)})),users:[...users].map(([id,data])=>({id,blob:blob(data)})),factories:[...factories].map(([key,data])=>{const [engine,preset]=key.split(':').map(Number);return {engine,preset,blob:blob(data)};}),samples,live};
+  return {format:'undertow-project',version:1,...(device.localProjects?{pool}:{}),firmware,engines,compat:device.compat,created:new Date().toISOString(),project:blob(project),patterns:[...patterns].map(([id,data])=>({id,blob:blob(data)})),users:[...users].map(([id,data])=>({id,blob:blob(data)})),factories:[...factories].map(([key,data])=>{const [engine,preset]=key.split(':').map(Number);return {engine,preset,blob:blob(data)};}),samples:[],live};
 }
 async function exportProject(request,info,source=0,progress=()=>{}) {
   const d=new ProjectDevice(request);
@@ -1225,13 +1197,13 @@ async function exportProject(request,info,source=0,progress=()=>{}) {
   finally {await d.close();}
 }
 function mappedSource(engine,value,engines,compat) {
-  sampleRef(engine,value,engines,compat);return value;
+  checkSource(engine,value,engines,compat);return value;
 }
 function remapSound(data,engines,compat) {
-  const s=sound(data,compat);sampleRef(s.engine,s.value,engines,compat);return data;
+  const s=sound(data,compat);checkSource(s.engine,s.value,engines,compat);return data;
 }
 function remapPattern(data,contexts,engines,compat) {
-  for(const source of pattern(data,compat))for(const engine of contexts)sampleRef(engine,source.value,engines,compat);
+  for(const source of pattern(data,compat))for(const engine of contexts)checkSource(engine,source.value,engines,compat);
   return data;
 }
 function allocate(items,occupied,existing,remap) {
@@ -1255,22 +1227,25 @@ function allocateLocal(items){
   }
   return {map,writes:[...writes].map(([id,data])=>({id,data}))};
 }
-// Shipped grooves predate the 1.2 sampler restoration. Their stored sound and
-// pattern layouts are identical; only the unused retired SAMPLE engine changed.
 const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
 const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
-// v1.5 changed the release signature; the FM-1 release has user samples disabled.
 const COMPAT_1_5 = [1,54,1,46,1,47,1,5,1,82,82,44,109,8];
-// Display-name changes update the catalog fingerprint. These verified 1.5
+// Factory patch and name changes update the catalog fingerprint. These verified 1.5
 // variants keep the shipped projects' engine slots and parameter layout.
 const COMPAT_1_5_NAMED = [
+  [1,54,1,46,1,47,1,5,0,47,34,0,87,12],
+  [1,54,1,46,1,47,1,5,0,32,117,36,119,15],
   [1,54,1,46,1,47,1,5,1,103,93,51,105,10],
   [1,54,1,46,1,47,1,5,0,71,100,62,94,3],
 ];
+// The two SYNTH extension banks retain the original patch IDs and layout.
 function compatibleProject(bundle, device, engines) {
+  const canonical = (name, i) => i === 4 && name === 'SYNTH R' ? 'SAMPLE' :
+    i === 8 && name === 'SYNTH C' ? 'GRAIN' : name;
+  engines = engines.map(canonical);
+  bundle = {...bundle, engines: bundle.engines.map(canonical)};
   if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
   const withoutSamples = c => c.map((v,i)=>i===8?0:v);
-  if(bundle.samples.size)return false;
   if(bundle.compat[8]===1 && device.compat[8]===0 &&
      eq(withoutSamples(bundle.compat),device.compat) && eq(bundle.engines,engines))return true;
   const knownTarget =
@@ -1279,6 +1254,10 @@ function compatibleProject(bundle, device, engines) {
     eq(device.compat,COMPAT_1_5) ||
     eq(device.compat,withoutSamples(COMPAT_1_5)) ||
     COMPAT_1_5_NAMED.some(compat=>eq(device.compat,compat));
+  // Embedded patches retain their own values. Referenced factory sounds
+  // still have to match the destination bytes before any writes.
+  if(knownTarget && COMPAT_1_5_NAMED.some(c=>eq(bundle.compat,c)) &&
+     device.compat[8]===0 && bundle.compat[8]===0 && eq(bundle.engines,engines))return true;
   if(!(eq(bundle.compat,COMPAT_1_2)||eq(bundle.compat,SHIPPED_COMPAT))||
      !knownTarget)return false;
   if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
@@ -1291,11 +1270,6 @@ async function prepareProjectImport(request,info,input,slot) {
     await d.begin();
     if(!compatibleProject(bundle,d,info.engines))fail('Project requires matching firmware sounds and stored layouts. Update both devices to the same firmware.');
     for(const [key,data] of bundle.factories) {const [e,p]=key.split(':').map(Number);if(!eq(data,await d.factory(e,p)))fail('Factory sounds differ from the exported project.');}
-    const sampleWrites=[];
-    for(const [id,data] of bundle.samples) {
-      if(d.sampleUsed){if(!eq(data,await d.read(4,id)))fail('USR1 already contains a different sample bank. Export it or clear it before importing this project.');}
-      else sampleWrites.push({id,data});
-    }
     const existingUsers=new Map(),existingPatterns=new Map();
     for(let i=0;i<32;i++)if(d.users[i]===1)existingUsers.set(i,await d.read(3,i));
     if(d.localProjects){await d.call(9,[slot]);d.patterns=new Array(64).fill(0);}
@@ -1324,21 +1298,19 @@ async function prepareProjectImport(request,info,input,slot) {
     const patternPlan=d.localProjects?allocateLocal(patternItems):allocate(patternItems,d.patterns,existingPatterns,data=>data);
     for(const ref of refs)project[ref.at]=patternPlan.map.get(ref.key)+1;
     project.fill(0,2976,3052);checksum(project);parseProject(project,d.compat);
-    // Firmware dry-runs the project, sounds and patterns; sample bytes were checked above.
     for(const s of userPlan.writes)await d.write(3,s.id,s.data,()=>{},true);
     for(const p of patternPlan.writes)await d.write(1,p.id,p.data,()=>{},true);
     await d.write(0,slot,project,()=>{},true);
     // All validation and capacity planning above is read-only. Keep lease through confirmation.
     let used=false;
-    return {name:g.name,slot,patterns:patternPlan.writes.length,sounds:userPlan.writes.length,samples:sampleWrites.length,
+    return {name:g.name,slot,patterns:patternPlan.writes.length,sounds:userPlan.writes.length,
       cancel:()=>d.close(),
       async commit(progress=()=>{}) {
         if(used)fail('This import plan has already been used.');used=true;
-        let done=0;const total=sampleWrites.length+userPlan.writes.length+patternPlan.writes.length+1;
+        let done=0;const total=userPlan.writes.length+patternPlan.writes.length+1;
         const tick=f=>progress((done+f)/total);
         try {
 
-          for(const sample of sampleWrites){await d.write(4,sample.id,sample.data,tick);done++;}
           for(const s of userPlan.writes){await d.write(3,s.id,s.data,tick);done++;}
           for(const p of patternPlan.writes){await d.write(1,p.id,p.data,tick);done++;}
           await d.write(0,slot,project,tick);done++;tick(0);
@@ -1355,7 +1327,6 @@ return {parseProject,readProjectFile,ProjectDevice,exportProject,prepareProjectI
 /* ---------------------------------------------------------------- protocol --- */
 const HDR = [0x7D, 0x46, 0x4C];
 const CMD = { INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 7, PRESET: 8, PROJECT: 9, NAMES: 10,
-  SMP_BEGIN: 11, SMP_WRITE: 12, SMP_END: 13, SMP_ERASE: 14, SMP_INFO: 15,
   UP_LIST: 16, UP_GET: 17, UP_PUT: 18, UP_STORE: 19, UP_LOAD: 20, UP_ERASE: 21,
   WATCH: 22, CHANGED: 23, RELOAD: 24, PING: 25, STEP_CHANGED: 26,
   TRACK: 27, TRACK_MIX: 28, TRACK_DUMP: 29, TRACK_STEP: 30,
@@ -1363,7 +1334,7 @@ const CMD = { INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 
   UI_STATE: 34, UI_SET: 35, UI_PALETTES: 36, FAV_GET: 37, FAV_SET: 38, COLORS: 39,
   MOTION: 64, BACKUP_LIST: 65, BACKUP_GET: 66, BACKUP_PUT: 67,
   FM6_GET: 68, FM6_PUT: 69, FM6_LIST: 70, FM6_ERASE: 71, MENU_DESC: 72, MENU_SET: 73, KIT_GET: 74, KIT_PUT: 75, TRANSPORT: 76, PROJ_NAME: 77, POOL: 78, LIST: 79, PERFORM: 80,
-  SMP_MIX: 81, LIST2: 82, CAST: 83, PANEL: 84, ARP: 85,   /* ((custom) ARP: 85, since Undertow 2.7 took 83 84) */
+  LIST2: 82, CAST: 83, PANEL: 84, ARP: 85,   /* ((custom) ARP: 85, since Undertow 2.7 took 83 84) */
   HIT: 86, LANE: 87, LANE_PK: 88 };                          /* ((custom) DRUM's lane view, INFO 44 01) */
 /* frames the device sends on its own (while WATCH is on); never replies */
 const PUSH = new Set([CMD.CHANGED, CMD.RELOAD, CMD.STEP_CHANGED, CMD.TRACK_CHANGED, CMD.HIT, CMD.LANE_PK]);
@@ -1582,7 +1553,7 @@ const parse = {
     o.kitTracks = 0;                              /* INFO 4B 02: explicitly addressed kits */
     o.kitLanes = 0;                               /* (Undertow W3, INFO 4B 01 8) KIT_GET / KIT_PUT: the DRUM-X kit's lanes */
     o.undertow = 0;                                  /* (Undertow W3, INFO 57 01 caps) bits: 0 TRANSPORT, 1 PROJ_NAME, 2 POOL, 3 LIST,
-                                                     4 PERFORM, (#21) 5 SMP_MIX, (2.0, #25) 6 a step's ties */
+                                                     4 PERFORM, (2.0, #25) 6 a step's ties */
     o.arpSteps = 0;                               /* ((custom) INFO 41 01 16) ARP: a track's ARP STEP, its steps */
     o.laneView = 0;                               /* ((custom) INFO 44 01 caps) DRUM's lane view: bit 0 HIT (WATCH bit 2),
                                                      bit 1 LANE, LANE_PK */
@@ -1786,25 +1757,6 @@ const parse = {
     try { o.titles.push(r.s(), r.s()); } catch (e) { o.titles = []; }   /* older firmware: no page titles */
     return o;
   },
-  [CMD.SMP_BEGIN](a) { const r = new Reader(a); return { slot: r.b(), rc: r.b() }; },
-  [CMD.SMP_WRITE](a) { const r = new Reader(a); return { slot: r.b(), offset: r.b() | (r.b() << 7) | (r.b() << 14), rc: r.b() }; },
-  [CMD.SMP_END](a) { return parse[CMD.SMP_BEGIN](a); },
-  [CMD.SMP_ERASE](a) { return parse[CMD.SMP_BEGIN](a); },
-  [CMD.SMP_INFO](a) {
-    const r = new Reader(a);
-    const o = { nslots: r.b(), slotKiB: r.b(), slots: [] };
-    for (let i = 0; i < o.nslots; i++) o.slots.push({ zones: r.b(), name: r.s(), kib: r.b() });
-    return o;
-  },
-  /* (#21) slot, rc (0, 1 nothing set: an empty slot, 2 set but not kept: the sample fills the slot), each sound's keys,
-     then LEVEL x 16, REV x 16, DLY x 16 (0..127) -> {slot, rc, keys: [[lo, hi]], mix: [[LEVEL, REV, DLY]] per sound} */
-  [CMD.SMP_MIX](a) {
-    const r = new Reader(a), o = { slot: r.b(), rc: r.b(), keys: [], mix: [] }, n = r.b();
-    for (let i = 0; i < n; i++) o.keys.push([r.b(), r.b()]);
-    const v = Array.from({ length: 48 }, () => r.b());
-    for (let i = 0; i < n; i++) o.mix.push([v[i], v[16 + i], v[32 + i]]);
-    return o;
-  },
   [CMD.UP_LIST](a) {
     const r = new Reader(a);
     const o = { start: r.b(), count: r.b(), total: r.b(), slots: [] };
@@ -1824,10 +1776,10 @@ const parse = {
     }
     return o;
   },
-  [CMD.UP_PUT](a) { return parse[CMD.SMP_BEGIN](a); },
-  [CMD.UP_STORE](a) { return parse[CMD.SMP_BEGIN](a); },
-  [CMD.UP_LOAD](a) { return parse[CMD.SMP_BEGIN](a); },
-  [CMD.UP_ERASE](a) { return parse[CMD.SMP_BEGIN](a); },
+  [CMD.UP_PUT](a) { const r = new Reader(a); return { slot: r.b(), rc: r.b() }; },
+  [CMD.UP_STORE](a) { return parse[CMD.UP_PUT](a); },
+  [CMD.UP_LOAD](a) { return parse[CMD.UP_PUT](a); },
+  [CMD.UP_ERASE](a) { return parse[CMD.UP_PUT](a); },
   [CMD.WATCH](a) { return { on: new Reader(a).b() }; },
   [CMD.CHANGED](a) { return parse[CMD.GET](a); },
   [CMD.RELOAD](a) { const r = new Reader(a); return { engine: r.b(), preset: r.b(), track: r.i < a.length ? r.b() : 0 }; },
@@ -1916,14 +1868,6 @@ const req = {
       [op, (arg.step & 63) | (arg.param >> 7 & 1) << 6, arg.param & 127, ...(op === 3 || op === 5 ? v14enc(arg.value) : [])])]];
   },
   names: (e) => [CMD.NAMES, [e & 0x7F]],
-  smpBegin: (s) => [CMD.SMP_BEGIN, [s & 0x7F]],
-  smpWrite: (s, off, bytes) => [CMD.SMP_WRITE, [s & 0x7F, off & 0x7F, (off >> 7) & 0x7F, (off >> 14) & 0x7F, ...pack7(bytes)]],
-  smpEnd: (s, hdr) => [CMD.SMP_END, [s & 0x7F, ...pack7(hdr)]],
-  smpErase: (s) => [CMD.SMP_ERASE, [s & 0x7F]],
-  smpInfo: () => [CMD.SMP_INFO, []],
-  /* (#21) the slot's sounds' mix; mix: [[LEVEL, REV, DLY] (0..127)] per sound sets it (the sounds past it: as uploaded) */
-  smpMix: (s, mix) => [CMD.SMP_MIX, mix ? [s & 0x7F, ...[0, 1, 2].flatMap((w) => Array.from({ length: 16 },
-    (_, i) => (i < mix.length ? mix[i][w] : [127, 0, 0][w]) & 0x7F))] : [s & 0x7F]],
   upList: (start, count) => [CMD.UP_LIST, [start & 0x7F, Math.max(1, Math.min(UP.LIST_MAX, count | 0))]],
   upGet: (s) => [CMD.UP_GET, [s & 0x7F]],
   /* patch: {engine, name, p: P_COUNT values, pattern: 16 x [note, flags] or grid: 16 x [hit, acc] (v5: kind 1)} */
@@ -1999,8 +1943,6 @@ function replyMatches(cmd, args, a) {
       return ![0, 3, 4].includes(a[0]) || (a[1] === args[0] && a[2] === args[1] && a[3] === args[2] && a[4] === args[3]);
     case CMD.GET: case CMD.SET: case CMD.DESC: return a[0] === args[0] && a[1] === args[1];
     case CMD.STEP_GET: case CMD.STEP_SET: case CMD.NAMES:
-    case CMD.SMP_BEGIN: case CMD.SMP_END: case CMD.SMP_ERASE: case CMD.SMP_MIX: return a[0] === args[0];
-    case CMD.SMP_WRITE: return a[0] === args[0] && a[1] === args[1] && a[2] === args[2] && a[3] === args[3];
     case CMD.SONG: return a[0] === args[0];
     case CMD.FM6_GET: case CMD.FM6_PUT: return a[0] === args[0] && a[1] === args[1];
     case CMD.FM6_ERASE: return a[0] === args[0];
@@ -2696,7 +2638,7 @@ function makeMockDevice(opt = {}) {
     E("MODE", ["OFF", "UP", "DN", "UPDN", "RND", "ORD", "REPEAT", "DNUP", "UP+8", "CONV", "DIVG", "PINKY", "THUMB", "WALK", "CHORD"], 0), E("RATE", [...NDIV, "4T", "32T"], 2), D("OCTAVE", F.INT, 1, 4, 1), D("GATE", F.PCT, 1, 127, 64),
     D("SWING", F.PCT, 0, 100, 0), D("CHANCE", F.PCT, 0, 127, 127), E("HOLD", NONOFF, 0), E("ORDER", ["NOTE", "PLAYED"], 0),
     D("ROOT", F.NOTE, 0, 11, 0), E("SCALE", ["CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM", "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"], 0), E("QUANTIZE", ["OFF", "SNAP", "WHITE", "SEQ", "SEQ+T", "SOLO"], 0), D("TRANSP", F.SEMI, -24, 24, 0),
-    D("LENGTH", F.STEPS, 1, 64, 16), E("DIV", NDIV, 2), D("SWING", F.PCT, 0, 100, 0), D("GATE", F.PCT, 1, 127, 127),   /* ((2.0) 1 STEP) */
+    D("LENGTH", F.STEPS, 1, 64, 16), E("DIV", [...NDIV, "4T", "32T"], 2), D("SWING", F.PCT, 0, 100, 0), D("GATE", F.PCT, 1, 127, 127),   /* ((2.0) 1 STEP) */
     D("DIST", F.PCT, 0, 127, 0), D("CHORUS", F.PCT, 0, 127, 0), D("DELAY", F.PCT, 0, 127, 0), D("REVERB", F.PCT, 0, 127, 0),
     E("VOICE", ["POLY", "MONO", "LEG", "UNI"], 0), D("GLIDE", F.TIME, 0, 127, 0), D("PAN", F.BIPCT, -64, 63, 0), E("MUTE", NONOFF, 0),
     E("GL MODE", ["RATE", "TIME"], 0), E("PRIORITY", ["LAST", "LOW", "HIGH"], 0), E("ALLOC", ["ROT", "REUSE"], 0), D("DETUNE", F.INT, 0, 127, 40),
@@ -2709,7 +2651,7 @@ function makeMockDevice(opt = {}) {
     D("SIZE", F.PCT, 0, 127, 90), D("DAMP", F.PCT, 0, 127, 60), D("RATE", F.LFOHZ, 0, 127, 40), D("DEPTH", F.PCT, 0, 127, 60),
     E("MIDI", ["USB", "TRS"], 0), E("SYNC", NDASH, 0), E("ROUTE", ["CH1-6", "SEL"], 0), D("CPU", F.INT, 0, 0, 0),
     D("SLOT", F.INT, 1, 20, 1), E("NAME", NDASH, 0), E("LOAD", NGO, 0), E("SAVE", NGO, 0),
-    E("ENGINE", ["-", "-", "PHASE", "LOFI", "SAMPLE", "VOICE", "-", "-", "GRAIN", "PHYS", "DRUM", "-", "FM6", "-", "-", "SYNTH", "FMINI"], 0),   /* ((custom) ANALOG TRIO WHEEL NOISE DRUM-X retired, SAMPLE SLICE without the sampler: "-") */
+    E("ENGINE", ["-", "-", "PHASE", "LOFI", "SYNTH R", "VOICE", "-", "-", "SYNTH C", "PHYS", "DRUM", "-", "FM6", "-", "-", "SYNTH", "FMINI"], 0),   /* ((custom) ANALOG TRIO WHEEL NOISE DRUM-X retired, SAMPLE SLICE without the sampler: "-") */
     E("SET", NGO, 0),
     E("CLRSQ", NGO, 0), E("INIT", NGO, 0),
     E("TYPE", ["ROOM", "SPRING", "HALL"], 0),       /* G_RTYPE (id 24, was G_DRCH): the reverb's model ((Undertow phase 9) HALL) */
@@ -2747,7 +2689,7 @@ function makeMockDevice(opt = {}) {
       ] },
     { name: "LOFI", titles: ["CHIP", "MOTION"], edit: [E("CHIP", ["4BIT", "4B/2", "8BIT", "1BIT", "STEP"], 0), E("WAVE", ["PLS", "TRI", "SAW", "NOIS", "WRAM"], 0), D("DUTY", F.INT, 0, 127, 64),
         D("CRUSH", F.PCT, 0, 127, 0), D("SWEEP", F.PCT, 0, 127, 0), D("VIBRATO", F.PCT, 0, 127, 0), E("ARP", ["OFF", "OCT", "MAJ", "MIN"], 0), D("TONE", F.PCT, 0, 127, 127)],
-      presets: [P("PULSE LD", [0, 0, 32, 0, 0, 20, 0, 127], [0, 60, 90, 30], 1, 4), P("WAVE BASS", [1, 1, 0, 0, 0, 0, 0, 90], [0, 50, 70, 20], 1, 2),
+      presets: [P("PULSE LD", [0, 0, 32, 0, 0, 20, 0, 127], [0, 60, 90, 30], 1, 4), P("WAVE BASS", [1, 4, 68, 0, 0, 0, 0, 90], [0, 50, 70, 20], 0, 2, [[33,0],[34,0],[35,10],[36,0]]),
         P("ARP 8BIT", [2, 0, 96, 0, 0, 0, 2, 110], [0, 60, 80, 40], 0, 13), P("WAVE LEAD", [0, 4, 92, 0, 0, 18, 0, 110], [0, 70, 90, 30], 1, 3),
         P("STEP LEAD", [4, 0, 40, 34, 0, 16, 0, 127], [0, 64, 127, 55], 1, 4),
         /* (Undertow) the themes' sounds (src/eng_*.c) */
@@ -2755,7 +2697,7 @@ function makeMockDevice(opt = {}) {
         /* (Undertow phase 9) more for every engine (src/eng_*.c) */
         P("TRI BASS", [0, 1, 64, 0, 0, 0, 0, 100], [0, 60, 90, 20], 1),
         P("CHIP BELL", [2, 0, 20, 0, 30, 0, 0, 110], [0, 70, 0, 50])] },
-    { name: "SAMPLE", titles: ["SET", "TONE"], edit: [E("SET", ["PIANO", "PIANO", "FLUTE", "SAX", "PIANO", "USR1"], 0), D("PITCH", F.SEMI,-24,24,0),D("BITS",F.INT,0,127,0),E("LOOP",["OFF","ON"],1),D("CUTOFF",F.INT,0,127,127),NONE,D("DRIVE",F.PCT,0,127,0),NONE],presets:[P("USR1",[5,0,0,0,127,0,0,0],[0,127,127,60])] },
+    { name: "SYNTH R", titles: ["RESYNTH", "TONE"], edit: [E("SET", ["PIANO", "PIANO", "FLUTE", "SAX", "PIANO"], 0), D("PITCH", F.SEMI,-24,24,0),D("BITS",F.INT,0,127,0),E("LOOP",["OFF","ON"],1),D("CUTOFF",F.INT,0,127,127),NONE,D("DRIVE",F.PCT,0,127,0),NONE],presets:[P("PIANO",[0, 0, 0, 1, 127, 0, 0, 0],[0, 127, 127, 70],0,0), P("PIANO",[0, 0, 0, 1, 127, 0, 0, 0],[0, 127, 127, 70],0,0), P("FLUTE",[2, 0, 0, 1, 127, 0, 0, 0],[12, 80, 120, 60],0,0), P("SAX",[3, 0, 0, 1, 127, 0, 0, 0],[12, 80, 120, 60],0,0), P("PIANO",[0, 0, 0, 1, 127, 0, 0, 0],[0, 127, 127, 70],0,0), P("LOFI PIANO",[0, 0, 110, 1, 30, 0, 30, 0],[0, 127, 127, 70],0,0), P("MUSIC BOX",[0, 24, 0, 0, 110, 0, 0, 0],[0, 90, 0, 80],0,0), P("FLUTE PAD",[2, 0, 0, 1, 90, 0, 0, 0],[80, 90, 120, 100],0,0), P("DARK SAX",[3, -12, 0, 1, 26, 0, 48, 0],[22, 80, 120, 55],0,1), P("KOTO",[0, 12, 0, 0, 120, 0, 22, 0],[0, 72, 0, 50],0,0)] },
     { name: "VOICE", titles: ["VOWEL", "TONE"], edit: [D("VOWEL", F.INT, 0, 127, 0), D("VOWEL2", F.INT, 0, 127, 64), D("TALK", F.TIME, 0, 127, 0),
         D("PITCH", F.SEMI, -12, 12, 0), D("BUZZ", F.PCT, 0, 127, 64), D("BREATH", F.PCT, 0, 127, 10), D("Q", F.PCT, 0, 127, 64), D("RANDOM", F.PCT, 0, 127, 0)],
       presets: [P("CHOIR AAH", [0, 0, 0, 0, 40, 22, 60, 0], [85, 90, 115, 95], 0, 5), P("VOX LEAD", [32, 0, 0, 2, 90, 8, 72, 0], [6, 70, 105, 55], 1, 4),
@@ -2770,7 +2712,7 @@ function makeMockDevice(opt = {}) {
       presets: [] },
     { name: "-", titles: ["-", "-"], edit: [D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0), D("-", F.INT, 0, 127, 0)],
       presets: [] },
-    { name: "GRAIN", titles: ["GRAIN", "SPRAY"], edit: [E("SOURCE", ["PIANO", "PIANO", "FLUTE", "SAX", "PIANO", "USR1"], 0), D("POS", F.PCT, 0, 127, 32), D("SIZE", F.PCT, 0, 127, 80), D("DENSITY", F.PCT, 0, 127, 80), D("PITCH", F.SEMI, -24, 24, 0), D("SPREAD", F.PCT, 0, 127, 30), D("RANDOM", F.PCT, 0, 127, 10), D("TONE", F.PCT, 0, 127, 127)],
+    { name: "SYNTH C", titles: ["CLOUD", "SPRAY"], edit: [E("SOURCE", ["PIANO", "PIANO", "FLUTE", "SAX", "PIANO"], 0), D("POS", F.PCT, 0, 127, 32), D("SIZE", F.PCT, 0, 127, 80), D("DENSITY", F.PCT, 0, 127, 80), D("PITCH", F.SEMI, -24, 24, 0), D("SPREAD", F.PCT, 0, 127, 30), D("RANDOM", F.PCT, 0, 127, 10), D("TONE", F.PCT, 0, 127, 127)],
       presets: [
         P("CLOUD PAD", [2, 50, 92, 88, 0, 40, 14, 100], [70, 90, 120, 90], 0, 5, []),
         P("GLITCH", [3, 64, 24, 112, 0, 100, 90, 127], [0, 70, 100, 30], 0, 4, []),
@@ -2793,7 +2735,7 @@ function makeMockDevice(opt = {}) {
         P("HARPSICHORD", [1, 44, 112, 76, 10, 127, 0, 24], [0, 100, 127, 50]),
         /* (Undertow phase 9) more for every engine (src/eng_*.c) */
         P("UPRIGHT", [1, 60, 60, 90, 20, 127, 0, 60], [0, 100, 127, 40], 1)] },
-    { name: "DRUM", titles: ["KIT", "HIT"], edit: [E("KIT", ["STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC", "USR1", "STD", "STD", "DEEP A", "CLUB H", "CIRCUIT", "FM DRUM", "CIR P", "MODULAR", "PULSE", "PULSE+", "CRISP"], 0), D("PITCH", F.ST16, 0, 127, 64), D("TONE", F.PCT, 0, 127, 64), D("DECAY", F.PCT, 0, 127, 64), D("SNAP", F.PCT, 0, 127, 64), D("ACCENT", F.PCT, 0, 127, 100), E("KICK", ["PUNCH", "ROUND"], 0), D("DRIVE", F.PCT, 0, 127, 0)],
+    { name: "DRUM", titles: ["KIT", "HIT"], edit: [E("KIT", ["STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC", "STD", "STD", "STD", "DEEP A", "CLUB H", "CIRCUIT", "FM DRUM", "CIR P", "MODULAR", "PULSE", "PULSE+", "CRISP"], 0), D("PITCH", F.ST16, 0, 127, 64), D("TONE", F.PCT, 0, 127, 64), D("DECAY", F.PCT, 0, 127, 64), D("SNAP", F.PCT, 0, 127, 64), D("ACCENT", F.PCT, 0, 127, 100), E("KICK", ["PUNCH", "ROUND"], 0), D("DRIVE", F.PCT, 0, 127, 0)],
       presets: [
         P("DRUM KIT", [0, 64, 70, 64, 64, 100, 0, 0], [0, 100, 127, 100], 0, 12, []),
         P("WAR DRUMS", [0, 40, 38, 108, 40, 110, 1, 24], [0, 100, 127, 100], 0, 0, []),
@@ -2814,9 +2756,9 @@ function makeMockDevice(opt = {}) {
         P("FM DRUM KIT", [18, 64, 64, 64, 64, 100, 0, 0], [0, 100, 127, 100], 0, 0, []),
         P("CIRCUIT PERC", [19, 64, 64, 64, 64, 100, 0, 0], [0, 100, 127, 100], 0, 0, []),
         P("MODULAR DRUM", [20, 64, 64, 64, 64, 100, 0, 0], [0, 100, 127, 100], 0, 0, []),
-        P("PULSE KIT", [21, 64, 70, 64, 64, 64, 0, 0], [0, 100, 127, 100], 0, 0, []),
+        P("PULSE CURRENT", [21, 64, 70, 64, 64, 64, 0, 0], [0, 100, 127, 100], 0, 0, []),
         P("PULSE HADRON", [22, 72, 90, 40, 80, 100, 0, 25], [0, 100, 127, 100], 0, 0, []),
-        P("PULSE FACTORY", [21, 64, 70, 64, 64, 64, 0, 0], [0, 100, 127, 100], 0, 0, []),
+        P("PULSE RESET", [21, 64, 70, 64, 64, 64, 0, 0], [0, 100, 127, 100], 0, 0, []),
         P("PULSE DEEP", [21, 60, 64, 62, 60, 64, 0, 10], [0, 100, 127, 100], 0, 0, []),
         P("PULSE CLICK", [21, 64, 70, 64, 64, 64, 0, 0], [0, 100, 127, 100], 0, 0, []),
         P("PULSE IND", [22, 62, 70, 64, 70, 64, 0, 40], [0, 100, 127, 100], 0, 0, []),
@@ -2924,7 +2866,7 @@ function makeMockDevice(opt = {}) {
         P("ARP SEQ", [0, 87, 0, 1, 0, -12, 12, 58], [1, 50, 0, 40], 0, 0, [[138,  6],  [139,  64],  [140,  40]]),
         P("OV SWEEP PAD", [0, 0, 0, 1, 0, 0, 20, 58], [90, 70, 100, 105], 0, 0, [[138,  6],  [139,  46],  [140,  20],  [146,  60]]),
         P("BP QUACK", [0, 0, 0, 1, 97, 0, 12, 58], [1, 80, 70, 60], 0, 0, [[138,  5],  [139,  64],  [140,  70],  [141,  127]]),
-        P("DUAL SAW", [0, 0, 0, 0, 0, 0, 12, 0], [10, 70, 100, 60], 0, 0, [[138,  6],  [139,  68],  [140,  20]]),
+        P("DUAL SAW", [0, 0, 0, 1, 0, 0, 42, 63], [10, 70, 100, 60], 0, 0, [[138, 6], [139, 68], [140, 20], [120, 84], [33,48], [34,38], [35,0], [36,0]]),
         P("RESO ZAP", [0, 64, 0, 1, 0, 0, 12, 58], [1, 40, 0, 30], 1, 0, [[138,  5],  [139,  35],  [140,  110]]),
         P("BRASS STAB 2", [0, 0, 0, 1, 0, 0, 16, 58], [12, 60, 90, 45], 0, 0, [[138,  6],  [139,  67],  [140,  25]]),
         P("NOISE WASH", [3, 77, 0, 0, 0, 0, 12, 0], [100, 70, 100, 110], 0, 0, [[138,  5],  [139,  68],  [140,  50],  [141,  127]]),
@@ -3149,7 +3091,7 @@ function makeMockDevice(opt = {}) {
         P("ACOUSTIC", [64,  19,  36,  0,  84,  0,  0,  101], [0,  89,  0,  79], 0, 0, []),
         P("TICK PLK", [70,  34,  89,  0,  55,  0,  0,  102], [0,  61,  0,  53], 0, 0, []),
         P("BANJO", [65,  43,  61,  0,  73,  0,  0,  103], [0,  78,  0,  69], 0, 0, []),
-        P("PLUCK ARP 2", [64,  32,  51,  0,  69,  0,  0,  104], [0,  74,  0,  64], 0, 0, []),
+        P("METAL PLUCK", [49, 92, 102, 0, 32, 0, 0, 104], [0, 48, 0, 29], 0, 0, [[33,70],[34,6],[35,18],[36,31]]),
         P("CHIME BOX", [70,  8,  0,  0,  84,  0,  0,  105], [0,  92,  0,  84], 0, 0, []),
         P("CLAV SOFT", [58,  33,  56,  0,  72,  10,  0,  106], [0,  84,  10,  72], 0, 0, []),
         P("REED EP 2", [62,  36,  51,  0,  86,  20,  0,  107], [0,  96,  20,  75], 0, 0, []),
@@ -3289,7 +3231,7 @@ function makeMockDevice(opt = {}) {
   const loadPattern = (k) => loadPat16(PATTERNS[k][0].map((n, i) => [n, PATTERNS[k][1][i]]));
   function applyPreset(pi) {
     const e = ENG[st.engine];
-    if (e.name === "SAMPLE" && pi === PERC_SET) { setEngine(DRUM_E); return; }   /* once PERC: DRUM's kit (ui.c apply_preset_to) */
+    if (e.name === "SYNTH R" && pi === PERC_SET) { setEngine(DRUM_E); return; }   /* once PERC: DRUM's kit (ui.c apply_preset_to) */
     pi = aliasOf(e.presets.map((x) => x.name), pi % e.presets.length);
     const pr = e.presets[pi];
     st.preset = pi;
@@ -3419,10 +3361,10 @@ function makeMockDevice(opt = {}) {
     return 0;
   };
   /* ((2.0, #30) bank.c song_snd_put) entry e of track k gets sound s (LIST2's two bytes; 0 0 none): rc 1 on an empty entry
-     or for a sound it can't carry (no such engine or preset, a user slot not used, PHYS or GRAIN on a light track) */
+     or for a sound it can't carry (no such engine or preset, a user slot not used) */
   const sndPut = (k, e, s) => {
-    const [s0, s1] = s, light = k >= 4 && ["GRAIN", "PHYS"].includes((ENG[s0 >= 64 ? (st.bank[s0 - 64] || {}).engine : s0 - 1] || {}).name);
-    if (s0 && (!st.lists[k][e][0] || light || (s0 < 64 ? !ENG[s0 - 1] || ENG[s0 - 1].name === "-" || s1 >= ENG[s0 - 1].presets.length
+    const [s0, s1] = s;
+    if (s0 && (!st.lists[k][e][0] || (s0 < 64 ? !ENG[s0 - 1] || ENG[s0 - 1].name === "-" || s1 >= ENG[s0 - 1].presets.length
       : s0 - 64 >= st.bank.length || !st.bank[s0 - 64]))) return 1;
     st.snds[k][e] = [s0, s0 >= 64 ? 0 : s1];          /* (a user sound's second byte: 0, as kept) */
     return 0;
@@ -3443,12 +3385,11 @@ function makeMockDevice(opt = {}) {
   function handle(cmd, a) {
     const out = [];
     const b = (x) => out.push(x & 0x7F), v = (x) => out.push(...v14enc(x)), s = (x) => out.push(...strEnc(x));
-    const light = () => {                                /* (Undertow phase 6) INFO 54 01: T5, T6; no GRAIN, no PHYS there */
-      const e = ENG.reduce((m, x, i) => m | (x.name === "GRAIN" || x.name === "PHYS" ? 1 << i : 0), 0);
-      [0x54, 1, 0x30, e, e >> 7, e >> 14].forEach(b);
+    const light = () => {
+      [0x54, 1, 0, 0, 0, 0].forEach(b);
       if (stepxOn()) [0x43, 1, TC_NAMES.length].forEach(b);   /* (Undertow W1) */
       if (kitOn()) [0x4B, 1, 8].forEach(b);                    /* (Undertow W3) */
-      if (projOn()) [0x57, 1, songOn() ? (tiesOn() ? 95 : 31) : 3].forEach(b);   /* ((#21) 32: SMP_MIX, with the song's; (2.0) 64 the ties) */
+      if (projOn()) [0x57, 1, songOn() ? (tiesOn() ? 95 : 31) : 3].forEach(b);   /* (32: reserved, with the song's; (2.0) 64 the ties) */
       if (projOn()) [0x49, 1, P_COUNT & 127, P_COUNT >> 7, P_E0 & 127, P_E0 >> 7].forEach(b);   /* ((Undertow 1.3) wide ids) */
       if (song2On()) [0x58, 1, sndM() ? 3 : 1].forEach(b);     /* ((2.0) LIST2, NEW, COPY+, CHAIN, ONCE, EMPTY, UNUSED;
                                                                    (#30) bit 1 the entries' sounds) */
@@ -3930,7 +3871,7 @@ function makeMockDevice(opt = {}) {
         if (a[0] === 1) { st.chainPlaying = false; st.slots[k] = project(); }
         else if (a[0] === 0 && st.slots[k]) {
           st.chainPlaying = false; Object.assign(st, JSON.parse(JSON.stringify(st.slots[k])));
-          /* SAMPLE PERC tracks: DRUM's kit (project.c proj_perc). Removed factory presets keep their saved sound; only
+          /* legacy PERC tracks: DRUM's kit (project.c proj_perc). Removed factory presets keep their saved sound; only
              the display index is normalized. */
           st.tracks.forEach((t) => {
             if (t.preset >= ENG[t.engine].presets.length) t.preset = 0;
@@ -3948,22 +3889,6 @@ function makeMockDevice(opt = {}) {
         else { b(127); const u = ENG[a[0]].presets.length + 8192; b(u & 127); b(u >> 7); }   /* ((custom) as the firmware */
         ENG[a[0]].presets.forEach((p) => s(p.name));
         ENG[a[0]].titles.forEach(s);
-        break;
-      case CMD.SMP_BEGIN: case CMD.SMP_ERASE: case CMD.SMP_END:
-        if (a.length < 1) return null;
-        b(a[0]); b(5);
-        break;
-      case CMD.SMP_WRITE: {
-        if (a.length < 5) return null;
-        b(a[0]); b(a[1]); b(a[2]); b(a[3]); b(5);
-        break;
-      }
-      case CMD.SMP_MIX:
-        if (!a.length) return null;
-        b(a[0]); b(5); b(0);
-        break;
-      case CMD.SMP_INFO:
-        b(0); b(0);
         break;
       default:
         return null;
@@ -4123,7 +4048,7 @@ async function readDevicePreferences(rq, info, names, previous = null, fresh = f
   return { state, palettes, favorites, slots, colors };
 }
 /* an enum value or a preset named like another is an alias kept for stored numbers: the device loads the original,
-   the lists hide the alias (shown when set). The original: the first entry when it has that name (SAMPLE / GRAIN 1
+   the lists hide the alias (shown when set). The original: the first entry when it has that name (SYNTH R / SYNTH C 1
    and 4, once TRANH and PERC: PIANO 0), else the last with it (DRUM KIT 1..3, once HAND CYM H+CYM: 66 10 77 at 6 5 8;
    EDITOR_PROTOCOL.md). -> the original's index */
 function aliasOf(names, i) {
@@ -4152,7 +4077,7 @@ function enumShown(d) {
 /* the order the device shows its engines in (src/engines.c ENGINE_ORDER): the lists here follow it, the protocol keeps
    the engine numbers. engineOrder(names): the indices of names in that order, "-" (a reserved number) left out; a name
    the list does not know (another firmware) follows in index order */
-const ENGINE_ORDER = ["ANALOG", "SYNTH", "FMINI", "FM6", "DIGITAL", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS", "NOISE",
+const ENGINE_ORDER = ["ANALOG", "SYNTH", "SYNTH R", "SYNTH C", "FMINI", "FM6", "DIGITAL", "PHASE", "LOFI", "VOICE", "TRIO", "WHEEL", "PHYS", "NOISE",
   "SLICE", "DRUM", "DRUM-X"];   /* ((custom) ANALOG TRIO WHEEL NOISE DRUM-X: retired here, "-"; kept for a firmware that has them) */
 function engineOrder(names) {
   const rank = (n) => { const k = ENGINE_ORDER.indexOf(n); return k < 0 ? ENGINE_ORDER.length : k; };
@@ -4327,7 +4252,7 @@ const TEXT = {
     confirmSave: "スロット {n} に上書き保存しますか？", confirmLoad: "スロット {n} を読み込みますか？ すべてのトラックの音色とシーケンスが置き換わります（元に戻せません）。",
     confirmLoadFile: "「{name}」を読み込みますか？ 今の音色は置き換わります（本体の SAVE 長押しで元に戻せます）。",
     confirmLoadFileSteps: "「{name}」を読み込みますか？ 今の音色とシーケンス（64 ステップ）が置き換わります。",
-    lightRefused: "このトラックでは使えないエンジンです（T5、T6 は GRAIN と PHYS を使えません）: ",
+    lightRefused: "このトラックでは使えないエンジンです: ",
     loadRefused: "本体が読み込みを断りました: スロット ",
     confirmClear: "シーケンスを全部消しますか？", confirmInit: "音色を初期化しますか？ シーケンスはそのままです（本体の SAVE 長押しで元に戻せます）。",
     erase: "消去", remove: "外す",
@@ -4485,7 +4410,7 @@ const TEXT = {
     confirmSave: "Overwrite slot {n}?", confirmLoad: "Load slot {n}? The sounds and sequences of every track are replaced (no undo).",
     confirmLoadFile: "Load \"{name}\"? It replaces the current sound (hold SAVE on the device to undo).",
     confirmLoadFileSteps: "Load \"{name}\"? It replaces the current sound and the sequence (64 steps).",
-    lightRefused: "This track can't play that engine (T5 and T6 can't play GRAIN or PHYS): ",
+    lightRefused: "This track can't play that engine: ",
     loadRefused: "The device refused to load slot ",
     confirmClear: "Clear the whole sequence?", confirmInit: "Reset the sound to the engine defaults? The sequence stays (hold SAVE on the device to undo).",
     erase: "Erase", remove: "Remove",
@@ -5191,8 +5116,7 @@ async function rereadEngineDesc(d = dev) {
   assertSession(d);
   const pe0 = d.info.pe0, e = d.dump.engine, name = d.info.engines[e];
   const before = JSON.stringify(d.pdesc.slice(pe0));
-  const keep = name !== "SAMPLE" && name !== "SLICE";   /* ((Undertow W7) cached per engine; not these: their names are the
-                                                           user's samples, which change) */
+  const keep = true;
   d.descCache = d.descCache || {};
   if (keep && d.descCache[e]) d.descCache[e].forEach((x, i) => { d.pdesc[pe0 + i] = x; });
   else {
@@ -5288,7 +5212,7 @@ function renderSysinfo() {
   box.replaceChildren(...rows.map(([k, v]) => el("tr", {}, el("th", { text: t(k) }), el("td", { text: v }))));
 }
 
-/* (Undertow phase 6) engine e on the selected track: not on a light one (INFO 54: no GRAIN, no PHYS on T5, T6) */
+/* (Undertow phase 6) engine e on the selected track: not on a light one (legacy INFO 54) */
 const engineAllowed = (e) => !dev || !((dev.info.light.tracks >> (dev.sel ?? 0)) & 1) || !((dev.info.light.engines >> e) & 1);
 
 function updateBrowser() {

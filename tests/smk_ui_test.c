@@ -20,8 +20,6 @@
 #endif
 #include <stddef.h>
 #include <stdint.h>
-static uint32_t host_slots[3u * 0x14000u / 4u];          /* USR1..3 (zero: empty), as the flash at 0xA0000 */
-#define SMP_USER_XIP(k) ((const uint8_t *)host_slots + (k) * SMP_USER_SIZE)
 /* ---------------------------------------------------------------------- the SMK-37's input, stood in --- */
 #include "../firmware/hal/smk_pads.h"            /* (as it is: the tables, queues and curves) */
 #define HOST_FM1_IN 1                             /* (hostsim.c: this fm1_in, the SMK's fields the UI reads) */
@@ -175,9 +173,6 @@ static void ui_power_on(void)
     scene_last = 0xFFu;
     memset(thr, 0, sizeof thr);
     thr_out = thr_on = 0;
-#if UNDERTOW_SLICE
-    memset(&sp, 0, sizeof sp);                    /* (SLICES: the marker, ui_slice.c) */
-#endif
     undo_clear();
     lists_clear();                                /* (Undertow phase 5: no lists, no patterns on the tracks) */
     motion_lost = 0;
@@ -545,8 +540,8 @@ static int test_menu(void)
         settings_import(&p, (int)sizeof p);
         bad += check("SMK settings: an unknown KEY VELOCITY reads as DYNAMIC", favorites.factory[15][12] == 0u);
     }
-    bad += check("SMK USR2 / USR3: SAMPLE's SET and GRAIN's SOURCE end at USR1",
-                 ENG_SAMPLE.edit[0].max == (int32_t)SMP_NSETS && str_eq(SMP_ALL_NAMES[SMP_NSETS], "USR1"));
+    bad += check("Acoustic range ends at the last built-in profile",
+                 ENG_ACOUSTIC.edit[0].max == (int32_t)RS_NSETS - 1);
     return bad;
 }
 

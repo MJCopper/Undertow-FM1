@@ -13,8 +13,7 @@
 #define ED_HDR1 0x46
 #define ED_HDR2 0x4C
 enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, ED_PRESET, ED_PROJECT, ED_NAMES,
-       ED_SMP_BEGIN, ED_SMP_WRITE, ED_SMP_END, ED_SMP_ERASE, ED_SMP_INFO,
-       ED_UP_LIST, ED_UP_GET, ED_UP_PUT, ED_UP_STORE, ED_UP_LOAD, ED_UP_ERASE,   /* v2: user presets */
+       ED_UP_LIST = 16, ED_UP_GET, ED_UP_PUT, ED_UP_STORE, ED_UP_LOAD, ED_UP_ERASE,   /* v2: user presets */
        ED_WATCH, ED_CHANGED, ED_RELOAD, ED_PING, ED_STEP_CHANGED,              /* v2: live sync */
        ED_TRACK, ED_TRACK_MIX, ED_TRACK_DUMP, ED_TRACK_STEP,                    /* v3: tracks */
        ED_TRACK_PARAM, ED_TRACK_CHANGED, ED_SONG,
@@ -23,7 +22,6 @@ enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, 
 
 enum { ED_KIT_GET = 74, ED_KIT_PUT };                 /* (Undertow W3) the DRUM-X kit (INFO 4B 01 8) */
 /* Command 89 remains reserved. */
-enum { ED_SMP_MIX = 81 };                             /* (Undertow, #21) a user slot's sounds' LEVEL REV DLY (INFO 57 01 bit 5) */
 enum { ED_CAST = 83, ED_PANEL,                        /* (Undertow Studio) the cast (cast.c; INFO 59 01); (2.7) the */
        ED_ARP,                                        /* Screen tab's panel (ed_panel; INFO 59 01 bit 1); (custom) a
                                                        * track's ARP STEP (seq.c arp_pat; INFO 41 01 16): 85 since
@@ -73,10 +71,6 @@ static void ed_send(void)
 }
 static int32_t ed_rv(const uint8_t *p) { return (int32_t)(p[0] | p[1] << 7) - 8192; }
 
-/* ---- user sample slots (eng_sample.c): flash SMP_USER_BASE + k * SMP_USER_SIZE ----
- * BEGIN erases the header sector (the slot is invalid from then on), WRITE fills the data
- * (offset >= 512, erasing each further sector when the write reaches its start), END sends
- * the header: the device checks the data CRC and writes the header last. */
 static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)
 {
     uint32_t n = 0;                                 /* groups: msb byte, then up to 7 bytes */
@@ -91,8 +85,11 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
     }
     return na ? 0u : n;
 }
-static uint8_t ed_smp_buf[256] __attribute__((aligned(4), section(".ramx")));
-#include "editor_samples.c"
+#if BOARD_SMK37
+static uint8_t ed_transfer_buf[256] __attribute__((aligned(4), section(".ramx")));
+#else
+static uint8_t ed_transfer_buf[256] __attribute__((aligned(4)));
+#endif
 
 /* the engine byte of DUMP / RELOAD / TRACK */
 static uint32_t ed_eng(const track_t *t) { return t->eng_req % NENGINES; }
@@ -399,7 +396,7 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
 #if UNDERTOW_PROFILE
     case 91:return n==1u&&a[0]<=2u;
 #endif
-    case ED_INFO: case ED_DUMP: case ED_SMP_INFO: case ED_PING:
+    case ED_INFO: case ED_DUMP: case ED_PING:
     case ED_UI_STATE: case ED_UI_PALETTES:
         return !n;
     case ED_GET: case ED_DESC: case ED_PRESET: case ED_PROJECT: case ED_UP_LIST:
@@ -407,7 +404,7 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
         return n == 2u || (cmd == ED_TRACK_PARAM && n == 4u);
     case ED_SET:
         return n == 4u;
-    case ED_STEP_GET: case ED_NAMES: case ED_SMP_BEGIN: case ED_SMP_ERASE:
+    case ED_STEP_GET: case ED_NAMES:
     case ED_UP_GET: case ED_UP_LOAD: case ED_UP_ERASE: case ED_WATCH: case ED_TRACK_DUMP: case ED_MENU_DESC:
         return n == 1u;
     case ED_MENU_SET:
@@ -464,9 +461,6 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
     }
 }
 
-/* (#21) SMP_MIX (ed_service: the frame f, n bytes between F0 and F7): slot [, 48 values: LEVEL x 16, REV x 16, DLY x 16]
- * -> slot, rc (0, 1 an empty slot: nothing set, 2 set but not kept: the sample fills the slot's last sector), nz, nz x
- * (lo, hi), the 48 values. Other arguments: no reply. (Out of ed_handle: a line there grows it by ~200 B) */
 /* (custom) ARP: track -> track, STEPS (1..16), the 16 steps' TRANSPOSE + 24 (0..48), their states (ON OFF STACC: 0..2);
  * with STEPS and the 32 after the track (each in range): those set first. Other arguments: no reply */
 static void ed_arp(const uint8_t *f, uint32_t n)
@@ -502,10 +496,6 @@ static void ed_arp(const uint8_t *f, uint32_t n)
     for (i = 0; i < ARP_NS; i++)
         ed_b(P->st[i] % AS_N);
     ed_send();
-}
-static void ed_smp_mix(const uint8_t *a, uint32_t na)
-{
-    ed_begin(ED_SMP_MIX); ed_b(na > 4u ? a[4] : 127u); ed_b(5); ed_b(0); ed_send();
 }
 
 #if UNDERTOW_PANEL
@@ -558,7 +548,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         if (na == 4u) pb_close(0);
         break;
     }
-    if ((cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) || (cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT))
+    if ((cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT))
         autosave_hold();                                /* (a transfer: no autosave meanwhile, project.c) */
     ed_begin(cmd);
     epf_poll();
@@ -669,15 +659,8 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(CHAIN_ROWS);                                  /* v6 (an editor reads the tags after it only then) */
         ed_b(0x55); ed_b(1); ed_b(ed_ui_caps());             /* tagged preferences v1: commands 34..38 */
         ed_bs(TAGS1, sizeof TAGS1);
-        {   /* (Undertow phase 6) light tracks: 54 01, the tracks past NHEAVY (a bit each), then the engines they may not
-             * play (21 bits, 7 a byte: engines.c eng_allowed) */
-            uint32_t tm = 0, em = 0;
-            for (i = NHEAVY; i < NTRK; i++)
-                tm |= 1u << i;
-            for (i = 0; i < NENGINES; i++)
-                em |= (uint32_t)!eng_allowed(NHEAVY, i) << i;
-            ed_b(0x54); ed_b(1); ed_b(tm); ed_b(em & 127u); ed_b(em >> 7 & 127u); ed_b(em >> 14 & 127u);
-        }
+        /* Retain the capability tag with empty track and exclusion masks. */
+        ed_b(0x54); ed_b(1); ed_b(0); ed_b(0); ed_b(0); ed_b(0);
         ed_bs(TAGS2, sizeof TAGS2);
         break;
     }
@@ -791,75 +774,6 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             ed_str(ENGINES[a[0]]->presets[i].name, 12);
         for (i = 0; i < 2u; i++)                           /* then the two edit-page titles */
             ed_str(ENGINES[a[0]]->page_title[i], 8);
-        break;
-    case ED_SMP_BEGIN:                                     /* slot -> slot, rc */
-    case ED_SMP_ERASE:
-#if !UNDERTOW_USER_SAMPLES
-        ed_b(na ? a[0] : 127u); ed_b(5); break;
-#else
-        if (na < 1u || a[0] >= SMP_USER_SLOTS || !flash_ok)
-            return;
-        ed_b(a[0]);
-        ed_b(ed_flash_stop() || ed_smp_erase(a[0], 1) ? 1u : 0u);
-        break;
-#endif
-    case ED_SMP_WRITE: {                                   /* slot, off (3 x 7 bit), pack7 data -> slot, off, rc */
-#if !UNDERTOW_USER_SAMPLES
-        ed_b(na ? a[0] : 127u);
-        for (i = 1; i < 4; i++) ed_b(na > i ? a[i] : 0u);
-        ed_b(5); break;
-#else
-        uint32_t off, len, rc = 0;
-        if (na < 5u || a[0] >= SMP_USER_SLOTS || !flash_ok)
-            return;
-        off = (uint32_t)a[1] | (uint32_t)a[2] << 7 | (uint32_t)a[3] << 14;
-        len = ed_unpack7(a + 4, na - 4u, ed_smp_buf, 256u);
-        if (off < SMP_USER_DATA || (off & 0xFFu) || !len || off + len > SMP_USER_BYTES)
-            rc = 1;
-        else if (usr_nz[a[0]] || !SMP_USER_HAS(a[0]))
-            rc = 4;                                        /* slot in use: SMP_BEGIN first (voices read it) */
-        else if (ed_flash_stop())
-            rc = 1;
-        else {
-            if (!(off & 0xFFFu)) {                         /* first write into a sector: erase it */
-                audio_silence();
-#if BOARD_SMK37
-                st_stock_release();                        /* (storage.c: the stock mapping's marker) */
-#endif
-                rc = ed_smp_sector(ed_smp_slot(a[0]) + off) ? 2u : 0u;
-            }
-            if (!rc && fl_write(ed_smp_slot(a[0]) + off, ed_smp_buf, len))
-                rc = 3;
-        }
-        ed_b(a[0]);
-        ed_b(off);
-        ed_b(off >> 7);
-        ed_b(off >> 14);
-        ed_b(rc);
-        break;
-#endif
-    }
-    case ED_SMP_END:                                       /* slot, pack7 header -> slot, rc */
-#if !UNDERTOW_USER_SAMPLES
-        ed_b(na ? a[0] : 127u); ed_b(5); break;
-#else
-        if (na < 2u || a[0] >= SMP_USER_SLOTS || !flash_ok)
-            return;
-        ed_b(a[0]);
-        ed_b((uint32_t)ed_smp_end(a[0], a + 1, na - 1u));
-        break;
-#endif
-    case ED_SMP_INFO:                                      /* -> per slot: zones (0 = empty), name, data KiB */
-        ed_b(SMP_SHOWN);
-        ed_b(SMP_SHOWN ? SMP_USER_SIZE / 1024u : 0u);
-        for (i = 0; i < SMP_SHOWN; i++) {
-            const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(i);
-            char nm[9];
-            ed_b(usr_nz[i]);
-            smp_user_name(i, nm);
-            ed_str(nm, 8);
-            ed_b(usr_nz[i] ? (h->data_len + 1023u) / 1024u : 0u);
-        }
         break;
     case ED_UP_LIST: {                                     /* start, count -> start, count, total, per slot: used, engine, name */
         uint32_t s0, cnt;
@@ -1205,10 +1119,8 @@ static void ed_service(void)
         return;
     ed_w.last_ms = fm1_ms;                                 /* any request keeps WATCH alive */
     CAST(cast_rec('R', p[3], 0u));                         /* (the copy runs the same request here) */
-    if (p[3] >= ED_SMP_BEGIN) {                            /* large frames: handled in place, then freed */
-        if (p[3] == ED_SMP_MIX && n > 4u)
-            ed_smp_mix(p, n);                              /* ((#21) ed_smp_mix) */
-        else if (p[3] == ED_ARP && n > 4u)
+    if (p[3] >= ED_UP_LIST) {                            /* large frames: handled in place, then freed */
+        if (p[3] == ED_ARP && n > 4u)
             ed_arp(p, n);                                  /* ((custom) ed_arp) */
         else
             ed_handle(p, n);

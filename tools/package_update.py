@@ -45,11 +45,9 @@ Based on upstream firmware by LIkst4: https://github.com/LIkst4/skiff-atlatl
 
 Back up all musical data before installing. Use M-Flasher for the first
 installation of this expanded FM-1 image; older updaters reject it.
-USR1 is overwritten and user samples are no longer supported on FM-1.
 Physical installation and preservation of other device data are unverified.
 
 20 project slots and project-owned patterns are retained.
-Built-in SAMPLE and GRAIN sources remain available.
 Open web/editor.html in a Web MIDI-capable browser and connect the FM-1.
 The optional Screen simulation requires separately built WebAssembly files;
 live Mirror and device editing do not depend on that simulation.

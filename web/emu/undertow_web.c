@@ -13,8 +13,7 @@
  *   - the panel: buttons and encoders by their printed labels (panel.c's table maps them to the matrix),
  *     the keys as fm1_in.notes, the LEDs read back from fm1_led / fm1_led_dim through the key matrix;
  *   - the screen: lcd_fill / lcd_blit into a 240 x 240 RGB565 frame (the panel's byte order);
- *   - the flash: a 1 MiB NOR image behind storage.c's hooks (settings, projects, user presets, the user
- *     sample slots read through it as XIP); the page keeps its storage sectors and gives them back at boot.
+ *   - the flash: a 1 MiB NOR image persisted across browser sessions.
  * Not here: USB (MIDI, audio, the editor, updates), TRS MIDI, the serial console, the battery (full), the
  * crash / UBOOT paths. Nothing of the firmware changes for this file.
  *   web/emu/build.sh  ->  build/emu/{undertow.wasm, worklet.js, index.html} */
@@ -32,7 +31,6 @@
 #define UNDERTOW_VERSION "WEB"
 #endif
 
-#define SMP_USER_XIP(k) (nor + SMP_USER_BASE + (k) * SMP_USER_SIZE)
 static uint8_t nor[0x100000];            /* the SPI NOR (erased: 0xFF) */
 #if BOARD_SMK37
 /* ((Undertow Studio) -DBOARD_SMK37=1: the SMK-37 Pro, for the cast's copy of one (undertow_cast_smk.wasm): its input as
@@ -508,18 +506,6 @@ EXPORT int32_t web_restore_object(uint32_t id, uint32_t n)
 #if PS_ENABLED
     if(id>=45u && id<45u+PS_SECTORS) return ps_backup_restore(id-45u,web_obj,n);
 #endif
-    if (id==32u) {
-#if UNDERTOW_USER_SAMPLES
-        const smp_user_hdr_t *h=(const smp_user_hdr_t *)web_obj;
-        if(n!=SMP_USER_BYTES || !smp_header_valid(h) || st_crc32(web_obj+512,h->data_len)!=h->crc)return -1;
-        for(uint32_t off=0;off<SMP_USER_SIZE;off+=4096u)if(st_erase(SMP_USER_BASE+off))return -1;
-        if(st_prog(SMP_USER_BASE+sizeof *h,web_obj+sizeof *h,n-sizeof *h) ||
-           st_prog(SMP_USER_BASE,web_obj,sizeof *h))return -1;
-        smp_user_scan(0);return usr_nz[0]?0:-1;
-#else
-        return -1;
-#endif
-    }
     if (id >= 16u && id < 32u)
         return PS_ENABLED ? 0 : bank_restore(id - 16u, web_obj, n);
     return -1;
@@ -610,7 +596,7 @@ EXPORT uint8_t *web_anim_levels(void)
 }
 
 /* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the tracks (as hostsim's
- * renders set them): T1 FM6 PAD, T2 PHYS DRONE STRING (SYMP), T3 GRAIN CLOUD PAD, 4-note chords on all 16
+ * renders set them): T1 FM6 PAD, T2 PHYS DRONE STRING (SYMP), T3 SYNTH C CLOUD PAD, 4-note chords on all 16
  * steps, held; T4 DRUM, kick snare and hats; (Undertow phase 6) T5 a second kit, T6 SLICE. PLAY is the page's (or the
  * test's) to press */
 EXPORT void web_test_heavy(void)
@@ -646,7 +632,7 @@ EXPORT void web_test_heavy(void)
         uint8_t n[2] = {36, (uint8_t)(i % 2u ? 42 : 46)};
         put_step(&trk[4], i, i % 4u ? 1u : 2u, i % 4u ? n + 1 : n, ST_NOTE, 0);
     }
-    host_preset(&trk[5], UNDERTOW_SLICE ? 13u : ENGI_SAMPLE, 0);
+    host_preset(&trk[5], ENGI_ACOUSTIC, 0);
     for (i = 0; i < 16u; i += 2u) {
         uint8_t n = (uint8_t)(48u + i / 2u);
         put_step(&trk[5], i, 1, &n, ST_NOTE, 0);

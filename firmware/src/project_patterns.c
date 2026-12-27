@@ -31,7 +31,7 @@ static uint32_t ps_addr(unsigned i)
  return ST_ROOT_EXT_END+(i-376u)*512u;
 }
 _Static_assert(ST_ROOT_EXT_END + (PS_RECORDS - 376u) * 512u ==
-               (UNDERTOW_USER_SAMPLES ? FL_SLOT_LO : FL_SLOT_HI),
+               FL_SLOT_HI,
                "FM-1 patterns must end before samples or at the reclaimed sample range");
 static int ps_newer(uint32_t a,uint32_t b){return a!=b && a-b<0x80000000u;}
 static int ps_find(unsigned key){for(unsigned i=0;i<PS_RECORDS;i++)if((ps_keys[i]&PS_LATEST)&&(ps_keys[i]&PS_KEY_MASK)==key&&key)return (int)i;return -1;}
@@ -251,6 +251,7 @@ static int ps_clear_old(void){
  for(unsigned s=1;s<PS_SECTORS;s++){fm1_wdt_feed();if(st_erase(ps_addr(8*s)))return 1;}
  if(st_erase(0xA0000u))return 1;
  memset(proj_slot,0,sizeof proj_slot);memset(&bk,0,sizeof bk);
+ project_slots_generation++;
  memset(pend_id,PAT_NONE,sizeof pend_id);bk_bufc=0;
  return ps_boot()||ps_select(0);
 }

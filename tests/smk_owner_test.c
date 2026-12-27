@@ -3,7 +3,7 @@
 /* The SMK-37 Pro store's owner tag (storage.c st_owner_check, build with -DBOARD_SMK37=1) on a simulated flash: another
  * firmware's store, an untagged one and Undertow's own; the stock firmware's mapping in USRFLASH and its marker. Only the
  * store's nine pairs, the pool's sectors that hold a chunk ("SKB1"), the tag and the marker's sectors are ever erased,
- * only the tag ever written; ours is kept, and so are the calibration, the user sample and anything else. */
+ * only the tag ever written; ours is kept, and so are the calibration, the reserved region and anything else. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -48,7 +48,7 @@ static void fill(void)
     memset(nor + 0x9D000, 0x11, 0x12000);          /* the objects */
     memset(nor + 0xB0000, 0x22, 0x1000);           /* a spare sector (another firmware's data): left alone */
     memset(nor + 0xC1000, 0x33, 0x1000);           /* USRTRIM: never touched */
-    memset(nor + 0xC2000, 0x44, 0x1000);           /* the user sample */
+    memset(nor + 0xC2000, 0x44, 0x1000);           /* the reserved region */
     chunk(0xD6000);                                /* two pool chunks */
     chunk(0xE9000);
     memset(nor + 0xDA000, 0x66, 0x1000);           /* a pool sector with something else in it */
@@ -101,7 +101,7 @@ int main(void)
     check("another firmware's store (different tag): cleared, tagged UNDERTOW", store_erased() && st_owner_cleared &&
           tag_is("SMK37DATAUNDERTO"));
     check("... the pool's chunks erased, its other sectors left (their first erase is the pool's)", pool_chunks_erased());
-    check("... calibration (USRTRIM), the user sample and a spare sector untouched", others_kept());
+    check("... calibration (USRTRIM), the reserved region and a spare sector untouched", others_kept());
     fill();
     memcpy(nor + 0xAF000, "SMK37DATAUNDERTO", 16);
     st_owner_cleared = 0;

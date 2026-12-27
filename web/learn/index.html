@@ -304,7 +304,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
       <h3>Later releases</h3>
       <p>New releases come out on <a href="https://github.com/illuminus5/skiff/releases">GitHub</a>, and the installer page then installs
         the newest. Install it the same way, over the Undertow you have: the loader rewrites only the firmware, so your projects, sounds,
-        samples and settings stay. The FM-1 enables two cores once on upgrade, retaining the one-core failure fallback
+        settings stay. The FM-1 enables two cores once on upgrade, retaining the one-core failure fallback
         (<a href="#settings/system">chapter 18</a>). Which version you have: MENU › SYSTEM › ABOUT
         (<a href="#settings/about">chapter 18</a>).</p>
       <p>From Undertow 1.x or Undertow to 2.0, the page first saves a complete backup to the computer (<code>Undertow-backup-<i>date</i>.json</code>:
@@ -341,7 +341,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
       <p>The same page takes the FM-1 back to the official firmware. Get FM-1 V15 from
         <a href="https://www.m-vave.com/download">M-VAVE's downloads</a>, open <b>Return to official V15</b> and choose the unmodified
         <code>FM-1.fwsc</code>: the page checks it in the browser and sends it nowhere. Press <b>Back up and return to official V15</b>.</p>
-      <p>It first saves a complete backup of your music to the computer (the music now, saved projects, sound banks, samples and
+      <p>It first saves a complete backup of your music to the computer (the music now, saved projects, sound banks and
         settings, as <code>Undertow-backup-<i>date</i>.json</code>), asks whether it was saved, then installs V15 the way it installs Undertow.
         V15 can't open Undertow's music: to bring the backup back later, install Undertow again and use the <a href="../webapp/editor/">editor</a>.
         A Undertow too old for complete backups has to be updated first. <code>tools/fm1_install.py FM-1.fwsc</code> and M-VAVE's own
@@ -568,9 +568,8 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="sounds/edit-layer">
       <h3>Pick an engine</h3>
       <p>Hold <kbd>EDIT</kbd> for its <a href="#g-layer">layer</a>: pick from the available engines on the white keys or use ENG, No. (the engine's sounds) and FAV. A key loads that engine's first sound on the
-        selected track: here track 2, <kbd>G4</kbd> GRAIN (CLOUD PAD), <kbd>D4</kbd> VOICE (CHOIR AAH), <kbd>F3</kbd> ANALOG (SAW
-        LEAD). <kbd>OCT−</kbd>, with EDIT held, puts back the sound the track had. On tracks 5 and 6 PHYS and GRAIN are dark: they're
-        for tracks 1–4.</p>
+        selected track: here track 2, <kbd>G4</kbd> SYNTH C (CLOUD PAD), <kbd>D4</kbd> VOICE (CHOIR AAH), <kbd>F3</kbd> ANALOG (SAW
+        LEAD). <kbd>OCT−</kbd>, with EDIT held, puts back the sound the track had. All six tracks can play every engine.</p>
     </li>
     <li class="step" id="sounds/shape">
       <h3>Make it yours</h3>
@@ -1184,7 +1183,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="engines/edit-2">
       <h3>EDIT 2</h3>
       <p>Tap <kbd>EDIT</kbd> again for EDIT 2, FLT: CUTOFF, RES, DRIVE and KEYTRK, the low-pass drawn with its peak. <kbd>KNOB 3</kbd>,
-        DRIVE, roughens the bass. Other engines fill these pages their own way: FM6 its algorithm, WHEEL its drawbars, SAMPLE the
+        DRIVE, roughens the bass. Other engines fill these pages their own way: FM6 its algorithm, WHEEL its drawbars, SYNTH R the
         wave of the note played last; most draw the sound as it plays.</p>
     </li>
     <li class="step" id="engines/voice">
@@ -1200,7 +1199,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
         next voice in turn, so release tails ring out; REUSE the free voice nearest in pitch), DETUNE (UNI only) and SPREAD.
         <kbd>KNOB 3</kbd>, SPREAD, sends the chord's voices left and right of the track's PAN in turn. The boxes are the voices, lit as
         they sound.</p>
-      <p>A track has up to 16 voices (the GRAIN and PHYS engines 3, VOICE 4, FM6 6, the drum kits and SLICE 8), and the six tracks
+      <p>A track has up to 16 voices (PHYS 3, SYNTH C, FMINI and VOICE 4, FM6 6, drum kits 8), and the six tracks
         share 16 at once on 2 CORES, 8 on the one-core fallback (<a href="#settings/system">chapter 18</a>). When none is free,
         a new note takes the quietest of the ones fading out first.</p>
     </li>
@@ -1227,7 +1226,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
     </li>
     <li class="step" id="engines/drum-x">
       <h3>PULSE and PULSE+ kits</h3>
-      <p>On a DRUM track, load <strong>PULSE KIT</strong> from the preset browser, or choose <strong>PULSE</strong> or
+      <p>On a DRUM track, load <strong>PULSE CURRENT</strong> to keep your edits or <strong>PULSE RESET</strong> to restore the factory kit. You can also choose <strong>PULSE</strong> or
         <strong>PULSE+</strong> on the KIT control. Each of the eight lanes has two synthesized sound states, A and B,
         with MORPH between them. The editable kit is stored with the project.</p>
     </li>
@@ -1236,23 +1235,6 @@ footer p { max-width: 1240px; margin: 6px auto; }
       <p><kbd>EDIT</kbd> twice for SOUND: one sound of the kit on one sheet, BD first. <kbd>PRESETS</kbd> (or a key struck) picks the
         sound, <kbd>SELECT</kbd> moves the knobs down the sheet: PITCH, P MOD, DECAY, NOISE and COLOR, each A beside B, then LEVEL,
         DRIVE and the switches WAVE, FILTER, SNAP and P SHAPE. <kbd>KNOB 1</kbd>, PITCH A, takes the kick down.</p>
-    </li>
-    <li class="step" id="engines/slice">
-      <h3>Slice</h3>
-      <p><kbd>ALGORITHM</kbd> to track 6, hold <kbd>EDIT</kbd> and tap <kbd>C5</kbd>: SLICE, a drum break cut into slices (CHOP: BREAK
-        in 16). Every key plays one, from <kbd>F3</kbd>, black keys too: <kbd>F3</kbd> to <kbd>C4</kbd> in order are its first half
-        bar, and any order chops it up. Sequenced, the steps' notes pick the slices.</p>
-    </li>
-    <li class="step" id="engines/slices">
-      <h3>The slices</h3>
-      <p><kbd>EDIT</kbd> twice, past PLAYBACK (MODE, RVRS, DECAY, CUTOFF), for SLICES: the wave around a slice, its markers, and the
-        whole sample under it. <kbd>KNOB 1</kbd> steps through the slices, and a key shows the slice it plays. On your own samples KNOB 2
-        moves a marker and KNOB 3 and 4 split and join slices (OCT+ does it); the built-in loops are view only.</p>
-    </li>
-    <li class="step" id="engines/sources">
-      <h3>User samples</h3>
-      <p>FM-1 user samples are no longer supported; built-in SAMPLE and GRAIN sources remain.
-        Existing USR1 sounds need a replacement. SMK-37 retains its separate sample bank.</p>
     </li>
   </ol>
 </section>
@@ -1898,7 +1880,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="projects/backup">
       <h3>Back it up</h3>
       <p><kbd>OCT−</kbd> cancels, and project A stays; <kbd>PLAY</kbd> starts the beat again. The four projects, the autosave, the
-        pattern pool, your sounds and samples and the settings all live in the unit's flash. A complete backup of it all, a file on your
+        pattern pool, your sounds and the settings all live in the unit's flash. A complete backup of it all, a file on your
         computer, is the <a href="../webapp/editor/">web editor</a>'s (<a href="#web-editor/backup">chapter 20</a>); the installer makes one
         too before it puts the official firmware back (<a href="#install">chapter 1</a>).</p>
     </li>
@@ -2073,7 +2055,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
   <div class="ch-head"><span class="num">20</span><div><p class="group">YOUR SETUP</p><h2>The web editor</h2></div></div>
   <p class="meta"><b>You'll need</b> an FM-1 on Undertow, a USB data cable, and Chrome or Edge on a computer. <b>You'll learn</b> to
     connect the <a href="../webapp/editor/">Undertow Editor</a>, save a complete backup of the unit and restore it, bring FM6 patches in
-    and out as <code>.syx</code> files, put samples of your own on the unit, and change its settings and theme from the computer.</p>
+    and out as <code>.syx</code> files, and change its settings and theme from the computer.</p>
   <div class="video"></div>
   <ol class="steps">
     <li class="step" id="web-editor/undertow">
@@ -2099,7 +2081,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
     <li class="step" id="web-editor/backup">
       <h3>Complete backup</h3>
       <p>Save backup reads the current music, projects, user sounds and FM6 patches, patterns and settings. It stops the music first
-        and saves a dated <code>.json</code> file. New FM-1 backups do not contain user samples. Keep backups somewhere safe.</p>
+        and saves a dated <code>.json</code> file. Keep backups somewhere safe.</p>
     </li>
     <li class="step" id="web-editor/new">
       <h3>Music gone</h3>
@@ -2111,7 +2093,7 @@ footer p { max-width: 1240px; margin: 6px auto; }
       <h3>Restore</h3>
       <p>Restore backup, then the file. The editor checks all of it first, then asks: Restore this complete backup? OK, and it writes
         it all back, the music last: projects, sounds, patterns, settings, and the music as it was when the backup was
-        saved. FM-1 rejects a backup containing user samples before any writes. Whatever the unit held before is replaced.</p>
+        saved. Whatever the unit held before is replaced.</p>
       <p>On 2.0, a backup from Undertow 1.x or Undertow is converted first: what 2.0 can't read as it was (Undertow's projects and user
         sounds, DIGITAL sounds, the oldest formats) goes in as 2.0's, and the editor lists what it converted and anything with no place
         in 2.0.</p>
@@ -2139,18 +2121,6 @@ footer p { max-width: 1240px; margin: 6px auto; }
         what it holds). Here GLASS PAD, a voice made for this chapter, goes into the tables. Send to track puts it on track 2 at once,
         and the chords play it: HOME names it. The track's patch is now its own (SLOT says OWN); to keep the sound, save it on the unit
         as a user sound (<kbd>SAVE</kbd> › USER) or in a project.</p>
-    </li>
-    <li class="step" id="web-editor/samples">
-      <h3>Samples</h3>
-      <p>On FM-1, the Samples tab and user-sample uploads are unavailable. Built-in SAMPLE sounds remain.</p>
-    </li>
-    <li class="step" id="web-editor/upload">
-      <h3>Upload</h3>
-      <p>The web editor no longer has user-sample upload controls. SMK-37 firmware retains its separate sample bank.</p>
-    </li>
-    <li class="step" id="web-editor/sample">
-      <h3>Play your sample</h3>
-      <p>On FM-1, choose a built-in SAMPLE set or GRAIN source instead of USR1.</p>
     </li>
     <li class="step" id="web-editor/settings">
       <h3>Settings</h3>

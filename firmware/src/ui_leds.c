@@ -88,9 +88,6 @@ static uint32_t step_leds(void)
 static int keys_own(void)
 {
     return gn.visible || (name_on() && !ui.menu) || ui.layer || grid_on()
-#if UNDERTOW_SLICE
-           || (!ui.menu && !name_on() && slice_page_on())
-#endif
         ;
 }
 
@@ -138,10 +135,6 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
 
     c = name_on() && !ui.menu ? name_leds(br) : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds();
-#if UNDERTOW_SLICE
-    if (!ui.layer && !ui.menu && !name_on() && slice_page_on())
-        c |= slice_leds();                              /* SLICES: and the keys of the selected slice */
-#endif
     return c;
 }
 
@@ -229,6 +222,8 @@ static void ui_leds(void)
         led_put(sg, LED_KEY0 + k, mode == LEDS_INV ? !in && idle : (int)in);   /* (INV: the active ones dark) */
         led_put(sm, LED_KEY0 + k, in && !rt && (idle || mode != LEDS_INV));
     }
+    if (arp_keys_page) for (unsigned slot=0;slot<4;slot++)
+        if (arp_live.occupied >> slot & 1u) led_put(own, LED_KEY0+GN_BLACK[7+slot],1);
     for (k = 0; k < NB; k++)
         led_put(nd, panel.btn[k], 1);
     if (song.playing || seq_counting())                 /* playing: PLAY's green, its own LED dark in every mode */

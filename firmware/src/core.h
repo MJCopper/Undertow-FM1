@@ -12,8 +12,7 @@
                                   * voice.c uni_nvoice) */
 #define UNI_NV_LO 8u             /* (custom) .. and where a voice costs more (a filter each: SYNTH with one oscillator,
                                   * the other engines) or the audio is busy (voice.c uni_want, audio.c uni_load) */
-#define NTRK 6                   /* tracks (the formats and the protocol count these): every track is a part;
-                                  * (Undertow phase 6) T5 and T6 light (NHEAVY) */
+#define NTRK 6                   /* every track can play every engine */
 #define NPART NTRK               /* synth parts: tracks 1..NTRK */
 #ifndef UNDERTOW_CPU2
 #define UNDERTOW_CPU2 1           /* (Undertow 1.3) the second core (src/undertow.c): 1 = built in, MENU > CPU 2 CORES lets it
@@ -53,22 +52,14 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #define AUDIO_RAM                /* (Undertow) audio code run from RAM on the unit (undertow.c); host builds: nothing */
 #define AUDIO_FAR(fn) fn         /* .. a call between it and XIP code: on the unit through a pointer; here direct */
 #endif
-/* Built-in SAMPLE remains available. FM-1 release builds disable user samples and reclaim their bank for patterns. */
-#undef UNDERTOW_SAMPLER
 #undef UNDERTOW_SLICE
-#undef UNDERTOW_USER_KITS
-#define UNDERTOW_SAMPLER 1
 #define UNDERTOW_SLICE 0
 #ifndef BOARD_SMK37
 #define BOARD_SMK37 0
 #endif
-#ifndef UNDERTOW_USER_SAMPLES
-#define UNDERTOW_USER_SAMPLES 1
-#endif
 #ifndef UNDERTOW_ONDEMAND_FM6
 #define UNDERTOW_ONDEMAND_FM6 0
 #endif
-#define UNDERTOW_USER_KITS UNDERTOW_USER_SAMPLES
 #define NENGINES 17u             /* (custom) SYNTH (15), FMINI (16) appended */
 #define NENGINES_UNDERTOW 15u             /* (Undertow) DRUM-X (14) after SLICE (13): the other engines keep their numbers */
 #define ENGI_DIGITAL 1u          /* reserved without 0: never selectable (eng_ok), its sounds load as FM6 */
@@ -78,7 +69,7 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #define ENGI_TRIO 6u
 #define ENGI_WHEEL 7u
 #define ENGI_NOISE 11u
-#define NRETIRED (5u + !UNDERTOW_SAMPLER)   /* ((custom) and SAMPLE without the sampler: SYNTH's synthesized sounds) */
+#define NRETIRED 5u
 #define NENG_SHOWN (NENGINES - !0 - !UNDERTOW_SLICE - NRETIRED)   /* the engines one can pick: PRESETS, the EDIT
                                                 * layer, the editor, in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
@@ -322,28 +313,27 @@ static uint32_t gsid_get(int16_t *g, const uint8_t *b, uint32_t max)
 }
 
 /* engine indices the stores name (engines.c ENGINES[]: append-only) */
-#define ENGI_GRAIN 8u
+#define ENGI_CLOUD 8u
 #define ENGI_PHYS 9u
 #define ENGI_DRUM 10u
 #define ENGI_SYNTH 15u           /* (custom) SYNTH (eng_synth.c): its filter per voice is the track FILTER's */
 #define ENGI_DRUMX 14u           /* (Undertow) DRUM-X (eng_drumx.c): a drum track as DRUM's (seq.c drum_track) */
 /* (custom) an engine whose record holds DRUM's lane models in the engine's own SIDs, not SYNTH's (sid_p_of) */
 static int sid_lanes(uint32_t e) { return e == ENGI_DRUM || e == ENGI_DRUMX; }
-#define NHEAVY 4u                /* (Undertow phase 6) the tracks that play every engine; the ones after them are light: no
-                                  * PHYS, no GRAIN (engines.c eng_allowed: their state is the big one) */
-_Static_assert(NTRK >= NHEAVY, "the light tracks come after the four");
+#define ENGI_PHASE 2u
+#define ENGI_FORMANT 5u
 /* PHYS MODEL DRUM (MODEL 4, before 1.0) -> the DRUM engine, its E values in place: {MODEL, TUNE, TONE, DECY,
  * SNAP, ACC, KICK 0..127, PERC 0..127} -> {KIT, TUNE, TONE, DECY, SNAP, ACC, KICK 0..1, DRV 0}. 1 = it was one
  * (its engine is ENGI_DRUM now); projects (project.c) and user presets (upreset.c) */
 
-/* SAMPLE SET 4 was PERC, the GM-mapped drum kit (tools/gen_samples.py); retired after 1.0.2: its index stays
- * (SET / GRAIN SRC 4 is an alias of PIANO, USR1..3 keep 5..7). A sound that selected it is the DRUM engine with
+/* SAMPLE SET 4 was PERC, the GM-mapped drum kit; retired after 1.0.2: its index stays
+ * (SET / GRAIN SRC 4 is an alias of PIANO). A sound that selected it is the DRUM engine with
  * its default kit (eng_drum.c DRUM_PRESETS[0]: the same GM key map, so its patterns still play as drums): its E
  * values become the kit's, the rest of the sound (mix, sends, matrix, ..) stays. 1 = it was one (its engine is
  * ENGI_DRUM now); projects (project.c proj_perc), user presets (upreset.c up_migrate), factory preset 4 and
  * favourites (ui.c, settings_persist.c). Idempotent */
-#define ENGI_SAMPLE 4u
-#define SMP_SET_PERC 4u
+#define ENGI_ACOUSTIC 4u
+#define RS_SET_PERC 4u
 #define DRUM_KIT_E {0, 64, 70, 64, 64, 100, 0, 0}   /* {KIT STD, TUNE, TONE, DECY, SNAP, ACC, KICK PUNCH, DRV} */
 
 /* ------------------------------------------------- voices, engines --- */
@@ -426,8 +416,7 @@ typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c 
     const preset_ext_t *pext;    /* (custom) optional: more of some presets' sound values (their LFO), by pi */
     uint8_t knob[4];             /* HOME: the four parameters on KNOB 1..4 */
     uint8_t poly;                /* voice cap for POLY and UNISON, 0 = NVOICE */
-    uint8_t sampled;             /* 1 = plays recorded material (a position, not a phase): voice.c keeps
-                                  * no phases over a retrigger, spreads none for UNISON, renders at SUS 0 */
+    uint8_t fixed_attack;       /* Restart the acoustic envelope at phase zero and advance it through silent sustain. */
     uint8_t keep;                /* bit k: s[k] is kept when a sounding voice is retriggered (filters) */
     uint8_t oneshot;             /* 1 = hits (DRUM): always POLY, no glide; amp ends its voices (eng_drum.c) */
     void (*note_on)(struct track *t, voice_t *v);
@@ -468,7 +457,7 @@ typedef struct {                 /* acid-style step: up to 4 notes (POLY), time,
     uint8_t vel;
     uint8_t hit;                 /* bit l: lane l hits (its GM note, on any engine): the DRUM grid */
     uint8_t acc;                 /* bit l: that hit is accented (velocity 127) */
-    uint8_t probability;         /* 0 = legacy 100%; 1..100 = percent, 101 = silent */
+    uint8_t probability;         /* 0 = legacy 100%; 1..100 = percent, 101 = silent, 102 = guaranteed short gate */
     uint8_t cond;                /* Undertow: the trig condition (TC_*; 0 = always: every older pattern) */
     int8_t nudge;                /* Undertow: NUDGE, NUDGE_MIN..NUDGE_MAX 64ths of the step later (seq.c seq_enter); 0 =
                                   * on the grid: every older pattern */
@@ -521,7 +510,10 @@ typedef struct {                 /* a step as formats 1..4 (projects to FUN4) st
 } step8_t;
 
 /* Probability keeps zero-initialized and legacy patterns at 100%. */
-static uint32_t step_chance(const step_t *s) { return !s->probability ? 100u : s->probability <= 100u ? s->probability : 0u; }
+/* A generated step has already passed its chance roll. Reserve one unused
+ * probability code for its quarter gate without expanding the project format. */
+#define STEP_STACC 102u
+static uint32_t step_chance(const step_t *s) { return !s->probability || s->probability == STEP_STACC ? 100u : s->probability <= 100u ? s->probability : 0u; }
 static void step_set_chance(step_t *s, uint32_t chance) { s->probability = (uint8_t)(chance >= 100u ? 0u : chance ? chance : 101u); }
 /* RATCH: a NOTE step plays its notes and hits this many times (1..4), in equal parts of the step; every older
  * pattern holds 0 there, x1 */
@@ -677,6 +669,19 @@ static song_t song;
 static uint8_t trk_pid[NTRK] __attribute__((section(".pool")));
 static volatile uint8_t arp_keys_page;
 static uint8_t arp_seq_profile[NTRK];
+#define ARP_SLOT_MASK ((1u<<17)|(1u<<20)|(1u<<22)|(1u<<25))
+enum { ARP_NOW, ARP_STEP, ARP_BEAT, ARP_BAR };
+static struct {
+    step_t work[NSTEP], next[NSTEP], evolved[NSTEP], slot[4][NSTEP];
+    uint32_t slot_time[4], pos, pattern_seed;
+    uint8_t order[NSTEP], evolved_order[NSTEP], pitches[NSTEP][5];
+    uint8_t slot_track[4], slot_len[4], slot_gate[4], occupied, down, saved;
+    int8_t transpose[NTRK];
+    uint8_t repeat, evolve, gate, audition, part, started;
+    uint8_t div, next_div, slot_div[4];
+    volatile uint8_t pending, left, ready, revision, cursor;
+} arp_live __attribute__((section(".pool")));
+static step_t eu_source[NSTEP] __attribute__((section(".pool")));
 static step_t eu_from[NSTEP] __attribute__((section(".pool")));
 static struct {
     volatile uint8_t active;       /* 0 cancelled, 1 published, 2 generating */
@@ -728,6 +733,10 @@ static inline uint32_t swing_step_len(const track_t *t, uint32_t base, uint32_t 
 #ifdef FS                                              /* (undertow_tables.h; some host tests take core.h without it) */
 static inline uint32_t bpm_quarter(uint32_t bpm)
 {
+#ifdef BPM_QUARTER_MIN
+    if (bpm - BPM_QUARTER_MIN <= BPM_QUARTER_MAX - BPM_QUARTER_MIN)
+        return (uint32_t)BPM_QUARTER_TICKS[bpm - BPM_QUARTER_MIN] * 24u;
+#endif
     return ((uint32_t)FS * 60u + bpm * 12u) / (bpm * 24u) * 24u;
 }
 #endif

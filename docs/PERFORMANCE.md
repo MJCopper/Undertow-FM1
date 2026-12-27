@@ -139,32 +139,32 @@ PRESETS opens the sound browser. SELECT or ALGORITHM picks a category. K1 previe
 
 ## 9. The arpeggiator, live
 
-Press **ARP** for MODE, RATE (with **4T, 8T, 16T, 32T** triplets), OCTAVE, GATE, SWING and HOLD. The
-fourth row, **ARP STEP**, adds a step pattern to the arp. PRESETS opens the sound browser on the ARP screen.
+Press **ARP** and use **SELECT** to choose a row. **PRESETS** still opens the sound browser.
 
-- **KNOB 1 STEPS**: the pattern's length, 1–16. It runs against the notes' own cycle, so a 3-step pattern over 4 notes
-  makes a polymeter.
-- **KNOB 2 STEP**: the step to edit.
-- **KNOB 3 TRANSP**: that step's note moved −24 to +24 semitones.
-- **KNOB 4 STATE**: **ON**, **OFF** (a rest) or **STACC** (a quarter of the gate).
+| Row | Knob 1 | Knob 2 | Knob 3 | Knob 4 |
+| --- | --- | --- | --- | --- |
+| Generate | Mode | Reroll | Amount % | Mutate |
+| Rhythm | Spice % | Rate | Octave | Gate |
+| Playing | Swing | Chance | Hold | Order |
+| Variation | Steps | Evolve | Transpose | Repeat % |
 
-The default is 16 steps, all ON at 0, which plays the arpeggiator as it was. The pattern is kept with the project and
-can also be edited in the web editor (Sound tab, ARP STEP). Loading a sound preserves the track's ARP settings and ARP STEP pattern.
+**STEPS** sets the length of the saved ARP step pattern (1–16). Edit individual step offsets and ON, OFF or STACC states in the web editor under Sound → ARP STEP. **TRANSPOSE** now shifts the entire phrase by up to 24 semitones in either direction. **REPEAT** sets the chance of a second strike within a step.
 
 **Keep what the arp plays.** Arm the track (REC) and play. Each ARP event records onto a sequencer step, with the track's GATE based on ARP GATE. Faster ARPs advance one sequencer step per event. CHORD records as a group on polyphonic tracks. OFF steps and failed chance rolls record rests. While stopped, arm the selected track and hold keys to write notes, whole chords, and rests from the cursor.
 
-**Generate a sequence.** On a non-drum track, open **ARP**. Use **SELECT** to move through the four rows. The top row controls generation, the middle two control SPICE and live ARP settings, and the fourth controls ARP STEP. On the top row, turn **KNOB 1 MODE** to choose
-an existing ARP mode or one of nine generative profiles and hear a preview while the sequencer plays. The written
-sequence uses the pattern's stored notes and melodic lane hits. An empty pattern gets a random chord in the current root and scale.
-**KNOB 2 REROLL** makes another variation. Set **KNOB 3 AMOUNT**, then turn **KNOB 4 MUTATE** to shuffle that proportion
-of preview notes. **OCT+** applies the preview as one undoable edit. **OCT−** cancels and sets MODE to OFF. Leaving the page or changing
-the track cancels an unconfirmed preview. The full pattern appears below the settings. Play keys to hear the live arpeggiator and update the writable preview from those pitches. With transport running, the written preview plays when no live ARP notes are held. SPICE adds occasional accents and rests. With HOLD on by default on this page, the preview keeps the keyboard chord until you play another. Switch preview HOLD off to return to the stored pattern on release. The preview HOLD setting is independent of the track’s saved live HOLD setting. RATE spaces generated notes on the track’s sequencer grid. To write distinct notes faster than the current grid, choose a finer sequencer DIV. The current pattern length, automation and locks are preserved.
+**Build a phrase.** Choose a melodic track, disarm REC and turn MODE to a standard arpeggio or a generative profile. Play a chord to audition it even with playback stopped. Turning MODE on also enables HOLD. Release all keys and play a single key to shift the phrase or a chord to replace the harmony. Turn HOLD off to return to the track’s notes when you release the keys. HOLD follows you across pages.
 
-Standard modes drive the preview here and live ARP on other pages. Generative profiles also arpeggiate live. Live profiles use their note density and chord voicing, while the writer adds longer ties on the sequencer grid. Projects store the live RND mode for a selected generative profile. OFF restores normal keyboard play. The existing-mode writer uses ARP ORDER, OCTAVE, CHANCE and ARP STEP settings.
-Track transpose is not added again to stored notes. With **QNT SEQ+T**, playback applies transpose as usual.
-Each generated event takes one sequencer step. **DIV** sets the timing. Existing per-step chance, conditions, ratchets, flams, slides and nudges in the active range are replaced by the generated timing and triggers. Existing lane hits on melodic tracks remain.
-The sequencer has no independent gate for each step, so ARP GATE and STACC cannot always be reproduced. The nine
-generative profiles are musical approximations, not exact reproductions of another instrument.
+**Vary it.** REROLL, RATE, OCTAVE and TRANSPOSE generate a fresh pattern and shuffle the percentage of notes set by AMOUNT. MUTATE shuffles the current phrase. EVOLVE does this automatically every 1, 2, 4, 8 or 16 bars during playback. Set AMOUNT above zero and allow enough notes to shuffle at least two. SPICE starts with accents and velocity changes, then adds quarter-length gates, rests, syncopation and repeated strikes.
+
+**Time changes.** The first preview opens immediately. During playback, chord and transpose changes take effect on a step, rate and octave on a beat, and mode changes, rerolls, mutations and recalls on a bar. Combined edits wait for the latest required boundary, shown in yellow. Gate affects the next trigger. Changes are immediate while stopped. RATE sets the preview clock independently of the original track DIV, including 4T and 32T. A 16-step pattern at 1/32 takes half as long to loop as it does at 1/16.
+
+**Save a variation.** On the active melodic ARP page the four rightmost black keys are temporary slots. Hold one for 0.6 seconds to store the audible pattern and gate. Tap a lit slot to recall it on the same track with the same length. Slots clear when a project loads or the device restarts.
+
+**Capture.** OCT+ writes the audible preview, gate and clock division as one undoable edit and discards any queued change. OCT− cancels and switches MODE off. Visit HOME, FX, ENV or EDIT and return to ARP without interrupting the phrase. Track changes, recording, a different sound engine or edits to the source pattern cancel the preview. The graph shows the current step, inferred chord and EVOLVE countdown. Split blocks are repeats, outlines are added notes, arrows show pitch changes and red slashes mark omitted notes.
+
+CHANCE applies to all modes, including the nine profiles. STACC and short SPICE notes keep their quarter gates when captured. Existing lane hits remain. With QNT SEQ+T, playback applies track transpose as usual.
+
+The live session is temporary. Capture before saving to keep the generated notes. Projects store RND as the live mode for generative profiles.
 
 ## 10. Big sounds and the master
 

@@ -61,7 +61,10 @@ int main(void)
     for(unsigned i=0;i<11;i++)sched_observe(end-start,220000,1000,388000);
     assert(SCHED_BIAS==144);
     assert(sched_cost(0,1,200)==200 && sched_cost(1,2,200)==200);
-    sched_track[0].ticks=3000;sched_track[1].ticks=1000;
+    sched_measure(0, 1400);
+    sched_measure(0, 3000);
+    sched_measure(1, 1000);
+    assert(sched_track[0].average_ticks == 1600 && sched_track[0].peak_ticks == 3000);
     sched_train();
     assert(sched_track[0].scale==272 && sched_track[1].scale==240);
     for (int i=0;i<80;i++) sched_train();
@@ -70,6 +73,7 @@ int main(void)
     sched_track[0].ticks=UINT32_MAX;sched_train();
     assert(sched_track[0].scale==scale);
     assert(sched_cost(0,3,200)==200 && sched_track[1].scale<=132);
+    assert(!sched_track[0].peak_ticks && !sched_track[0].average_ticks);
     sched_reset();
     assert(SCHED_BIAS==80 && !sched_state.rollbacks && sched_cost(1,2,200)==200);
     puts("Adaptive feedback, FM-1 trace, calibration, bounds, silence, rollback and timer wrap passed");

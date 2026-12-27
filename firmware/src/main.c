@@ -244,7 +244,10 @@ static void fm1_main(void)
     }
 #endif
     audio_init();
-    usb_start();
+#if UNDERTOW_USB_HOST
+    if (!undertow_host_setting)
+#endif
+        usb_start();
 #if UNDERTOW_UART
     uart_midi_init();
 #endif
@@ -269,8 +272,20 @@ static void fm1_main(void)
         settings_save();
     }
 
+#if UNDERTOW_USB_HOST
+    /* HOME held at boot temporarily restores the computer-facing role. */
+    if (undertow_host_setting && !CAST_AUDIO_LATE() && !(fm1_in.buttons & (1u << panel.btn[B_HOME])))
+        usb_host_boot();
+    else if (undertow_host_setting)
+        usb_start();
+#endif
+
     if (!CAST_AUDIO_LATE())                   /* (Undertow Studio: a cast's restart has it in already, above) */
         boot_music();
+#if UNDERTOW_USB_HOST
+    if (!uh.on && song.g[G_CLOCK] == MIDI_SOURCE_HOST)
+        song.g[G_CLOCK] = 0;
+#endif
     for (ms = 0; ms < 400u; ms += 10u) {      /* the splash; the pot followed (MIDI IN plays under it) */
         fm1_delay_ms(10);
         master_poll();
@@ -283,6 +298,28 @@ static void fm1_main(void)
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
         usb_retry(fm1_ms);
+#if UNDERTOW_USB_HOST
+        if (undertow_host_reboot && !transport_busy() && !project_transfer_busy) {
+            if (!flash_ok) {
+                undertow_host_reboot = 0;
+                ui_message("SETTINGS UNAVAILABLE");
+            } else if (undertow_host_reboot == 1u) {
+                if (ui_prefs & PREF_RESTORE_OFF && project_dirty()) {
+                    undertow_host_reboot = 0;
+                    ui_message("SAVE PROJECT FIRST");
+                } else if (!(ui_prefs & PREF_RESTORE_OFF) && as.saved != autosave_sig()) {
+                    autosave_soon();
+                } else {
+                    undertow_host_setting = undertow_host_target;
+                    undertow_host_reboot = 2;
+                    settings_save();
+                }
+            } else if (!persist_pending) {
+                usb_detach();
+                fm1_reboot();
+            }
+        }
+#endif
         if (fm1_ms > 30000u && bootguard.pending) {     /* a crash or hang in the first 30 s counts */
             bootguard.pending = 0;
             bootguard.failed = 0;

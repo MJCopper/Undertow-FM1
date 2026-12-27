@@ -86,11 +86,6 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"SIL Open Font License 1.1", MC_TEXT},
     {"jpt/barlow", MC_GITHUB},
     {"", MC_TEXT},
-    {"VSCO-2 CE + VCSL", MC_TITLE},
-    {"Versilian Studios / CC0 1.0", MC_TEXT},
-    {"sgossner/VSCO-2-CE", MC_GITHUB},
-    {"sgossner/VCSL", MC_GITHUB},
-    {"", MC_TEXT},
     {"VOICE", MC_TITLE},
     {"Dennis H. Klatt (1980)", MC_TEXT},
     {"doi.org/10.1121/1.383940", MC_LINK},
@@ -338,7 +333,11 @@ static void menu_row(uint32_t k, uint32_t row)
     uint16_t bg = sel ? T_RAISE : T_SURF;
     uint16_t fg = T_TEXT, val = T_THEME, sk = T_MID;
     int lead = UI_CRYPT_ART || UI_NEON_ART ? !sel : UI_QUARK_ART;  /* (the dotted leaders: QUARK's every row) */
-    const char *v = !channel_group(row) && row < MI_VALUES ? menu_vname(row, menu_get(row)) : "";   /* ((1.3) LEARN CLEAR: its count) */
+    const char *v = !channel_group(row) && (row < MI_VALUES
+#if UNDERTOW_USB_HOST
+        || row == MI_USB_HOST
+#endif
+        ) ? menu_vname(row, menu_get(row)) : "";   /* ((1.3) LEARN CLEAR: its count) */
     int32_t nx, ly = y + h / 2 + 3;                    /* (Undertow) CRYPT: the leader's row, by the capitals' foot */
     if (sel)
         cv_focus_row(MR_X, y, MR_W, h);
@@ -423,7 +422,7 @@ static void diagnostic_footer(void)
 #if UNDERTOW_PEAK_TRACE
     hint[2]++;
 #if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
-    hint[2]++;
+    hint[2] += 2;
 #endif
 #endif
     cv_text(8,106,&AF_S,hint,T_TEXT);
@@ -445,10 +444,25 @@ static void draw_diagnostics(void)
         0, 0, 0, 0
 #endif
     };
-    static const char *const labels[] = {
+    const char *const *labels;
+    static const char *const device_labels[] = {
         "AUDIO PEAK US", "LATE HALVES", "VOICES SHED",
         "USB UNDERRUN", "USB OVERRUN", "USB MISSED", "USB GAP US"
     };
+    labels = device_labels;
+#if UNDERTOW_USB_HOST
+    if (uh.on) {
+        static const char *const host_labels[] = {
+            "AUDIO PEAK US", "LATE HALVES", "VOICES SHED",
+            "HOST RX PACKETS", "HOST MIDI EVENTS", "HOST QUEUE WAIT", "HOST LINKS"
+        };
+        labels = host_labels;
+        values[3] = uh.pkts;
+        values[4] = uh.events;
+        values[5] = undertow_host_backpressure;
+        values[6] = undertow_host_links;
+    }
+#endif
 #if UNDERTOW_PEAK_TRACE
     if (ui.menu_scroll) {
         int v[12];
@@ -466,6 +480,35 @@ static void draw_diagnostics(void)
 #endif
         v[11] = 0;
 #if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+        if (ui.menu_scroll == 3) {
+            for (unsigned i = 0; i < NPART; i++) {
+                v[i] = sched_track[i].average_ticks / FM1_TICKS_PER_US;
+                v[i + NPART] = sched_track[i].peak_ticks / FM1_TICKS_PER_US;
+            }
+            fm1_irq_on();
+            for (unsigned half = 0; half < 2; half++) {
+                cv_begin(240,120,T_BG);
+                if (!half) {
+                    cv_text(8,0,&AF_M,"TRACK BLOCK US",T_TEXT);
+                    cv_text(8,25,&AF_S,"TRACK",T_MID);
+                    cv_text_r(130,25,&AF_S,"AVG",T_MID,T_BG);
+                    cv_text_r(230,25,&AF_S,"PEAK",T_MID,T_BG);
+                }
+                for (unsigned j = 0; j < 3; j++) {
+                    unsigned k = 3 * half + j;
+                    int y = (half ? 0 : 45) + j * 25;
+                    char track[] = {'T', (char)('1'+k), 0}, val[16];
+                    cv_text(8,y,&AF_M,track,T_TEXT);
+                    fmt_int(val,v[k]);
+                    cv_text_r(130,y,&AF_M,val,T_TEXT,T_BG);
+                    fmt_int(val,v[k+NPART]);
+                    cv_text_r(230,y,&AF_M,val,T_TEXT,T_BG);
+                }
+                if (half) diagnostic_footer();
+                cv_blit(0,half*120);
+            }
+            return;
+        }
         v[11] = sched_state.changes;
         if (ui.menu_scroll == 2) {
             v[0] = v[8]; v[1] = v[11]; v[2] = sched_state.rollbacks;
@@ -733,6 +776,9 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
 #if AUDIO_DIAGNOSTICS
             audio_elapsed_ticks = undertow_dbg.late = shed_count = 0;
             core_peak_reset();
+#if UNDERTOW_USB_HOST
+            uh.pkts = uh.events = undertow_host_links = undertow_host_backpressure = 0;
+#endif
 #endif
 #if AUDIO_DIAGNOSTICS && UNDERTOW_UAC
             uac.underruns = uac.overruns = uac.missed = uac.stalls = 0;
@@ -742,6 +788,8 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             memset(peak_detail, 0, sizeof peak_detail);
             peak_mask = peak_bias = 0;
 #if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
+            for (unsigned i = 0; i < NPART; i++)
+                sched_track[i].peak_ticks = sched_track[i].average_ticks = 0;
             sched_state.changes = sched_state.rollbacks = 0;
             sched_state.avg_wait = sched_state.peak_wait = 0;
 #endif
@@ -751,7 +799,7 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
 #if UNDERTOW_PEAK_TRACE
         } else if (ui.menu == 3 && (s = control_take(EN_PRESET)) != 0) {
 #if UNDERTOW_ADAPTIVE && defined(UNDERTOW_DEVICE_CPU_TIMING)
-            ui.menu_scroll = (ui.menu_scroll + (s>0 ? 1 : 2)) % 3;
+            ui.menu_scroll = (ui.menu_scroll + (s>0 ? 1 : 3)) % 4;
 #else
             ui.menu_scroll ^= 1u;
 #endif
@@ -786,6 +834,15 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             panel_setup();
             scrn.idle = fm1_ms;                         /* (SCREEN OFF: its own loop had the input) */
             ui.force = 1;
+#if UNDERTOW_USB_HOST
+        } else if (ui.menu_sel == MI_USB_HOST) {
+            if (transport_busy() || project_transfer_busy)
+                ui_message("STOP TO SWITCH USB");
+            else {
+                menu_close();
+                confirm_open(CF_USB_HOST, !usb_host_active());
+            }
+#endif
         } else if (ui.menu_sel == MI_RESET) {          /* ((Undertow U4, A3) its dialog, on the page under the MENU) */
             menu_close();
             confirm_open(CF_RESET_SET, 0);

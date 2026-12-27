@@ -2,7 +2,7 @@
 
 Turn **SELECT** to move the white edge to another row. Green, yellow, orange and red correspond to K1 through K4. A dim value has no current effect, but you can prepare it for later. A blank cell has no control. Tap the family button to advance a whole page. Turn SELECT backwards to enter the preceding page at its last row.
 
-Hold **GLO** and turn SELECT for tempo. With BPM LOCK off, SELECT also controls tempo on HOME and ordinary single-row parameter pages. HOME shows the six-track overview. In Performance, SELECT adjusts tempo and ALGORITHM changes the focused track. Press PLAY to return to a running Performance after editing.
+Hold **GLO** and turn SELECT for tempo. With BPM LOCK off, SELECT also controls tempo on HOME and ordinary single-row parameter pages. HOME shows six numbered tracks with preset names. The coloured frame marks the selected track. Filled notes show hits, horizontal lines show ties and a shaded column follows playback on each track. Muted notes appear as dim outlines. The footer shows the selected preset and engine. In Performance, SELECT adjusts tempo and ALGORITHM changes the focused track. Press PLAY to return to a running Performance after editing.
 
 ## The four reference screens
 
@@ -21,7 +21,7 @@ In the standard display, knob settings use ARP’s 56 × 23 pixel cells. The con
 
 The **LARGE** accessibility setting retains its larger readouts on applicable pages.
 
-The white edge also marks focus in lists, the preset browser, HOME track view, and the FM6 and PULSE editors. A dim value indicates reduced availability or an inactive setting. Use the footer for navigation and the header for page status and short hints.
+The white edge also marks focus in lists, the preset browser, and the FM6 and PULSE editors. A dim value indicates reduced availability or an inactive setting. Use the footer for navigation and the header for page status and short hints.
 
 Some screens need a layout of their own. Performance keeps the cue, bar, and elapsed time visible, and SELECT adjusts tempo there. Diagnostics use a read-only list, naming shows the current character, and destructive confirmations keep the two OCT actions visible. Sequencer and pattern-pool grids use cell outlines so the focused step or slot stays distinct from playback.
 
@@ -64,13 +64,13 @@ On a SYNTH track, tap **EDIT** for seven settings rows on one screen. **SELECT**
 
 ## PULSE drum kits
 
-On a DRUM track, turn **PRESETS** and audition **PULSE KIT** or one of its variations. You can also choose **PULSE** or **PULSE+** with the drum track’s **KIT** control. Use **EDIT → SOUND** to shape each lane's A and B settings. **MORPH** blends the two, and **LANE MIX** sets each lane's level and pan.
+On a DRUM track, turn **PRESETS** and choose **PULSE CURRENT** to keep your lane edits or **PULSE RESET** to reload the factory kit. You can also choose **PULSE** or **PULSE+** with the drum track’s **KIT** control. Use **EDIT → SOUND** to shape each lane's A and B settings. **MORPH** blends the two, and **LANE MIX** sets each lane's level and pan.
 
 Older Undertow builds display these kits as **DX** and **DX+**. Existing project and preset files use the same kit values. Each track saves its own edited kit with the project.
 
 ## ARP and settings
 
-ARP shows OFF, LIVE or PREVIEW. Use SELECT to pick a row. In preview, play keys or change RATE to hear the result. OCT+ writes the preview and OCT− cancels and turns ARP off.
+ARP shows OFF, LIVE or PREVIEW. Use SELECT to pick a row. Turn REROLL or change RATE, OCTAVE or the whole phrase’s TRANSPOSE to generate a new preview. Each reroll applies the mutation percentage set by AMOUNT. Set it to zero for a clean reroll. Turn MUTATE to vary the current preview or set EVOLVE to automate it every 1–16 bars. Hold one of the four rightmost black keys to store a temporary phrase and tap to recall it. Yellow text shows when queued changes take effect. Leave ARP to edit the sound while the phrase plays. Return to ARP and press OCT+ to write the phrase with its timing or OCT− to cancel and turn ARP off.
 
 Hold **HOME** and release to open settings. Under MIDI choose TRACK CHANNELS with PRESETS and open it with OCT+. PRESETS selects T1–T6. Any of K1–K4 adjusts its channel. OCT− returns. In Diagnostics, PRESETS changes page, OCT+ resets the counters and OCT− returns.
 

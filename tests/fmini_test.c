@@ -23,7 +23,7 @@ static void fresh(uint32_t preset)
     memset(trk[0].v, 0, sizeof trk[0].v);
     memset(eng_mem, 0, sizeof eng_mem);
     host_preset(&trk[0], ENGI_FMINI, preset);
-    fmini_sm_ok = 0;                                    /* (the knobs snap: no glide from the test before) */
+    memset(fmini_sm_ok, 0, sizeof fmini_sm_ok);                                    /* (the knobs snap: no glide from the test before) */
     trk[0].p[P_REV] = trk[0].p[P_DLY] = trk[0].p[P_CHOR] = 0;
 }
 static uint32_t voices_on(const track_t *t)

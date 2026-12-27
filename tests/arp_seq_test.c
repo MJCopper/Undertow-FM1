@@ -72,11 +72,10 @@ int main(void)
                  a[0].note[0] == 60 && a[1].note[0] == 64 && a[2].note[0] == 67 &&
                  !memcmp(source, before, sizeof source));
     t->p[P_ARATE] = 1;
-    bad += check("ARP 1/8 writes alternate steps on a 1/16 sequencer grid",
+    bad += check("ARP 1/8 writes successive events independent of track DIV",
                  arp_seq_generate(t, source, b, AM_UP, 1) &&
-                 b[0].n == 1 && b[0].note[0] == 60 && b[1].time == ST_REST &&
-                 b[2].n == 1 && b[2].note[0] == 64 && b[3].time == ST_REST &&
-                 b[4].n == 1 && b[4].note[0] == 67);
+                 b[0].n == 1 && b[0].note[0] == 60 && b[1].note[0] == 64 &&
+                 b[2].n == 1 && b[2].note[0] == 67);
     t->p[P_ARATE] = 2;
     t->p[P_AORDER] = 1;
     bad += check("ARP writer honors the original order of first appearance",
@@ -372,17 +371,23 @@ int main(void)
     bad += check("saving during preview writes the original pattern",
                  !arp_preview.active && !memcmp(source, t->step, sizeof source));
     go_page(GR_ARPSEQ);
+    frame();
+    t->p[P_AMODE] = AM_UP;
     arp_seq_refresh();
+    bad += check("fresh preview opens after project reload",arp_seq_valid());
+    memcpy(a,eu_from,sizeof a);
+    memset(eu_source,0,sizeof eu_source);
     hold(B_SEQ);
-    bad += check("a SEQ layer gesture releases the shared preview buffer before EUCLID",
-                 !arp_preview.active && !memcmp(source, t->step, sizeof source));
+    bad += check("a SEQ layer gesture preserves the independent ARP buffer",
+                 arp_seq_valid() && !memcmp(a,eu_from,sizeof a) && !memcmp(source,t->step,sizeof source));
+    arp_seq_off();
     ui_power_on();
     t = TSEL;
     go_page(GR_ARPSEQ);
     frame();
-    t->p[P_AMODE] = AM_CHORD;
-    bad += check("sequencer preview HOLD defaults on independently of live ARP HOLD",
-                 arp_seq_hold && !t->p[P_AHOLD]);
+    arp_seq_ui.row=0;
+    arp_seq_knob(0,1);
+    bad += check("enabling ARP turns on shared HOLD", t->p[P_AHOLD]);
     arp_seq_ui.row = 2;
     turn(EN_K3, -1);
     unsigned key = 7u;
@@ -426,17 +431,246 @@ int main(void)
         t = TSEL;
         go_page(GR_ARPSEQ);
         arp_seq_ui.row = 0;
-        if (profile)
+        if (profile) {
             t->p[P_AMODE] = AM_CHORD;
+            arp_seq_ui.row=2;
+            turn(EN_K3,1);
+            arp_seq_ui.row=0;
+        }
         turn(EN_K1, 1);
         press(B_HOME);
-        key_down(key);
+        key_down(key); frame();
         events_block(CTL);
         bad += check(profile ? "SHORT profile continues as a live arpeggio on HOME" :
                                "standard mode continues as a live arpeggio on HOME",
-                     ui.home && !arp_preview.active && t->nheld && t->arp_note &&
+                     ui.home && arp_seq_valid() && t->nheld && arp_keys_count && arp_live.started &&
                      arp_seq_mode() == (profile ? AM_CHORD + 1u : AM_UP));
-        key_up(key);
+        key_up(key); frame();
+        memcpy(a,eu_from,sizeof a);
+        unsigned pages[]={B_FX,B_ENV,B_EDIT,B_ARP};
+        ok=1;
+        for(i=0;i<4;i++){
+            press(pages[i]);
+            events_block(CTL);
+            ok &= arp_seq_valid() && arp_keys_count && !memcmp(a,eu_from,sizeof a);
+        }
+        bad += check("latched phrase survives FX, ENV, EDIT and return to ARP",ok && arp_seq_page());
+        arp_seq_off();
     }
+    ui_power_on();
+    t = TSEL;
+    go_page(GR_ARPSEQ);
+    t->p[P_AMODE] = AM_UP;
+    t->p[P_APROB] = 127;
+    t->p[P_SLEN] = 64;
+    t->p[P_AOCT] = 1;
+    t->p[P_ARATE] = 2;
+    for (i = 0; i < 4; i++)
+        t->step[i] = (step_t){.time=ST_NOTE, .n=1, .note={48 + i*3}, .vel=100};
+    memcpy(source, t->step, sizeof source);
+    arp_seq_ui.seed = 123;
+    arp_seq_ui.amount = 50;
+    arp_seq_refresh();
+    static const struct { int row, knob; const char *label; } edits[] = {
+        {0, EN_K2, "manual reroll applies AMOUNT"},
+        {1, EN_K2, "RATE rerolls and mutates"},
+        {1, EN_K3, "OCTAVE rerolls and mutates"},
+        {3, EN_K3, "TRANSPOSE rerolls and mutates without cancelling"},
+        {0, EN_K2, "zero AMOUNT leaves a clean reroll"}
+    };
+    for (i = 0; i < NELEM(edits); i++) {
+        arp_seq_ui.row = edits[i].row;
+        if (i == 4) arp_seq_ui.amount = 0;
+        seed = (arp_seq_ui.seed + 0x9e3779b9u) | 1u;
+        turn(edits[i].knob, 1);
+        ok = arp_seq_generate(t, source, a, arp_seq_mode(), seed);
+        memcpy(b, a, sizeof b);
+        arp_seq_mutate(a, 64, arp_seq_ui.amount, &seed);
+        bad += check(edits[i].label, ok && arp_seq_valid() && arp_seq_ui.seed == seed &&
+                     !memcmp(a, eu_from, sizeof a) && !memcmp(source, t->step, sizeof source) &&
+                     (!arp_seq_ui.amount || memcmp(a, b, sizeof a)));
+    }
+    arp_seq_ui.row = 1;
+    while (t->p[P_AOCT] < 4) arp_seq_knob(2, 1);
+    seed = arp_seq_ui.seed;
+    arp_seq_knob(2, 1);
+    bad += check("turning beyond the OCTAVE limit does not reroll", arp_seq_valid() && seed == arp_seq_ui.seed);
+    arp_seq_knob(2,-1);
+    song.playing = 1;
+    memcpy(a,eu_from,sizeof a);
+    arp_seq_knob(2,-1);
+    arp_boundary(ARP_STEP);
+    bad += check("octave waits for a beat", arp_live.pending==ARP_BEAT && !memcmp(a,eu_from,sizeof a));
+    beat_n = 1;
+    beat_pos = beat_samples()-1;
+    events_block(CTL);
+    bad += check("beat publishes the new octave", !arp_live.pending && memcmp(a,eu_from,sizeof a));
+    arp_seq_ui.row=3;
+    arp_seq_knob(2,1);
+    bad += check("transpose waits for next step", arp_live.pending==ARP_STEP);
+    arp_boundary(ARP_STEP);
+    memcpy(a,eu_from,sizeof a);
+    arp_seq_knob(3,100);
+    arp_boundary(ARP_STEP);
+    ok=0;
+    for (i=0;i<64;i++) if (eu_from[i].n && step_ratchet(&eu_from[i])==2) ok++;
+    bad += check("repeat creates writable ratchets",ok && !memcmp(source,t->step,sizeof source));
+    arp_seq_ui.amount=100;
+    arp_seq_knob(1,1);
+    arp_seq_poll();
+    memcpy(a,arp_live.evolved,sizeof a);
+    arp_boundary(ARP_BAR);
+    bad += check("EVOLVE publishes the prepared variation and resets the countdown",
+                 arp_live.left==1 && !arp_live.ready && !memcmp(a,eu_from,sizeof a));
+    arp_seq_knob(1,-1);
+    key_down(17); frame(); fm1_ms+=610; frame(); key_up(17); frame();
+    bad += check("long black key stores audible notes without adding a pitch",
+                 (arp_live.occupied&1) && !arp_keys_count && !memcmp(a,arp_live.slot[0],sizeof a));
+    arp_seq_ui.row=0;
+    arp_seq_knob(3,1);
+    arp_boundary(ARP_BEAT);
+    bad += check("manual mutation waits for bar",arp_live.pending==ARP_BAR && !memcmp(a,eu_from,sizeof a));
+    beat_n = 3;
+    beat_pos = beat_samples()-1;
+    events_block(CTL);
+    memcpy(b,eu_from,sizeof b);
+    key_down(17); frame(); key_up(17); frame();
+    bad += check("tap queues a stored pattern for next bar", arp_live.pending==ARP_BAR &&
+                 !memcmp(arp_live.next,a,sizeof a) && memcmp(a,b,sizeof a));
+    arp_seq_close(1);
+    bad += check("apply captures audible notes, discards queued recall", !arp_live.pending && !memcmp(t->step,b,sizeof b));
+    song.playing = 0;
+    t->p[P_SLEN] = 8;
+    t->step[10] = (step_t){.time=ST_NOTE, .n=1, .note={71}};
+    arp_seq_refresh();
+    eu_from[10].note[0] = 33;
+    arp_seq_close(1);
+    bad += check("short snapshot capture preserves hidden steps",t->step[10].note[0]==71);
+    t->p[P_AHOLD]=1;
+    arp_seq_spice=arp_live.repeat=0;
+    arp_seq_poll();
+    key_down(7); key_down(9); frame();
+    key_up(7); key_up(9); frame();
+    arp_seq_knob(3,1);
+    memcpy(a,eu_from,sizeof a);
+    key_down(11); frame();
+    int offset=(int)kb_map(t,11)-(int)kb_map(t,7);
+    ok=0;
+    for (i=0;i<8;i++) if (a[i].n) {
+        if (eu_from[i].note[0]!=a[i].note[0]+offset) {ok=0;break;}
+        ok++;
+    }
+    bad += check("a new single key shifts the held mutation intact",ok && arp_keys_count==1);
+    key_up(11); frame();
+    arp_seq_off();
+    arp_seq_knob(1, -1);
+    bad += check("RATE changes leave OFF mode off", !arp_preview.active && !arp_seq_mode());
+    ui_power_on();
+    go_page(GR_ARPSEQ);
+    t=TSEL;
+    t->p[P_SDIV]=0;
+    t->p[P_ARATE]=11;
+    t->p[P_AMODE]=AM_UP;
+    t->p[P_APROB]=127;
+    t->p[P_AGATE]=96;
+    t->step[0]=(step_t){.time=ST_NOTE,.note={60},.n=1};
+    arp_pat[0].len=1;
+    arp_pat[0].st[0]=AS_STACC;
+    arp_seq_refresh();
+    unsigned period=beat_samples()/12;
+    bad += check("32T clock is independent of original quarter-note DIV",arp_live.div==11 && div_samples(arp_live.div)==period && t->p[P_SDIV]==0);
+    seq_fire(t,0,period,0);
+    bad += check("STACC plays a quarter gate during preview",t->seq_n && t->seq_off==(period*96/128)/4+1);
+    seq_release(t);
+    arp_seq_close(1);
+    uint8_t record[9];
+    step_t decoded={0};
+    bad += check("capture and project codec retain fast timing and short gate",
+        t->p[P_SDIV]==11 && step_put9(record,t->step) && step_get9(&decoded,record) &&
+        decoded.probability==STEP_STACC && step_chance(&decoded)==100);
+    arp_pat[0].st[0]=AS_ON;
+    t->p[P_SLEN]=64;
+    arp_seq_spice=100;
+    arp_seq_generate(t,t->step,a,AM_UP,125);
+    ok=0;
+    for (i=0;i<64;i++) ok += a[i].n && a[i].probability==STEP_STACC;
+    bad += check("high SPICE adds short gates without a STACC step",ok>0);
+    arp_seq_spice=0;
+    t->p[P_APROB]=0;
+    ok=1;
+    for(unsigned m=1;m<=AM_CHORD+9;m++){
+        ok &= arp_seq_generate(t,t->step,a,m,13);
+        for (i=0;i<(unsigned)t->p[P_SLEN];i++) ok &= !a[i].n;
+    }
+    bad += check("zero chance silences every profile",ok);
+    ui_power_on();
+    go_page(GR_ARPSEQ);
+    t=TSEL;
+    t->p[P_ARATE]=2;
+    t->p[P_AOCT]=1;
+    t->p[P_APROB]=127;
+    arp_seq_ui.row=0;
+    arp_seq_ui.amount=0;
+    arp_live.transpose[song.sel]=0;
+    turn(EN_K1,1);
+    song.g[G_ROUTE]=1;
+    midi_event(0x90,0,65,100);
+    frame();
+    events_block(CTL);
+    bad += check("routed MIDI plays the stopped preview",arp_seq_valid() &&
+                 arp_live.started && eu_from[0].note[0]==65 && t->arp_note==66);
+    arp_seq_ui.row=3;
+    arp_seq_knob(2,2);
+    bad += check("MIDI pitch follows the same transpose control",eu_from[0].note[0]==67);
+    arp_seq_knob(2,-2);
+    midi_event(0x80,0,65,0);
+    frame();
+    bad += check("MIDI release respects HOLD",arp_keys_count==1 && arp_live.audition);
+    arp_seq_ui.row=2;
+    turn(EN_K3,-1);
+    events_block(CTL);
+    frame();
+    bad += check("disabling HOLD releases the MIDI preview",!arp_keys_count && !t->arp_note);
+    turn(EN_K3,1);
+    key_down(7); key_down(9); frame();
+    key_up(7); key_up(9); frame();
+    key_down(11); frame();
+    key_up(11); frame();
+    unsigned low = eu_from[0].note[0], high = eu_from[1].note[0];
+    arp_seq_ui.row=1;
+    turn(EN_K1,1);
+    bad += check("SPICE preserves both tones of a transposed chord",
+                 high>low && eu_from[0].note[0]==low && eu_from[1].note[0]==high);
+    key_down(17); frame(); fm1_ms+=610; frame(); key_up(17); frame();
+    unsigned stored_div = arp_live.div;
+    turn(EN_K2,1);
+    ok = arp_live.div!=stored_div;
+    key_down(17); frame(); key_up(17); frame();
+    ok &= t->p[P_ARATE]==stored_div && arp_live.div==stored_div;
+    turn(EN_K1,1);
+    bad += check("snapshot restores displayed RATE and subsequent edit timing",ok &&
+                 t->p[P_ARATE]==stored_div && arp_live.div==stored_div);
+    key_down(7); frame(); events_block(CTL);
+    memcpy(a,eu_from,sizeof a);
+    press(B_OCTUP); frame(); events_block(CTL);
+    ok = !arp_preview.active && !t->arp_note && !memcmp(a,t->step,sizeof a);
+    key_up(7); frame(); events_block(CTL);
+    bad += check("OCT+ consumes held chord without reopening on release",
+                 ok && !arp_preview.active && !t->arp_note && !arp_keys_count);
+    key_down(9); frame(); events_block(CTL);
+    bad += check("fresh key after OCT+ starts another preview",arp_seq_valid() && t->arp_note);
+    key_up(9); frame();
+    transport_req=1;
+    events_block(CTL);
+    midi_event(0x90,0,61,100);
+    frame();
+    ok = song.playing && arp_live.pending==ARP_STEP;
+    t->seq_pos=div_samples(arp_live.div)-1;
+    events_block(CTL);
+    bad += check("MIDI while running replaces the phrase on the next step without doubling",
+                 ok && !arp_live.pending && !t->arp_note && t->seq_n==1 && t->seq_notes[0]==61);
+    midi_event(0x80,0,61,0);
+    seq_stop();
+    arp_seq_off();
     return bad ? 1 : 0;
 }

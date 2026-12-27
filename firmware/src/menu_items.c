@@ -19,19 +19,28 @@
 #define MI_SERIAL_NAME
 #define MI_SERIAL_TAB
 #endif
+#if UNDERTOW_USB_HOST
+#define MI_HOST_ID MI_USB_HOST,
+#define MI_HOST_NAME "USB MODE",
+#define MI_HOST_TAB MTAB_MIDI,
+#else
+#define MI_HOST_ID
+#define MI_HOST_NAME
+#define MI_HOST_TAB
+#endif
 #if BOARD_SMK37
 /* (SMK-37 Pro, SMK37_UX.md) KEY VELOCITY in CONTROL (question 8); no LEDS row (button LEDs A: on or off only): MI_LEDS
  * past MI_COUNT, so its setting stays and no tab shows it */
 enum { MI_PHEAD, MI_LARGE, MI_ANIM, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED, MI_PREVIEW,
        MI_RETURN, MI_KEEPS, MI_KVEL, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
+       MI_LCLEAR, MI_HOST_ID MI_SERIAL_IN MI_RESTORE, MI_CPU, MI_PANEL, MI_RESET, MI_ABOUT, MI_PROJECTS, MI_DIAG, MI_COUNT, MI_COLOR, MI_LEDS MI_SERIAL_OUT };
 static const char *const KVEL_N[SMK_KV_N] = {"DYNAMIC", "SOFT", "HARD", "FIXED 64", "FIXED 100", "FIXED 127"};
 #else
 enum { MI_LARGE, MI_ANIM, MI_SCROFF, MI_HINTS, MI_HOLD, MI_ACCEL, MI_BPMLOCK, MI_SCLLED,
        MI_PREVIEW, MI_RETURN, MI_KEEPS, MI_LOWCUT, MI_USB, MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE, MI_SYNC, MI_PPQN, MI_SYNCINV, MI_CLOCK, MI_CLKOUT, MI_ROUTE,
        MI_AUTOCH, MI_TCH1, MI_TCH2, MI_TCH3, MI_TCH4, MI_TCH5, MI_TCH6, MI_NOTES, MI_CCOUT, MI_THRU, MI_REMOTE, MI_LEARN,
-       MI_LCLEAR, MI_SERIAL_IN MI_RESTORE, MI_PANEL, MI_RESET, MI_ABOUT, MI_DIAG, MI_COUNT, MI_COLOR, MI_CPU, MI_PROJECTS, MI_LEDS, MI_PHEAD MI_SERIAL_OUT };
+       MI_LCLEAR, MI_HOST_ID MI_SERIAL_IN MI_RESTORE, MI_PANEL, MI_RESET, MI_ABOUT, MI_DIAG, MI_COUNT, MI_COLOR, MI_CPU, MI_PROJECTS, MI_LEDS, MI_PHEAD MI_SERIAL_OUT };
 #endif   /* ((Undertow U4, A3) HINTS; RESET SETTINGS, a row with no value: its dialog) */   /* ((Undertow U3, R8, R2) CLOCK, MIDI IN, TUNE: the unit's, GLOBAL's and SYSTEM's before; CPU: read) */   /* (1.1: the metronome's rows in
                                                                                              * AUDIO; 1.2: RESTORE LAST in SYSTEM, SCALE LEDS
                                                                                              * in CONTROL) */
@@ -56,7 +65,7 @@ static const char *const MI_NAME[
                                               "SYNC OUT", "SYNC PPQN", "SYNC INVERT",
                                               "CLOCK", "CLOCK OUT", "MIDI IN", "AUTO CHANNEL",
                                               "T1 CHANNEL", "T2 CHANNEL", "T3 CHANNEL", "T4 CHANNEL", "T5 CHANNEL", "T6 CHANNEL",
-                                              "NOTES OUT", "CC OUT", "THRU", "REMOTE", "MIDI LEARN", "LEARN CLEAR",
+                                              "NOTES OUT", "CC OUT", "THRU", "REMOTE", "MIDI LEARN", "LEARN CLEAR", MI_HOST_NAME
                                               MI_SERIAL_NAME "RESTORE LAST",
 #if BOARD_SMK37
                                               "CPU",
@@ -102,12 +111,12 @@ static const uint8_t MI_TAB[NELEM(MI_NAME)] = {
     MTAB_AUDIO,                                                             /* (Undertow U3) TUNE */
     MTAB_AUDIO, MTAB_AUDIO, MTAB_AUDIO,                                     /* SYNC OUT, SYNC PPQN, SYNC INVERT
                                                                              * (sync_out.c; AUDIO's nine scroll) */
-    MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,                             /* (Undertow U3) CLOCK, ((2.2) CLOCK OUT), MIDI
+    MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,                 /* (Undertow U3) CLOCK, ((2.2) CLOCK OUT), MIDI
                                                                              * IN ((1.3) from CONTROL), ((2.2) AUTO
                                                                              * CHANNEL) */
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,       /* (1.3) T1..T6 CHANNEL */
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,                             /* (2.2) NOTES OUT, CC OUT, THRU, REMOTE */
-    MTAB_MIDI, MTAB_MIDI,                                                   /* (1.3) MIDI LEARN, LEARN CLEAR */
+    MTAB_MIDI, MTAB_MIDI, MI_HOST_TAB                                      /* (1.3) MIDI LEARN, LEARN CLEAR */
     MI_SERIAL_TAB MTAB_SYSTEM,                                            /* USB SERIAL, RESTORE LAST */
 #if BOARD_SMK37
     MTAB_SYSTEM,                                                          /* CPU */
@@ -140,7 +149,12 @@ static uint32_t mtab_rows(uint32_t t)                  /* .. and how many it has
 }
 /* a row OCT+ acts on, with no value to step: CALIBRATION, RESET SETTINGS, ABOUT; (1.3) MIDI LEARN (on, the MENU closed;
  * midi_learn.c), LEARN CLEAR */
-static int menu_act(uint32_t row) { return row >= MI_VALUES || row == MI_LEARN || row == MI_LCLEAR; }
+static int menu_act(uint32_t row) { return row >= MI_VALUES || row == MI_LEARN || row == MI_LCLEAR
+#if UNDERTOW_USB_HOST
+    || row == MI_USB_HOST
+#endif
+    ;
+}
 #define MI_TCH(row) ((row) >= MI_TCH1 && (row) <= MI_TCH6)   /* (1.3) T1..T6 CHANNEL: 0..15, seq.c trk_midi_ch */
 /* the two-valued rows: a bit of ui_prefs (PREF_REC: of ui_rec_prefs, ui.c PREF_SCALE_LEDS) and its names (bit clear =
  * the default, bit set). A step up (a knob right,
@@ -261,6 +275,9 @@ static uint32_t menu_get(uint32_t row)
     case MI_SCROFF: return scr_get();
     case MI_CLICK: case MI_CLKLVL: case MI_COUNTIN: return rp_get(row - MI_CLICK);
     case MI_CLOCK: return (uint32_t)song.g[G_CLOCK] % NELEM(N_CLOCK);
+#if UNDERTOW_USB_HOST
+    case MI_USB_HOST: return !usb_host_active() ? 0 : usb_host_connected() ? 2 : uh.tried && !uh.hub_addr ? 3 : 1;
+#endif
     case MI_ROUTE: return song.g[G_ROUTE] != 0;
     case MI_TCH1: case MI_TCH2: case MI_TCH3: case MI_TCH4: case MI_TCH5: case MI_TCH6:   /* ((2.2) OFF, CH 1..16, then */
         return trk_moff(row - MI_TCH1) ? 0u : 1u + trk_midi_ch(row - MI_TCH1) + 16u * trk_ext(row - MI_TCH1);   /* EXT */
@@ -321,6 +338,12 @@ static const char *menu_vname(uint32_t row, uint32_t v)
         return "DIM HI";
 #endif
     case MI_CLOCK: return N_CLOCK[v % NELEM(N_CLOCK)];
+#if UNDERTOW_USB_HOST
+    case MI_USB_HOST: {
+        static const char *const status[] = {"DEVICE", "WAITING", "CONNECTED", "UNSUPPORTED"};
+        return status[v & 3u];
+    }
+#endif
     case MI_ROUTE:                                     /* ((1.3) CH1-6 with a track set elsewhere: TRACK) */
         if (!(v & 1u) && ((ui_mch(0) | ui_mch(1) | ui_mch(2) | ui_mch(3) | ui_mch(4) | ui_mch(5)) & 15u))
             return "TRACK";
@@ -477,6 +500,9 @@ static void settings_reset(void)
     menu_put(MI_LOWCUT, 0);
     menu_put(MI_SCROFF, 3);                            /* (30 MIN) */
     menu_put(MI_CLOCK, 0);
+#if UNDERTOW_USB_HOST
+    undertow_host_setting = 0;
+#endif
     menu_put(MI_ROUTE, 0);
     for (i = 0; i < NTRK; i++)                         /* ((1.3) T1..T6 on channels 1..6; nothing learned) */
         menu_put(MI_TCH1 + i, i + 1u);

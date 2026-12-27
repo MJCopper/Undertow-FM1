@@ -78,8 +78,8 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     if (!rc && op == 1u) {
         uint32_t off = a[3] | (uint32_t)a[4] << 7, len = epf_size(kind);
         if (epf.writing || off >= len) rc = 1;
-        else rc = kind == 4u ? (usr_nz[0] ? 0 : 2) : epf_read(kind, id);
-        const uint8_t *image = kind == 4u ? smp_user_xip(0) : ED_BK_RAW;
+        else rc = epf_read(kind, id);
+        const uint8_t *image = ED_BK_RAW;
         ed_b(op); ed_b(rc); ed_b(kind); ed_b(id); ed_b(a[3]); ed_b(a[4]);
         if (!rc) { ed_v((int32_t)len - 8192); ed_bk_u32(st_crc32(image, len)); ed_bk_pack(image + off, len - off > 256u ? 256u : len - off); }
         return;
@@ -87,17 +87,15 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     if (!rc && op == 2u) {
         uint32_t len = a[3] | (uint32_t)a[4] << 7;
         if (epf.writing || len != epf_size(kind)) rc = 1;
-        else if (kind == 4u && (usr_nz[0] || ed_smp_erase(0, 0))) rc = 4;
         else { epf.writing = 1; epf.kind = (uint8_t)kind; epf.id = (uint8_t)id; epf.length = len; epf.crc = ed_bk_r32(a + 5); epf.pos = 0; }
     }
     if (!rc && (op == 3u || op == 4u || op == 7u)) {
         if (!epf.writing || kind != epf.kind || id != epf.id) rc = 5;
         else if (op == 3u) {
-            uint32_t off = a[3] | (uint32_t)a[4] << 7, len = ed_unpack7(a + 5, n - 5u, ed_smp_buf, 256u);
+            uint32_t off = a[3] | (uint32_t)a[4] << 7, len = ed_unpack7(a + 5, n - 5u, ed_transfer_buf, 256u);
             if (!len || off != epf.pos || len > epf.length - epf.pos) rc = 1;
             else {
-                if (kind == 4u) rc = ed_smp_image_write(epf.pos, ed_smp_buf, len);
-                else memcpy(ED_BK_RAW + epf.pos, ed_smp_buf, len);
+                memcpy(ED_BK_RAW + epf.pos, ed_transfer_buf, len);
                 if (!rc) epf.pos += len;
             }
         } else {
@@ -111,7 +109,7 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     ed_b(op); ed_b(rc);
     if (rc || op) return;
     ed_b(1); ed_b(P_COUNT & 127u); ed_b(P_COUNT >> 7); ed_b(P_E0 & 127u); ed_b(P_E0 >> 7);
-    ed_b(SID_COUNT & 127u); ed_b(SID_COUNT >> 7); ed_b(SMP_NSETS); ed_b(SMP_SHOWN);
+    ed_b(SID_COUNT & 127u); ed_b(SID_COUNT >> 7); ed_b(RS_NSETS); ed_b(0);
     ed_bk_u32(epf_signature());
     for (uint32_t k = 0; k < NTRK; k++) {
         ed_b(lists.cur[k] % NENT);
@@ -120,5 +118,5 @@ static void epf_handle(const uint8_t *a, uint32_t n)
     for (uint32_t k = 0; k < NPAT; k++) ed_b(pool_used(k) ? 1u : pool_refs(k) ? 2u : 0u);
     uint32_t refs = epf_user_refs();
     for (uint32_t k = 0; k < UP_SLOTS; k++) ed_b(up_used(k) ? 1u : (refs >> k) & 1u ? 2u : 0u);
-    ed_b(PS_ENABLED?1u:0u); ed_b(UNDERTOW_USER_SAMPLES && usr_nz[0] ? 1u : 0u);
+    ed_b(PS_ENABLED?1u:0u); ed_b(0);
 }

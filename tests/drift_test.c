@@ -30,7 +30,7 @@ static int test_quarter(void)
     for (b = 40; b <= 240u; b++) {
         uint32_t q = bpm_quarter(b), x = (uint32_t)FS * 60u, e = q * b > x ? q * b - x : x - q * b;
         song.g[G_BPM] = (int16_t)b;
-        bad += q % 24u != 0 || beat_samples() != q;
+        bad += q != ((x + b * 12u) / (b * 24u)) * 24u || beat_samples() != q;
         e = (e + b - 1u) / b;                           /* |q - FS 60 / b|, samples (rounded up) */
         worst = e > worst ? e : worst;
         for (d = 0; d < 6u; d++)

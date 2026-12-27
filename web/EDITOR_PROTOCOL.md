@@ -1,10 +1,7 @@
 > Undertow is now the only theme. UI_SET theme selection and COLORS return unsupported;
 > UI_PALETTES reports only UNDERTOW. Old saved palettes and custom colors normalize to Undertow.
 > MENU theme ID 0 is retired; other exported setting IDs keep their meanings.
-> FM-1 user-sample upload, playback and restore are disabled; the former 16 KiB bank is used
-> for pattern storage. Built-in SAMPLE and GRAIN remain available. SMK-37 retains its separate
-> user-sample bank.
-> Slice editing and per-zone sample effect mixing remain unavailable. Command 89 is reserved.
+> Slots 4 and 8 are SYNTH R and SYNTH C. Commands 11–15, 81 and 89 are reserved.
 > See [storage](../docs/shared-storage.md).
 
 # Undertow editor protocol (SysEx over USB-MIDI)
@@ -16,7 +13,7 @@ flash writes and live pushes (16-26, 32) have host coverage; that does not estab
 their hardware behavior. The step chance byte, motion (64) and the full backup (65-67) have host
 coverage only (`tests/editor_test.c`, `tests/backup_test.c`, `web/test_backup.mjs`).
 
-**v3 (four tracks; Undertow phase 6: six, T5 and T6 light):** the device has NTRK tracks (`INFO`), each a synth part (since 1.0; before it, track 4
+**v3 (four tracks; Undertow phase 6: six):** the device has NTRK tracks (`INFO`), each a synth part (since 1.0; before it, track 4
 was a GM drum track: see "Track 4 since 1.0" below). One
 of them is *selected* (ALGORITHM on the device, or `TRACK`). Every v1 / v2 command acts on the
 selected track (its parameters, engine, preset, steps, the user presets it stores or loads); `TRACK`,
@@ -49,12 +46,7 @@ goes back after it. `MOTION` (64) gets ops 5..7 (set a lock, clear a step's lock
 query and ops 1..4 reply byte for byte as before (see "Parameter locks" below). A lock takes no new bytes in a
 project (bit 7 of a motion record's id); 1.1 projects are FUN9 for the DRUM lane levels below.
 
-**Light tracks (Undertow phase 6, INFO `54 01 tracks e0 e1 e2`):** `tracks` has a bit per track that can't play some
-engines (T5 and T6: `30`); `e0 | e1 << 7 | e2 << 14` has a bit per engine those tracks can't play (GRAIN and PHYS).
-The device refuses one there: `SET` G_ENGSEL and `PRESET` leave the sound as it is (the reply gives the engine it
-has), `UP_LOAD` of a user sound on one replies rc 1; the device's header says why (PHYS: T1-T4 ONLY). An editor
-greys them for those tracks. NTRK is 6; `TRACK`, `TRACK_*` and `MOTION` reach tracks 0..5 (a seventh gets no reply).
-Firmware without the tag has no light tracks.
+**Track restrictions** (INFO `54 01 tracks e0 e1 e2`) use zero masks on current firmware. All six tracks support every engine. Earlier firmware can report a track mask and a 21-bit engine exclusion mask.
 
 **Wide ids (Undertow 1.3, INFO `49 01 c0 c1 e0 e1`):** P_COUNT passed 127 (135: LFO SYNC, TRIG, POLARITY; SPREAD; the
 INSERT's TYPE, A, B, C, MIX; ENV SYNC, all just before P_E0, which is now 127). A SysEx byte holds 7 bits, so:
@@ -120,7 +112,7 @@ watches (v2, `WATCH`), the device also sends push frames (cmds 23, 24, 26) at an
 | string | ASCII bytes, ended by a 0 byte |
 | scope | 0 = parameter of the selected track (`P_*`, 0..P_COUNT−1); 1 = global parameter (`G_*`, 0..G_COUNT−1) |
 | track | 0..NTRK−1: tracks 1..NTRK (synth parts; `INFO`'s NTRK: 4, Undertow phase 6 six) |
-| engine byte | 0..NENGINES−1 (firmware before 1.0: NENGINES = its drum track, no engine). The numbers are fixed, new engines are appended: 0 ANALOG, 1 reserved (DIGITAL before 1.0: see below), 2 PHASE, 3 LOFI, 4 SAMPLE, 5 VOICE, 6 TRIO, 7 WHEEL, 8 GRAIN, 9 PHYS, 10 DRUM, 11 NOISE, 12 FM6, 13 SLICE, (Undertow phase 7) 14 DRUM-X (NENGINES 15, Undertow and Undertow before: 14; a build with `UNDERTOW_SLICE=0` keeps 13 reserved). The device and the editor list them in another order (ANALOG FM6 PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS NOISE SLICE DRUM DRUM-X: `ENGINE_ORDER`); the numbers stay. Engine NENGINES (15 now) still names a user slot in the favourites messages |
+| engine byte | 0..NENGINES−1 (firmware before 1.0: NENGINES = its drum track, no engine). The numbers are fixed, new engines are appended: 0 ANALOG, 1 reserved (DIGITAL before 1.0: see below), 2 PHASE, 3 LOFI, 4 SYNTH R, 5 VOICE, 6 TRIO, 7 WHEEL, 8 SYNTH C, 9 PHYS, 10 DRUM, 11 NOISE, 12 FM6, 13 SLICE, (Undertow phase 7) 14 DRUM-X (NENGINES 15, Undertow and Undertow before: 14; a build with `UNDERTOW_SLICE=0` keeps 13 reserved). The device and the editor list them in another order (ANALOG FM6 PHASE LOFI SYNTH R VOICE TRIO WHEEL SYNTH C PHYS NOISE SLICE DRUM DRUM-X: `ENGINE_ORDER`); the numbers stay. Engine NENGINES (15 now) still names a user slot in the favourites messages |
 
 The engine parameters are `P_E0..P_E7`: P_COUNT−8 .. P_COUNT−1 (117..124 since Undertow phase 9), and `INFO` gives `P_E0`.
 Their meaning, range and names depend on the current engine, so re-read `DESC` for them
@@ -188,7 +180,7 @@ global `G_CLOCK` (id 2, label "CLK") 3 (INT, USB, TRS). `G_MIDI` (id 12) is an e
 `DESC` names it like the value it now plays (an alias), the device never holds it (a `SET` of it lands on that value
 and the reply says so) and its knob steps over it. Of a repeated name, the original is the first value when that has
 the name, else the last one with it; an editor should list only the originals and show an alias by its name when
-it ever sees one. Today: SAMPLE SET and GRAIN SRC 1 and 4 (once TRANH, PERC) = 0 PIANO; DRUM KIT (engine 10, E1)
+it ever sees one. Today: SYNTH R SET and SYNTH C SRC 1 and 4 (once TRANH, PERC) = 0 PIANO; DRUM KIT (engine 10, E1)
 1, 2, 3 (once HAND, CYM, H+CYM; 1.0.5) = 6 (66), 5 (10), 8 (77): its names are STD 66 10 77 80 10 66 55 77, the
 device's knob steps STD 80 10 66 55 77. An editor of before 1.0.5 (first of a name = original) offers 66 10 77
 at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device answers with 6 5 8.
@@ -197,7 +189,7 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
-| 1 INFO | — | version string, NENGINES, P_COUNT, G_COUNT, NSTEP, P_E0, then NENGINES engine-name strings, then (v3) NTRK (4; Undertow phase 6: 6), then (v6) CHAIN_ROWS (16), then the tagged blocks `55 01 uiCaps`, `4D 01 64 01`, `42 01 3`, `46 01 nfactory nbank`, `53 01 3`, (1.0.3) `50 01 3` and (1.0.4) `4E 01 count` (MENU settings; 12, 1.1: 15, 1.2: 17, 1.1.5: 18, Undertow U2: 16) and (1.0.5) `52 01 4` (ratchet) and (1.1) `4C 01 1` (parameter locks) and (Undertow phase 6) `54 01 tracks e0 e1 e2` (light tracks) (below) and (Undertow W1) `43 01 count` (a step's FLAM, COND, NUDGE; count: the trig conditions) and (Undertow W3) `4B 01 8` (the DRUM-X kit, below) and (Undertow W3) `57 01 caps` (bit 0 TRANSPORT, bit 1 PROJ_NAME, bit 2 POOL, bit 3 LIST, bit 4 PERFORM, (#21) bit 5 SMP_MIX, (2.0) bit 6 a step's ties, below) and (Undertow 1.3) `49 01 c0 c1 e0 e1` (wide ids: P_COUNT and P_E0, above) and (2.0) `58 01 caps` (bit 0: LIST2, NEW, COPY+, CHAIN, SONG ONCE, the pool's EMPTY and CLEAR UNUSED; (#30) bit 1: the entries' sounds, LIST2's op 9 and its reply's sound bytes; "Pool, lists, PERFORM" below) and (Undertow Studio) `59 01 caps` (the cast, below) and (custom) `41 01 16` (85 ARP: a track's ARP STEP, below; 83 before Undertow 2.7 took 83 and 84) and (custom) `44 01 3` (DRUM's lane view: bit 0 HIT, bit 1 LANE and LANE_PK, below); older firmware ends earlier |
+| 1 INFO | — | version string, NENGINES, P_COUNT, G_COUNT, NSTEP, P_E0, then NENGINES engine-name strings, then (v3) NTRK (4; Undertow phase 6: 6), then (v6) CHAIN_ROWS (16), then the tagged blocks `55 01 uiCaps`, `4D 01 64 01`, `42 01 3`, `46 01 nfactory nbank`, `53 01 3`, (1.0.3) `50 01 3` and (1.0.4) `4E 01 count` (MENU settings; 12, 1.1: 15, 1.2: 17, 1.1.5: 18, Undertow U2: 16) and (1.0.5) `52 01 4` (ratchet) and (1.1) `4C 01 1` (parameter locks) and (Undertow phase 6) `54 01 tracks e0 e1 e2` (light tracks) (below) and (Undertow W1) `43 01 count` (a step's FLAM, COND, NUDGE; count: the trig conditions) and (Undertow W3) `4B 01 8` (the DRUM-X kit, below) and (Undertow W3) `57 01 caps` (bit 0 TRANSPORT, bit 1 PROJ_NAME, bit 2 POOL, bit 3 LIST, bit 4 PERFORM, (#21) bit 5 reserved, (2.0) bit 6 a step's ties, below) and (Undertow 1.3) `49 01 c0 c1 e0 e1` (wide ids: P_COUNT and P_E0, above) and (2.0) `58 01 caps` (bit 0: LIST2, NEW, COPY+, CHAIN, SONG ONCE, the pool's EMPTY and CLEAR UNUSED; (#30) bit 1: the entries' sounds, LIST2's op 9 and its reply's sound bytes; "Pool, lists, PERFORM" below) and (Undertow Studio) `59 01 caps` (the cast, below) and (custom) `41 01 16` (85 ARP: a track's ARP STEP, below; 83 before Undertow 2.7 took 83 and 84) and (custom) `44 01 3` (DRUM's lane view: bit 0 HIT, bit 1 LANE and LANE_PK, below); older firmware ends earlier |
 | 2 GET | scope, id | scope, id, v14 |
 | 3 SET | scope, id, v14 | scope, id, v14 (the value after clamping). Setting global `G_ENGSEL` (id from DESC label "ENG") changes the engine: its defaults, then its first preset (as on the device) |
 | 4 DUMP | — | engine, preset, then P_COUNT × v14 (the selected track), then G_COUNT × v14 (globals) |
@@ -207,11 +199,6 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 | 8 PRESET | engine, preset | engine, preset (applies the preset's sound to the selected track and sends; the steps and the track's own parameters stay, see "Sound loads and undo"). For another track, select it with `TRACK` first |
 | 9 PROJECT | op (0 load, 1 save, 2 query), slot 0..19 on FM-1 (0..3 on SMK) | op, slot, used (1/0). Save writes flash: allow ~2 s; it stops the transport first (see "Saves while playing") |
 | 10 NAMES | engine | engine, count, count preset-name strings, then the two edit-page titles. (custom) A count of 127 or more is sent as 127, then the count in two 7-bit bytes (low first, + 8192, as a 14-bit value); the reply can be ~2.4 KB (FMINI's 192 names) |
-| 11 SMP_BEGIN | slot 0..2 | slot, rc (0 ok). Erases the slot's header sector: the slot is empty from now on |
-| 12 SMP_WRITE | slot, offset (3 × 7 bit, LSB first), pack7 data (≤ 256 bytes) | slot, offset, rc: 0 ok, 1 arguments, 2 erase, 3 write, 4 slot in use (send SMP_BEGIN first). Offset ≥ 512 and a multiple of 256; writes go in increasing order (a write at a 4 KiB boundary erases that sector) |
-| 13 SMP_END | slot, pack7 header (480 bytes) | slot, rc: 0 ok, 1 size, 2 header, 3 data CRC, 4 flash, 5 zones |
-| 14 SMP_ERASE | slot | slot, rc (erases the whole slot, ~1 s) |
-| 15 SMP_INFO | — | slots, slot KiB, then per slot: zone count (0 = empty), name string, data KiB |
 | 16 UP_LIST | start, count (1..16) | start, count, total slots, then per slot: used (0/1), engine, name string ("" if unused) |
 | 17 UP_GET | slot | slot, used, engine, name, P_COUNT × v14, 16 × (note, flags), then (v5) kind (0 a note pattern, 1 a drum grid) and for kind 1 16 × hi ((Undertow 2.0) a version 6 record: 16 rests, kind 0) |
 | 18 UP_PUT | slot, engine, name, P_COUNT × v14, 16 × (note, flags) [, kind 0 or 1, 16 × hi (v5)] | slot, rc (0 ok, 1 args, 2 flash). Writes flash: allow 1 s. (Undertow 2.0) Stored as version 6: the sound, its pattern not kept |
@@ -243,14 +230,12 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 | 66 BACKUP_GET | id, offset u32, count lo, count hi (≤ 256) | id, rc, offset u32, count lo, count hi, pack7 data |
 | 67 BACKUP_PUT | op 0 begin: 0, id, size u32, crc u32; op 1 data: 1, id, offset u32, pack7 data; op 2 commit: 2, id; op 3 abort: 3, id | op, id, rc |
 
-FM-1 sample commands use the relocated 16 KiB USR1 slot. Other sample slots are unavailable.
 
 **pack7:** groups of up to 7 bytes, each preceded by one byte holding their top bits
 (bit j = bit 7 of byte j). A mask must have at least one following data byte;
 unused mask bits in the last group must be zero. Oversized or incomplete transfers
 are rejected.
 
-Per-sample mix/slice editing remains unavailable.
 
 `fmt` values (`firmware/src/core.h`):
 
@@ -287,13 +272,13 @@ numbered 0..31 (the device shows U01..U32).
   10; E1..E8 {MODEL, TUNE, TONE, DECY, SNAP, ACC, KICK 0..127, PERC 0..127} become {KIT = PERC / 32, TUNE,
   TONE, DECY, SNAP, ACC, KICK 0 PUNCH / 1 ROUND (old ≥ 64), DRV 0}), and `UP_GET` / `UP_LIST` give it so.
   Projects do the same. PHYS's MODEL is 0..3 (MODAL STRNG MEMB SYMP) now.
-- **SAMPLE SET 4** was PERC, the General MIDI drum kit, until 1.0.2. A record of SAMPLE (engine 4) with E1 (SET)
+- **SYNTH R SET 4** was PERC, the General MIDI drum kit, until 1.0.2. A record of SYNTH R (engine 4) with E1 (SET)
   = 4, stored then or sent by `UP_PUT`, is the DRUM engine with its default kit: the device rewrites it (engine 10,
   E1..E8 = DRUM KIT's {0, 64, 70, 64, 64, 100, 0, 0}, the other values and the pattern as they were). Projects
   and `PRESET` 4 / 4 do the same (a project's track keeps its steps). SET 4 itself stays (`DESC` names it "PIANO":
   an alias, as SET 1; a `SET` of 4 lands on 0). FM-1 offers no user source; SMK-37 retains USR1 as source 5.
   (Undertow 2.0) Both rewrites are the converter's (web/conv): 2.0 stores neither kind (a record by `UP_PUT` stays as it is
-  sent), and `PRESET` 4 / 4 loads SAMPLE's PIANO.
+  sent), and `PRESET` 4 / 4 loads SYNTH R's PIANO.
 - **DRUM KIT 1..3** were HAND, CYM and H+CYM until 1.0.4 (STD with a conga / claves, a cymbal, both). Since 1.0.5
   they play the VA kits 66, 10 and 77, and a record holding one loads as that kit: `UP_GET` / `UP_LOAD` give KIT 6, 5
   or 8 (the record itself is not rewritten). Projects, motion events and `SET` do the same.
@@ -423,7 +408,7 @@ grid lives in the steps themselves, so every engine has it:
   others. Presets and user presets change a part's sound but keep its `P_LEVEL`, `P_PAN`, `P_MUTE`.
 - Projects (`PROJECT`) save and load every track, the selection, the song chain and the motion (FUN7;
   FUN5 added the drum grid, FUN6 the chain). Formats 6..1 are converted; a format 1 project loads into track 1. A project saved before
-  1.0 loads its drum track as track 4 with DRUM's kit (SAMPLE PERC until 1.0.2), its steps kept.
+  1.0 loads its drum track as track 4 with DRUM's kit (SYNTH R PERC until 1.0.2), its steps kept.
 - **Undertow (phase 5):** a track's steps and motion are the pattern it is on (SKF2 below). The editor's writes to them
   are kept as any edit on the device: written at its next quiet stop, or by a `PROJECT` save or load, which write
   the tracks' patterns first (the pool full: the device says PATTERNS FULL and saves nothing, a failed save as
@@ -450,10 +435,10 @@ grid lives in the steps themselves, so every engine has it:
   for every request, keep-alive `PING` included. The device holds one incoming SysEx frame until the main
   loop has answered it; a frame that arrives before then is dropped whole (no reply). A frame is never
   taken in part: USB delivers every packet (acknowledged, retried), and a dropped frame leaves nothing.
-  Any frame size up to the largest request (a 256-byte `BACKUP_PUT` / `SMP_WRITE` piece: 306 bytes on the
+  Any frame size up to the largest request (a 256-byte `BACKUP_PUT` piece: 306 bytes on the
   wire, 640 bytes of buffer) is safe at full speed; pacing between bytes is not needed. With a second
   request in flight (pipelined, or a keep-alive from another thread) the second is lost: no reply, and a
-  following `BACKUP_PUT` / `SMP_WRITE` piece is then refused (rc 1, the offset). Measured on an FM-1 with
+  following `BACKUP_PUT` piece is then refused (rc 1, the offset). Measured on an FM-1 with
   1.0 over USB: 256-byte pieces one at a time, the next sent from the reply callback, 560 of 560 taken
   (about 10 ms each); with the next piece sent before the reply, every second piece was dropped.
 - **Following the device.** With v2 firmware, `WATCH` and `PING` (above). Older firmware pushes
@@ -496,16 +481,11 @@ grid lives in the steps themselves, so every engine has it:
   copy.
 - **Saves while playing.** A flash erase silences the audio and stalls the sequencer for a moment. The
   device refuses its own saves while the transport plays ("STOP TO SAVE"); `PROJECT` save, `UP_PUT`,
-  `UP_STORE`, `UP_ERASE`, `BACKUP_LIST`, `BACKUP_PUT` and sample BEGIN / WRITE / END / ERASE from the editor stop the transport
+  `UP_STORE`, `UP_ERASE`, `BACKUP_LIST`, `BACKUP_PUT` from the editor stop the transport
   first (`BACKUP_GET` does not: it answers rc 3 while the transport runs). If it does not stop within 100 ms, no flash operation starts: user-preset commands
-  return rc 2, sample commands a nonzero rc, backup commands rc 3. PROJECT retains its existing reply shape
+  return rc 2, backup commands rc 3. PROJECT retains its existing reply shape
   (op, slot, used); a failed PROJECT save gets no reply, allowing the editor to report
-  a timeout instead of confirming the previous used slot. The previous slot is kept.
   A pending PLAY or SONG start also prevents a device save.
-- **Published samples.** SMP_END repeated with an identical committed header succeeds without
-  another write or zone scan. A different header is rejected (rc 2) until SMP_BEGIN,
-  so sounding sample voices cannot see their zone table change.
-- **Safety.** `PROJECT` save, sample-slot commands, `UP_PUT` / `UP_STORE` / `UP_ERASE`, and the tagged preference writes below write flash, and only in
   Undertow's own storage; never the app or the update area.
 
 
@@ -545,7 +525,7 @@ also require STOP. Older editors keep working; older firmware gets no SONG
 requests from the new editor.
 
 Projects now write FUN7 (below), the same 3388 bytes in the same A/B sectors. FUN6 has the same size;
-FUN5 (3352 bytes) and FUN1–FUN4 convert with an empty chain, without changing the sample-slot layout.
+FUN5 (3352 bytes) and FUN1–FUN4 convert with an empty chain.
 A chain row also plays the motion of its source project (events for an FM operator parameter are skipped
 when the track's engine is not the saved one).
 
@@ -628,8 +608,8 @@ when the track's engine is not the saved one).
   scene, T5's entry in bits 0..4 and T6's in 5..9 (0 none, 1..16), their MUTEs in bits 10 and 11, bit 15 set when
   the scene holds them (a scene without it, an SKF2's, leaves T5 and T6 as they are). The FM6 patches at 1264..2031,
   the name at 2032..2043, the hash last. A save (and the autosave) writes SKF3; an SKF2 loads with T5 and T6 on their
-  power-on sounds and stays SKF2 where it is stored (a rename, a backup restore keep it). A project holding PHYS or
-  GRAIN on T5 or T6 loads that track's power-on sound. Undertow before phase 6 refuses an SKF3.
+  power-on sounds and stays SKF2 where it is stored (a rename, a backup restore keep it).
+  Undertow before phase 6 refuses an SKF3.
 - **Projects (Undertow 2.0: SKF4).** `53 4B 46 34` ("SKF4"), size 2560: the parameters by stored id (SID), so a
   parameter added or moved in a later firmware never shifts the others. Byte 8 the layout (1; Undertow refuses
   another), byte 9 flags (0; read past). From byte 10 the lists, 6 × 16 entries × 4 bytes (10..393): pattern id + 1
@@ -764,7 +744,7 @@ sectors added in the UTS7 layout are appended at the end of the range.
 | 8 | Reserved; always empty | 0 |
 | 9 | Tagged FM6 user-preset patches | 3728, or 0 |
 | 16–31 | Four-pattern bank chunks, current pattern format | 3552, or 0 |
-| 32–34 | FM-1: retired sample object and reserved objects; SMK-37: sample bank and reserved objects | FM-1: 0 |
+| 32–34 | Reserved, empty |
 | 10–15, 35–44 | Project slots E–T, SKF5 | 3072, or 0 |
 | 45–106 | FM-1 immutable pattern-store sectors | variable |
 
@@ -773,7 +753,7 @@ LIST has no arguments. It stops playback, captures current music, and returns `1
 and returns `id,rc,offset:u32,count:u14,pack7(data)`. Integers use seven-bit groups, low first; u32 uses five
 bytes and its final byte is at most 15. Check each complete object's CRC-32 against the manifest.
 
-PUT accepts project, settings, preset, reserved and pattern-store IDs on FM-1 (IDs 45–106 are pattern sectors; non-empty sample objects are rejected). The four-slot SMK layout omits 10–15 and 35–44 and supports sample object 32. Begin is `0,id,size:u32,crc:u32`; data is
+PUT accepts project, settings, preset, reserved and pattern-store IDs. Begin is `0,id,size:u32,crc:u32`. Data is
 `1,id,offset:u32,pack7(data)` with sequential offsets and at most 256 decoded bytes; commit is `2,id`;
 abort is `3,id`. Replies are `op,id,rc`. Commit validates the complete object before changing flash or runtime.
 ID 0 replaces runtime music; the remaining supported objects use atomic flash storage. Empty project/preset/
@@ -783,9 +763,7 @@ versions are rejected without migration or conversion.
 The web archive is `{format:"undertow-backup",version:1,objects:[{id,size,crc,data}]}`;
 `data` is base64. Musical objects, checksums and lengths are validated before writes.
 Obsolete `sharedStorage` content in older archives is ignored without any command 89
-request. The current web editor accepts older FM-1 archives with 58 pattern sectors when they
-contain no user samples, adding empty objects for the four sectors added in UTS7. Archives
-containing user samples are rejected before any writes. New FM-1 backups contain projects,
+request. Older archives with 58 sectors are extended by four empty sectors. New backups contain projects,
 patterns, sounds and settings only. Pattern restore reuses identical records, stages new ones and remaps archive keys before
 committing project references. Cleanup protects staged and reused records for the duration
 of the restore. Insufficient space for staging aborts the pattern transfer.
@@ -916,28 +894,9 @@ A request of the wrong length or with a value out of range gets no reply and cha
 first engine parameter) moves each sound from A to B. The device pushes nothing when the kit changes on it: read
 again to see its edits.
 
-## User sample mix (81; SMK-37)
-
-Each sound (zone) of a user slot has its own LEVEL, REV and DLY, as the device's SAMPLE page sets them: LEVEL 0..127
-(the unit shows a share of 127 in %; square law, as DRUM's lane levels: 127 plays the sound as uploaded, 64 at a
-quarter), REV and DLY 0..127 sent to the REVERB and the DELAY on top of the track's own sends (127 at most in all),
-before the track's DRIVE and INSERT, after its LEVEL, SLICER, mute and DUCK. INFO's `57 01 caps` bit 5. Firmware without
-the bit answers nothing.
-
-| cmd | Request args | Reply args |
-| --- | --- | --- |
-| 85 ARP | (custom, `41 01 16`; 83 until the merge of Undertow 2.7, whose CAST and PANEL are 83, 84) track 0..5 (get), or track, STEPS 1..16, the 16 steps' TRANSPOSE + 24 (0..48), their states (0 ON, 1 OFF: a rest, 2 STACC: a quarter of the GATE) (set, whole); anything out of range: no reply | track, STEPS, the 16 TRANSPOSE + 24, the 16 states, as they are now. The pattern is the project's (the device's ARP > ARP STEP); the device's own edits push nothing |
-| 81 SMP_MIX | slot 0..2 (get), or slot and 48 values: LEVEL x 16, REV x 16, DLY x 16, one per sound in the slot's order (lowest root first), 0..127 (set) | slot, rc (0, 1 refused: an empty slot, nothing set; 2 set, but the sample fills the slot's last sector: the values last until the power goes off), the slot's sound count nz, then nz x (lo, hi): each sound's keys, then the 48 values as they are now |
-
-A set applies at once (sounding notes too) and is kept with the slot once the device's transport stops (its SLICES and
-SAMPLES pages closed); the device says MIX SAVED. Another length or slot gets no reply. The sounds past nz are kept as
-sent and mean nothing. The editor sends a set after each upload (its files' values; 100 %, 0, 0 unless changed). On the
-device the same values are EDIT > SAMPLES (a SAMPLE track on that USR set): KNOB 1 the sound, KNOB 2..4 its LEVEL,
-REVERB, DELAY.
-
 ## DRUM's lane view (86-88; custom)
 
-INFO's `44 01 3`. On a DRUM track (any KIT: DRUM's own, the MD kits, the PULSE kits, a user kit's samples) the editor
+INFO's `44 01 3`. On a DRUM track (any KIT: DRUM's own, the MD kits, the PULSE kits) the editor
 draws each lane as the unit plays it with the knobs as they are, and runs a cursor across a lane when it sounds.
 
 | cmd | Request args | Reply args |
@@ -979,7 +938,7 @@ timed out (a COPY sent twice copies twice): read again.
 | --- | --- | --- |
 | 78 POOL | none (the pool), or 1, pattern 0..63: CLEAR it (only one nothing uses, only stopped; it can't be undone); (2.0, `58 01` bit 0) 2, pattern: EMPTY it (its steps, NUDGEs and automation; the pattern and every entry naming it stay; only stopped); 3: CLEAR UNUSED (every pattern nothing uses; only stopped) | op, rc (0 done, 1 nothing to clear / to empty / unused, 2 in use, 3 playing, 4 failed), then for each of the 64 patterns: its LEN (0: empty), how many use it (the entries naming it in the lists and the saved projects, and a track on it that no entry names; at most 127) |
 | 79 LIST | none (the lists), or op, track, entry 0..15 [, value]: 1 SET (value: a kept pattern 1..64, or (#28) 65 a REST; the track on that entry: it comes in as a launch), 2 COPY (a new pattern, a copy of the entry's; a track on it goes on with the copy), 3 PLAY (the track to the entry: at once stopped, at the LAUNCH point playing), 4 CLEAR (only stopped; its pattern is erased when nothing else names it; a track on it goes empty; a REST at once, playing too), 5 REPS (value 1..16; an empty entry's too, a rest's length in the song since Undertow 1.2.1; (2.0) 0: CHAIN, the entry goes on into the next as one pattern: one naming a pattern or a REST with an entry after it, else rc 1), (2.0) 7 NEW (a new empty pattern, the first free number, the track's LEN; then as SET), 8 COPY+ (the entry's pattern copied into the first empty entry after its block, its REPS too; on a chain all of it into as many empty entries in a row, a chain again; rc 1 when it names no pattern or no such entries follow); or 6, song: SONG (0 off, 1 on, (2.0) 2 ONCE) | op, rc (0 done, 1 empty: an empty entry, nothing to copy, a pattern not kept, no room after, can't chain; 2 done without its automation; 3 playing; 4 PATTERNS FULL; 5 failed), SONG 0/1 (on), then for each track: the entry it is on (127: on no entry's pattern), the entry staged (127: none), the pattern it is on (0..63, 127 none), then its 16 entries: pattern (1..64, 65 a REST, 0 empty), REPS − 1 (an entry on CHAIN: 0) |
-| 82 LIST2 | as 79 (2.0, `58 01` bit 0); (2.0, #30, `58 01` bit 1) also 9 SOUND, track, entry, s0, s1: the entry's sound (s0 0: none, takes it off; 1..63: engine s0 − 1, its preset s1; 64..127: the user preset in slot s0 − 64, s1 0); a sound on an empty entry, an engine the track may not play (DIGITAL, PHYS or GRAIN on a light track), a preset or a user slot that isn't there: rc 1 | as 79, but SONG 0..2 (2: ONCE) and each entry's REPS byte as the device keeps it: REPS − 1 (0..15), or 16 for an entry on CHAIN; (bit 1) after each entry's two bytes its sound's two, as op 9 takes them (0 0: none) |
+| 82 LIST2 | as 79 (2.0, `58 01` bit 0); (2.0, #30, `58 01` bit 1) also 9 SOUND, track, entry, s0, s1: the entry's sound (s0 0: none, takes it off; 1..63: engine s0 − 1, its preset s1; 64..127: the user preset in slot s0 − 64, s1 0); a sound on an empty entry, an engine the track may not play (DIGITAL, PHYS or SYNTH C on a light track), a preset or a user slot that isn't there: rc 1 | as 79, but SONG 0..2 (2: ONCE) and each entry's REPS byte as the device keeps it: REPS − 1 (0..15), or 16 for an entry on CHAIN; (bit 1) after each entry's two bytes its sound's two, as op 9 takes them (0 0: none) |
 | 80 PERFORM | none (the state), or op [, value]: 1 STORE (scene 0..15: the entry each track is on, its mute), 2 RECALL (scene), 3 MUTE (track: the other way, staged while playing; a staged one taken back), 4 CANCEL (all that is staged: entries, mutes; the song's next stays), 5 LAUNCH (0 LOOP, 1 BAR, 2 BEAT, 3 NOW; saved with the settings) | op, rc (RECALL: 0 done or staged, 1 empty, 2 a pattern without its automation, 4 PATTERNS FULL; LAUNCH: as UI_SET's), LAUNCH, the scene recalled or stored last (127 none), the scenes kept (16 bits, 7 a byte, low first), then for each track: muted 0/1, its mute staged (0 none, 1 to unmute, 2 to mute) |
 
 Nothing is pushed: the editor reads LIST and PERFORM again about once a second while it shows them (with TRANSPORT;
@@ -1213,16 +1172,11 @@ open), which shows only where the screen draws the sound (the scopes).
 ## Portable project files (90)
 
 INFO advertises `4A 01 01`. Version-1 `undertow-project` files contain SKF5, referenced patterns,
-user sounds, FM6 patches, factory sound fingerprints and, on supported devices, user sample banks.
-FM-1 advertises zero user sample banks and rejects kind 4. On SMK-37, portable kind 4, ID 0 streams
-16,128 bytes: header/padding and ADPCM audio; the reserved final 256-byte page is
-never transferred. An import reuses identical sample bytes or requires an empty USR1;
-it never replaces a different existing sample bank. Sample CRC and zone bounds are
-validated before the final header commit. Dependencies use free or
+user sounds, FM6 patches and factory sound fingerprints. Dependencies use free or
 identical destinations and the selected project commits last; imports never load it automatically.
 Matching firmware/layout signatures are required.
 The known v1.2 compatibility layouts are also accepted by the v1.5 FM-1
-release when the project has no user-sample dependencies; each referenced
+release for compatible files. Each referenced
 factory sound is still checked against the destination before import.
 
 ### Twenty project slots (FM-1 / Undertow)
@@ -1246,12 +1200,3 @@ Performance is a temporary playback overlay; its cue, target, LOCK and knob stat
 INFO appends `51 01 01` after the lane-view capability to advertise project clearing. With this capability, command **77 PROJ_NAME** accepts exactly `[3, slot]` (zero-based A–T; no name bytes). The reply uses the existing PROJ_NAME layout: operation 3, status, current association/name and all slot used/name pairs. Status 0 means cleared, 1 means refused (including empty slot or playback that could not stop), and 2 means a storage failure. Unsupported firmware must not receive this operation.
 
 The web Projects list offers **Clear** beside an occupied slot and confirms the slot letter and saved name. Playback stops before the write. Clearing removes the saved metadata root; working music, other projects, presets and autosave are retained. Unreferenced immutable pattern records become available to normal garbage collection; records still used by another project, the working bank or autosave remain protected. Empty slots and firmware without the capability have Clear disabled. The operation is sent without retries and the returned slot list refreshes the editor.
-
-## FM-1 sample retirement
-
-`SMP_INFO` reports zero banks and zero capacity. `SMP_BEGIN/WRITE/END/ERASE`
-return unavailable without writing flash; backup objects 32–34 are empty and
-portable sample dependencies are refused. The former bank at 0x93000–0x96FFF
-is part of the application, and the relocated 16 KiB bank at 0xD8000–0xDBFFF
-is reclaimed for immutable pattern records. The SMK-37 retains its separate
-user-sample bank.

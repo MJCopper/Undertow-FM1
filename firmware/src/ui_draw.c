@@ -273,7 +273,7 @@ static void draw_frame(void)
         return;
     }
     lcd_fill(0, Y_LABEL + ch, 240, gy - Y_LABEL - ch, T_BG);
-    lcd_fill(0, gy + gh, 240, foot_y() - gy - gh, T_BG);
+    if (foot_y() > gy + gh) lcd_fill(0, gy + gh, 240, foot_y() - gy - gh, T_BG);
     lcd_fill(0, Y_LABEL, (uint32_t)CARD_X(0), ch, T_BG);
     for (i = 0; i < 4u; i++)                            /* right of each card */
         lcd_fill((uint32_t)(CARD_X(i) + CARD_W), Y_LABEL, i < 3u ? (uint32_t)(CARD_X(i + 1u) - CARD_X(i) - CARD_W) :
@@ -584,7 +584,7 @@ static int32_t foot_hint_r(const char *ti)
 }
 /* (#22) HOME shows its lanes, which name every track's sound (ui_home.c); MENU > LARGE's tall cards (HOME
  * tapped on HOME) have none, so there the footer names the sound instead of HOLD [HOME] SHIFT (both force a redraw) */
-static int home_lanes(void) { return ui.home && large_kind() != LK_TALL; }
+static int home_lanes(void) { return ui.home && !fr.on && large_kind() != LK_TALL; }
 /* (2.0, D 2A) what comes back, how (ret: 1 + RETURN) and OCT+ KEEP, side by side from the left (design/mockups/
  * v2_mutes.png): MOMENTARY's footer, FX's with its macros out, PERFORM's with a throw out (ui_layer.c draw_layer) */
 static void ret_hints(uint32_t ret, int32_t y)
@@ -760,13 +760,27 @@ static void draw_foot(void)
         ex = 8 + 16 + 5 + (ew < 80 ? ew : 80);        /* (where the engine's name ends) */
         tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);
         (void)need;
-        if (home_lanes() && !ui_hints_off)             /* Undertow BLOCKS on HOME: the lanes name the sounds; the hint */
+        if (home_lanes()) {
+            int right = 235;
+            if (!ui_hints_off) {
 #if BOARD_SMK37
-            cv_free_hint(8, ly, "HOLD [KNOB BANK] SHIFT", T_MID, T_BG, 160);   /* (SMK37_UX.md extra buttons A) */
+                const char *hint = "HOLD KNOB BANK: SHIFT";
 #else
-            cv_free_hint(8, ly, "HOLD [HOME] SHIFT", T_MID, T_BG, 160);
+                const char *hint = "HOLD HOME: SHIFT";
 #endif
-        if ((home_lanes() && !ui_hints_off) || hints) {   /* (an action page's or a grid's hints: the title) */
+                right = cv_text_r(right, 8, &AF_S, hint, T_MID, T_BG) - 6;
+            }
+            char name[20] = {(char)('1' + song.sel), ' ', ' ', 0};
+            str_cpy(name + 3, pn, sizeof name - 3);
+            int engine_x = 5 + text_w(&AF_M, name) + 8;
+            if (engine_x < 92) engine_x = 92;
+            if (engine_x > right - ew) engine_x = right - ew;
+            cv_text_fit(5, 6, &AF_M, name, T_TRK(song.sel), T_BG, engine_x - 10);
+            cv_text(engine_x, 8, &AF_S, ename, T_MID);
+            cv_blit(0, foot_y());
+            return;
+        }
+        if (hints) {
             if (pi != ICON_NONE) {
                 GFX_HOOK_ALIGN(0, ly + AF_S_CAP_Y, 0, ly + AF_S_CAP_Y + AF_S_CAP_H, AL_V, "footer icons on the names' line");
                 cv_icon_in(tx, ly + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, pi, T_MID, T_BG);
@@ -1166,25 +1180,6 @@ static void draw_columns(void)
         draw_act_column(3, "SAVE", VR_THEME, ICON_AUTO);
         return;
     }
-#if UNDERTOW_SLICE
-    if (cur_page()->graph == GR_SLICES) {                /* SLICE POS, then SPLIT JOIN (ui_slice.c) */
-        uint32_t n = slice_count(), j = slice_sel(), src, div, ok = slice_src(&src, &div) && src;
-        char u[8];
-        if (j < n) {
-            fmt_int(val, (int32_t)j + 1);
-            fmt_kn(u, -1, (int32_t)n);
-        } else {
-            str_cpy(val, n ? "END" : "--", sizeof val);
-            u[0] = 0;
-        }
-        draw_column(0, "SLICE", val, u, VR_LIVE, -1, ICON_SLICE);
-        slice_time(val, slice_mark(j));
-        draw_column(1, "POS", val, "S", ok ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
-        draw_act_column(2, "SPLIT", ok ? VR_THEME : VR_DIM, ICON_AUTO);
-        draw_act_column(3, "JOIN", ok ? VR_THEME : VR_DIM, ICON_AUTO);
-        return;
-    }
-#endif
     if (cur_page()->graph == GR_MOD) {                   /* ROUTE, then its SOURCE DEST AMOUNT ((Undertow U4) DST was distortion
                                                           * too; (2.0, D 1A) a fixed route's SOURCE and DEST DIM: its
                                                           * AMOUNT alone turns) */
@@ -1245,8 +1240,31 @@ static void draw_columns(void)
 /* Native-resolution firmware artwork, compressed by tools/make_logo.py.
  * Uses the existing canvas; no extra persistent RAM. */
 #include "undertow_logo.h"
-static unsigned logo_nibble(unsigned *at){unsigned i=(*at)++;return (UNDERTOW_PACKED[i/2]>>(i&1u?0:4))&15u;}
-static unsigned logo_byte(unsigned *at){unsigned v=logo_nibble(at);if(v==15u){v=logo_nibble(at)<<4;v|=logo_nibble(at);}else v=UNDERTOW_DICT[v];return v;}
+static unsigned logo_bit(unsigned *at)
+{
+    unsigned bit = (*at)++;
+    return (UNDERTOW_PACKED[bit >> 3] >> (7u - (bit & 7u))) & 1u;
+}
+
+static unsigned logo_byte(unsigned *at)
+{
+    unsigned order = 0, offset = 0;
+    for (unsigned len = 0; len < sizeof UNDERTOW_COUNTS; len++) {
+        unsigned count = UNDERTOW_COUNTS[len];
+        order = 2u * order + logo_bit(at);
+        if (order < count) {
+            unsigned index = offset + order;
+            if (index != UNDERTOW_ESCAPE) return UNDERTOW_DICT[index];
+            unsigned value = 0;
+            for (unsigned bit = 0; bit < 8; bit++)
+                value = 2u * value + logo_bit(at);
+            return value;
+        }
+        order -= count;
+        offset += count;
+    }
+    return 0;
+}
 static void draw_splash(void) __attribute__((noinline));
 static void draw_splash(void)
 {
@@ -1358,6 +1376,12 @@ static void confirm_text(char *a, char *b)
         str_cpy(a, "CLEAR ALL TRACKS?", 24);
         str_cpy(b, "the patterns stay in PATTERNS", 40);
         break;
+#if UNDERTOW_USB_HOST
+    case CF_USB_HOST:
+        str_cpy(a, k ? "USE USB MIDI HOST?" : "USE USB DEVICE?", 24);
+        str_cpy(b, k ? "Connect a powered hub" : "Restore computer USB", 40);
+        break;
+#endif
     case CF_RESET_SET:                                  /* ((Undertow U4, A3) MENU > SYSTEM > RESET SETTINGS) */
         str_cpy(a, "RESET SETTINGS?", 24);
         str_cpy(b, "the MENU's; the music stays", 40);

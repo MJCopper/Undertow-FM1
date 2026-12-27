@@ -5,16 +5,12 @@
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     15,                          /* (custom) SYNTH (ANALOG's place: it makes ANALOG TRIO WHEEL NOISE's sounds) */
+    ENGI_ACOUSTIC, ENGI_CLOUD,     /* SYNTH R and SYNTH C */
     16,                          /* (custom) FMINI */
     12,                          /* FM6 */
     2, 3,                        /* PHASE LOFI */
-#if UNDERTOW_SAMPLER
-    4,                           /* SAMPLE ((custom) with the sampler only) */
-#endif
-    5, 8, 9,                     /* VOICE GRAIN PHYS ((custom) TRIO WHEEL NOISE retired) */
-#if UNDERTOW_SLICE
-    13,                          /* SLICE */
-#endif
+    5,
+    9,
     10,                          /* DRUM ((custom) DRUM-X's voice its DX kits) */
 };
 
@@ -37,17 +33,52 @@ static uint32_t eng_step(uint32_t e, int32_t dir)
 {
     return eng_vis((eng_rank(e % NENGINES) + (dir > 0 ? 1u : NENG_SHOWN - 1u)) % NENG_SHOWN);
 }
-/* (Undertow phase 6) engine e on track k: every one on the first NHEAVY, the light ones after (no PHYS, no GRAIN: core.h
- * NHEAVY). The one rule: picking, presets, user presets, the editor, projects ask it */
-static int eng_allowed(uint32_t k, uint32_t e)
+static int eng_allowed(uint32_t k, uint32_t e) { (void)e; return k < NTRK; }
+static uint32_t eng_step_for(uint32_t k, uint32_t e, int32_t dir)
 {
-    return k < NHEAVY || (e % NENGINES != ENGI_PHYS && e % NENGINES != ENGI_GRAIN);
+    (void)k;
+    return eng_step(e, dir);
 }
-static uint32_t eng_step_for(uint32_t k, uint32_t e, int32_t dir)   /* eng_step past what track k may not play */
+
+/* Bank IDs carry the editing layout and stored preset number independently
+ * of the renderer. Skip reserved acoustic aliases when listing the bank. */
+static uint32_t preset_orig(const engine_t *e, uint32_t k)
 {
-    uint32_t n = 0;
-    do
-        e = eng_step(e, dir);
-    while (!eng_allowed(k, e) && ++n < NENG_SHOWN);
-    return e;
+    return e->presets == RS_PRESET_TABLE && k < RS_NSETS ? RS_SET_ORIG[k] : k;
+}
+
+/* the presets of engine e that browsing shows before preset k (k = npresets: all of them) */
+static uint32_t preset_rank(const engine_t *e, uint32_t k)
+{
+    uint32_t i, n = 0;
+    if (e->presets != RS_PRESET_TABLE)
+        return k;
+    for (i = 0; i < k; i++)
+        n += preset_orig(e, i) == i;
+    return n;
+}
+
+#define preset_shown(e) (ENGINES[e]->npresets - (ENGINES[e]->presets == RS_PRESET_TABLE ? RS_NALIAS : 0u))
+
+typedef struct { uint8_t engine, slot; } preset_ref_t;
+typedef struct { uint8_t engine_rank, slot; } preset_iter_t;
+
+static int factory_next(preset_iter_t *it, unsigned bank, preset_ref_t *ref)
+{
+    while (it->engine_rank < NENG_SHOWN) {
+        unsigned e = eng_vis(it->engine_rank);
+        const engine_t *en = ENGINES[e];
+        if (bank == NENGINES || bank == e) {
+            while (it->slot < en->npresets) {
+                unsigned k = it->slot++;
+                if (preset_orig(en, k) == k) {
+                    *ref = (preset_ref_t){e, k};
+                    return 1;
+                }
+            }
+        }
+        it->engine_rank++;
+        it->slot = 0;
+    }
+    return 0;
 }

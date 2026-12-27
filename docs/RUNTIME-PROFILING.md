@@ -60,20 +60,17 @@ Capture each workload separately after resetting counters:
 4. Fully muted tracks, notes during mute, fade reversal and unmute.
 5. Fast UI edits, screen changes and maximum note-marker activity.
 6. USB audio and screen mirror separately, then together.
-7. Uploaded samples/drum kits and project changes between stopped passages.
+7. Change projects and drum kits between stopped passages.
 8. PHASE with one and two lines, FMINI saw/pulse chords, FM6 algorithms with
-   feedback, and GRAIN with density changes, reverse grains and a source change.
-   For SAMPLE, include clean and driven playback, loops and retriggers.
+   feedback, SYNTH C density changes and SYNTH R retriggers.
 
 The engine optimization corpus checks exact PCM and voice state against the
-pre-optimization host baseline. GRAIN keeps the same index build schedule and
-SAMPLE keeps its loop, end and declick behavior. The target instruction-budget
-check measures the clean/effected SAMPLE and FM6 feedback paths separately.
+pre-optimization host baseline. The acoustic tests cover all 11 profiles.
 These checks do not replace measurements of peak render time on the FM-1.
 
 The 44.1 kHz optimization pass also covers FMINI's white/pink noise setup,
 SYNTH's modal brightness, PHYS membrane coefficients, LOFI wavetable DC
-removal, and SAMPLE/GRAIN ADPCM decoding. The generated coefficient and
+removal. The generated coefficient and
 decoder tables trade approximately 3.7 KiB of application flash for less
 repeated work; they do not narrow the internal audio signal. Host comparisons
 of all 417 factory presets and four mixed-engine workloads matched the prior
@@ -127,10 +124,20 @@ excludes time waiting for Core 2. Core 2 measures the track jobs it runs.
 AUDIO PEAK US measures the entire render interval, including the wait and
 interrupt work. Compare this with the roughly 23,220 us audio deadline.
 
+## Comparing selectable sounds on the host
+
+After building the host tests, run `build/host/engine_workload_profile --selectable`.
+This loads each unique factory sound through the preset loader, including its
+kit mapping. Each line contains total render nanoseconds, the word `preset`,
+bank and slot numbers, the sound name, a PCM hash and the slowest 32-block
+window in nanoseconds. Compare hashes before timing. Alternate two builds
+five times under the same conditions and compare median times per sound.
+Keep clock settings and compiler flags identical across builds.
+
 ## Adaptive scheduling on FM-1
 
 The standard dual-core build includes the worst-buffer trace. Hold HOME, open
-Diagnostics and turn PRESETS to cycle through counters, worst-buffer timings and the scheduler.
+Diagnostics and turn PRESETS to cycle through counters, worst-buffer timings, the scheduler and per-track timings.
 OCT+ clears the displayed counters and peak snapshot while retaining the
 current bias. Reload the project to start learning again at 80. OCT− returns
 to the menu. No learning state is saved to flash.
@@ -156,6 +163,20 @@ on both cores. At least two active tracks are needed to compare measured
 time shares with cost shares. Multipliers move one eighth of the way toward
 the measured ratio, bounded between 0.50× and 2.00×. Changing the engine,
 preset or user slot resets that track’s calibration.
+
+TRACK BLOCK US uses the scheduler’s existing timing sample from the final
+control block of each buffer half. Each row reports elapsed microseconds
+for one track, including its insert processing. Shared effects and final
+mixing are measured separately. AVG weights the newest active reading by
+one eighth. PEAK holds the highest valid sample. Idle tracks retain their
+readings. OCT+ clears all readings. Changing a track’s engine, preset or
+user slot clears its own readings.
+
+To compare presets, keep the MIDI notes, tempo, insert effects and voice
+mode fixed. Reset counters, run the same loop for at least 30 seconds and
+record the track readings, late halves and voices shed. Repeat three times.
+The two cores can render tracks simultaneously, and a brief spike between
+samples can escape this view. Use WORST BUFFER US to check the full deadline.
 
 The scheduler checks both orientations of each viable split. Positive bias
 favours sending more work to Core 2. Negative bias favours Core 1. Bias
@@ -215,7 +236,7 @@ Host timing varies with the machine and load. It is useful for choosing
 patches to inspect further and does not measure target deadline margin.
 
 1.5 shares exact filter setup coefficients and specializes the MORPH 12 and FM6
-inner loops. FM6 routing and feedback, active grains and release voices inform
+inner loops. FM6 routing and feedback, cloud voices and release voices inform
 the two-core split. Factory settings and the project sound data retain their
 original values. Verify the final release on the FM-1 over repeated loop
 boundaries, then repeat with heavy Performance effects enabled. Compare

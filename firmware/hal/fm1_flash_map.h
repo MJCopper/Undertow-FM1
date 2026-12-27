@@ -27,7 +27,7 @@
  *   0xBB000-0xBFFFF  the stock VM's end: the staged update loader + update record (ota.c)           FL_OTA
  *   0xC0000-0xC0FFF  BTIF (pairing)                                           NEVER
  *   0xC1000-0xC1FFF  USRTRIM: the unit's key / pad calibration ("trimdat")    NEVER (read at boot)
- *   0xC2000-0xE9FFF  USRFLASH: the user sample slot USR1 (eng_sample.c) and the pattern pool (bank.c)  FL_SMP
+ *   0xC2000-0xE9FFF  USRFLASH: the pattern pool (bank.c)  FL_SMP
  *                    (the stock firmware's mapping until the first write there)
  *   0xEA000-0xEAFFF  USRFLASH's last sector: the stock end marker "usrdata" at 0xEAFF8, erased once before the
  *                    first write into FL_SMP (FL_STOCKTAG, storage.c st_stock_release)
@@ -52,9 +52,9 @@
 #define FL_DATA_HI      0x000BB000u
 #define FL_OTA_LO       0x000BB000u                /* the staged update loader, ota.c */
 #define FL_OTA_HI       0x000C0000u
-#define FL_SMP_LO       0x000C2000u                /* USRFLASH: USR1 (eng_sample.c) and the pattern pool (bank.c) */
+#define FL_SMP_LO       0x000C2000u                /* USRFLASH: the pattern pool (bank.c) */
 #define FL_SMP_HI       0x000EA000u
-#define FL_SLOT_LO      0x000C2000u                /*   USR1, one 80 KiB sample slot (SMP_USER_SIZE) */
+#define FL_SLOT_LO      0x000C2000u                /*   reserved 80 KiB */
 #define FL_SLOT_HI      0x000D6000u
 #define FL_BANK_LO      0x000D6000u                /*   the pattern pool's twenty sectors (bank.c BK_NSECT) */
 #define FL_BANK_HI      0x000EA000u
@@ -101,16 +101,12 @@ _Static_assert(FL_DATA_HI <= FL_OTA_LO && FL_APP_HI <= FL_DATA_LO, "SMK: windows
 #define FL_GUARD(off, n) (FL_RANGE_OK(off, n) && !FL_PROTECTED(off, n))
 #else /* FM-1 */
 #define FL_APP_LO       0x00004000u
-#define FL_APP_HI       0x00097000u                /* encrypted application, including the former sample bank */
-#define FL_SLOT_LO      0x000D8000u                /* former user-sample bank; FM-1 patterns use it when samples are disabled */
+#define FL_APP_HI       0x00097000u                /* encrypted application */
+#define FL_SLOT_LO      0x000D8000u                /* pattern storage */
 #define FL_SLOT_HI      0x000DC000u
-#if defined(UNDERTOW_USER_SAMPLES) && UNDERTOW_USER_SAMPLES
-_Static_assert(FL_SLOT_LO >= FL_APP_HI && FL_SLOT_HI <= 0x000DC000u &&
-               FL_SLOT_HI - FL_SLOT_LO == 0x4000u, "FM-1 sample slot bounds");
-#endif
 #define FL_LAYOUT_TAG_OFF  0x000FCF00u /* settings A footer */
 #define FL_LAYOUT_TAG2_OFF 0x000FDF00u /* settings B footer */
-#define FL_LAYOUT_TAG_MAGIC 0x37535455u /* UTS7: reclaimed user-sample bank */
+#define FL_LAYOUT_TAG_MAGIC 0x37535455u /* UTS7 */
 #define FL_PLAIN_LO     FL_APP_HI                  /* persistent data reads as plaintext */
 #define FL_DATA_LO      0x00097000u                /* project metadata, patterns and user sounds */
 #define FL_DATA_HI      0x000E0000u

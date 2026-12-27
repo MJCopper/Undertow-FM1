@@ -4,7 +4,7 @@
 #define PS_MAP_AT 2984u
 #define PS_MAP_HIGH_AT (PS_MAP_AT - NPAT / 8u)
 #define PS_MAP_MAGIC 0x334c5053u
-#define PS_SECTORS (UNDERTOW_USER_SAMPLES ? 58u : 62u)
+#define PS_SECTORS 62u
 #define PS_RECORDS (PS_SECTORS * 8u)
 #define PS_ENABLED (UNDERTOW_FLASH && !BOARD_SMK37)
 static uint16_t ps_active[NPAT],ps_transfer[NPAT];

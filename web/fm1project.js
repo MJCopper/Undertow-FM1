@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Portable SKF5 projects. The browser owns buffers; firmware streams bounded objects.
-import { crc32, pack7, unpack7, formatMatches, validateSampleImage } from './fm1binary.js';
+import { crc32, pack7, unpack7, formatMatches } from './fm1binary.js';
 export const PROJECT_COMMAND = 90;
 const fail = message => { throw new Error(message); };
 const eq = (a,b) => a?.length === b?.length && a.every((v,i) => v === b[i]);
@@ -27,14 +27,14 @@ function pattern(a,compat) {
     if(id===pe0)sources.push({at:p+2,value});
   }
   // Validate the fixed timing and steps before a single write is attempted.
-  if(a[2]<65 || a[2]>128 || a[3]<64 || a[3]>73 || a[4]<64 || a[4]>164 || a[5]<64 || a[5]>191 || a[6]<64 || a[6]>67)fail('Invalid pattern timing.');
+  if(a[2]<65 || a[2]>128 || a[3]<64 || a[3]>75 || a[4]<64 || a[4]>164 || a[5]<64 || a[5]>191 || a[6]<64 || a[6]>67)fail('Invalid pattern timing.');
   for(let i=0;i<64;i++) {
     const p=8+i*9;
     const n=a[p+4]&7,time=(a[p+4]>>3)&3,hit=a[p+6];let ties=a[p+7];
     let condition=[0,1,2,3].reduce((v,j)=>v|((a[p+j]>>7)<<j),0);
     if(time===3 || time!==0&&n<4&&(a[p+3]&127)===1 || time!==0&&n===4&&!hit&&(ties&128))condition|=16;
     if(time!==0&&n===4&&!hit)ties&=127;
-    if(n>4 || (a[p+8]&127)>101 || (a[p+4]&128)&&((a[p+5]|a[p+8])&128) || condition>=18 || (ties&~(hit?hit:(1<<n)-1)))fail('Invalid project step.');
+    if(n>4 || (a[p+8]&127)>102 || (a[p+4]&128)&&((a[p+5]|a[p+8])&128) || condition>=18 || (ties&~(hit?hit:(1<<n)-1)))fail('Invalid project step.');
   }
   return sources;
 }
@@ -81,20 +81,14 @@ function typed(items,max,size,compat,validate) {
   }
   return map;
 }
-function sampleRef(engine,value,engines,compat) {
+function checkSource(engine,value,engines,compat) {
   const name=engines[engine];if(!name)fail('Unknown engine in project.');
-  if(['SAMPLE','GRAIN'].includes(name) && value>=compat[7]) {
-    const id=value-compat[7];if(id>=compat[8])fail('Unavailable user sample bank.');return id;
-  }
-  if(name==='DRUM' && value===12){if(!compat[8])fail('Unavailable user sample bank.');return 0;}
-  if(name==='DRUM' && (value===13||value===14))fail('Unavailable user sample bank.');
-  return null;
+  if(((engine===4||engine===8)&&value>=compat[7])||(name==="DRUM"&&value>=12&&value<=14))fail("Unsupported sound source.");
 }
-const sampleImage = validateSampleImage;
 function graph(bundle,engines) {
   const {project,patterns,users,factories,live,compat}=bundle,p=parseProject(project,compat);
   if(bundle.pool!==undefined&&(!Array.isArray(bundle.pool)||bundle.pool.length>64||new Set(bundle.pool).size!==bundle.pool.length||bundle.pool.some(id=>!Number.isInteger(id)||id<0||id>=64||!patterns.has(id))))fail('Invalid project pattern bank.');
-  const patternsUsed=new Set(bundle.pool||[]),usersUsed=new Set(),factoryUsed=new Set(),samples=new Set();
+  const patternsUsed=new Set(bundle.pool||[]),usersUsed=new Set(),factoryUsed=new Set();
   const enginesByTrack=p.tracks.map(t=>new Set([t.engine]));
   for(const t of p.tracks)if(t.user!==null)usersUsed.add(t.user);
   for(let k=0;k<6;k++)for(let e=0;e<16;e++) {
@@ -104,7 +98,7 @@ function graph(bundle,engines) {
     if(entry.sound?.user!==undefined)usersUsed.add(entry.sound.user);
     if(entry.sound?.engine!==undefined)factoryUsed.add(`${entry.sound.engine}:${entry.sound.preset}`);
   }
-  const add=(engine,value)=>{const id=sampleRef(engine,value,engines,compat);if(id!==null)samples.add(id);};
+  const add=(engine,value)=>checkSource(engine,value,engines,compat);
   for(const t of p.tracks)add(t.engine,t.value);
   for(const id of usersUsed) {const data=users.get(id);if(!data)fail('A referenced user sound is missing.');const s=sound(data,compat);add(s.engine,s.value);}
   for(const id of factoryUsed) {const data=factories.get(id);if(!data)fail('A referenced factory sound is missing.');const s=sound(data,compat);add(s.engine,s.value);}
@@ -118,7 +112,7 @@ function graph(bundle,engines) {
       for(const src of pattern(data,compat))for(const engine of enginesByTrack[k])add(engine,src.value);
     }
   }
-  return {...p,patternsUsed,usersUsed,factoryUsed,samples,enginesByTrack};
+  return {...p,patternsUsed,usersUsed,factoryUsed,enginesByTrack};
 }
 export function readProjectFile(file) {
   if(typeof file==='string') {if(file.length>2*1024*1024)fail('Project file exceeds 2 MiB.');file=JSON.parse(file);}
@@ -136,12 +130,9 @@ export function readProjectFile(file) {
     if(!l||!Number.isInteger(l.track)||l.track<0||l.track>5||!Number.isInteger(l.entry)||l.entry<0||l.entry>15||!Number.isInteger(l.pattern)||l.pattern<64||l.pattern>69||!patterns.has(l.pattern)||seen.has(l.track))fail('Invalid live pattern reference.');
     seen.add(l.track);return {...l};
   });
-  const samples=new Map();
-  if(!Array.isArray(file.samples)||file.samples.length>1)fail('Only one user sample bank is supported.');
-  for(const x of file.samples){if(x.id!==0||samples.has(x.id))fail('Invalid sample bank identifier.');samples.set(x.id,sampleImage(unblob(x.blob,16128)));}
-  const bundle={...file,project,patterns,users,factories,live,samples},g=graph(bundle,file.engines);
-  for(const id of g.samples)if(!samples.has(id))fail('A referenced sample is missing.');
-  if(g.patternsUsed.size!==patterns.size||g.usersUsed.size!==users.size||g.factoryUsed.size!==factories.size||g.samples.size!==samples.size)fail('Project file contains unreferenced objects.');
+  if(!Array.isArray(file.samples)||file.samples.length)fail("Unsupported project dependencies.");
+  const bundle={...file,project,patterns,users,factories,live},g=graph(bundle,file.engines);
+  if(g.patternsUsed.size!==patterns.size||g.usersUsed.size!==users.size||g.factoryUsed.size!==factories.size)fail('Project file contains unreferenced objects.');
   return {...bundle,graph:g};
 }
 export class ProjectDevice {
@@ -156,7 +147,7 @@ export class ProjectDevice {
     const a=await this.call(0);this.active=true;
     if((a.length!==122&&a.length!==123&&a.length!==124)||a[0]!==1)fail('Update firmware for portable project files.');
     this.compat=a.slice(0,14);this.timer=setInterval(()=>this.call(8).catch(e=>{this.failure=e;}),4000);this.timer.unref?.();this.live=Array.from({length:6},(_,k)=>({entry:a[14+k*2],present:!!a[15+k*2]}));
-    this.sampleUsed=!!a[123];this.localProjects=!!(a[122]&1);this.patterns=a.slice(26,90);this.users=a.slice(90,122);return this;
+    this.localProjects=!!(a[122]&1);this.patterns=a.slice(26,90);this.users=a.slice(90,122);return this;
   }
   async close() {this.closed=true;clearInterval(this.timer);if(this.active){this.active=false;await this.call(5).catch(()=>{});}}
   async read(kind,id) {
@@ -219,9 +210,8 @@ async function collect(device,source,engines,firmware,progress=()=>{}) {
     }
   }
   for(const id of [...patterns.keys()])if(!g.patternsUsed.has(id))patterns.delete(id);
-  const samples=[];for(const id of g.samples){const data=await device.read(4,id);sampleImage(data);samples.push({id,blob:blob(data)});}
   project.fill(0,2976,3052);checksum(project);
-  return {format:'undertow-project',version:1,...(device.localProjects?{pool}:{}),firmware,engines,compat:device.compat,created:new Date().toISOString(),project:blob(project),patterns:[...patterns].map(([id,data])=>({id,blob:blob(data)})),users:[...users].map(([id,data])=>({id,blob:blob(data)})),factories:[...factories].map(([key,data])=>{const [engine,preset]=key.split(':').map(Number);return {engine,preset,blob:blob(data)};}),samples,live};
+  return {format:'undertow-project',version:1,...(device.localProjects?{pool}:{}),firmware,engines,compat:device.compat,created:new Date().toISOString(),project:blob(project),patterns:[...patterns].map(([id,data])=>({id,blob:blob(data)})),users:[...users].map(([id,data])=>({id,blob:blob(data)})),factories:[...factories].map(([key,data])=>{const [engine,preset]=key.split(':').map(Number);return {engine,preset,blob:blob(data)};}),samples:[],live};
 }
 export async function exportProject(request,info,source=0,progress=()=>{}) {
   const d=new ProjectDevice(request);
@@ -229,13 +219,13 @@ export async function exportProject(request,info,source=0,progress=()=>{}) {
   finally {await d.close();}
 }
 function mappedSource(engine,value,engines,compat) {
-  sampleRef(engine,value,engines,compat);return value;
+  checkSource(engine,value,engines,compat);return value;
 }
 function remapSound(data,engines,compat) {
-  const s=sound(data,compat);sampleRef(s.engine,s.value,engines,compat);return data;
+  const s=sound(data,compat);checkSource(s.engine,s.value,engines,compat);return data;
 }
 function remapPattern(data,contexts,engines,compat) {
-  for(const source of pattern(data,compat))for(const engine of contexts)sampleRef(engine,source.value,engines,compat);
+  for(const source of pattern(data,compat))for(const engine of contexts)checkSource(engine,source.value,engines,compat);
   return data;
 }
 function allocate(items,occupied,existing,remap) {
@@ -259,22 +249,25 @@ function allocateLocal(items){
   }
   return {map,writes:[...writes].map(([id,data])=>({id,data}))};
 }
-// Shipped grooves predate the 1.2 sampler restoration. Their stored sound and
-// pattern layouts are identical; only the unused retired SAMPLE engine changed.
 const COMPAT_1_2 = [1,54,1,46,1,47,1,5,1,25,29,12,76,9];
 const SHIPPED_COMPAT = [1,54,1,46,1,47,1,5,0,28,101,103,47,2];
-// v1.5 changed the release signature; the FM-1 release has user samples disabled.
 const COMPAT_1_5 = [1,54,1,46,1,47,1,5,1,82,82,44,109,8];
-// Display-name changes update the catalog fingerprint. These verified 1.5
+// Factory patch and name changes update the catalog fingerprint. These verified 1.5
 // variants keep the shipped projects' engine slots and parameter layout.
 const COMPAT_1_5_NAMED = [
+  [1,54,1,46,1,47,1,5,0,47,34,0,87,12],
+  [1,54,1,46,1,47,1,5,0,32,117,36,119,15],
   [1,54,1,46,1,47,1,5,1,103,93,51,105,10],
   [1,54,1,46,1,47,1,5,0,71,100,62,94,3],
 ];
+// The two SYNTH extension banks retain the original patch IDs and layout.
 function compatibleProject(bundle, device, engines) {
+  const canonical = (name, i) => i === 4 && name === 'SYNTH R' ? 'SAMPLE' :
+    i === 8 && name === 'SYNTH C' ? 'GRAIN' : name;
+  engines = engines.map(canonical);
+  bundle = {...bundle, engines: bundle.engines.map(canonical)};
   if(eq(bundle.compat,device.compat)&&eq(bundle.engines,engines))return true;
   const withoutSamples = c => c.map((v,i)=>i===8?0:v);
-  if(bundle.samples.size)return false;
   if(bundle.compat[8]===1 && device.compat[8]===0 &&
      eq(withoutSamples(bundle.compat),device.compat) && eq(bundle.engines,engines))return true;
   const knownTarget =
@@ -283,6 +276,10 @@ function compatibleProject(bundle, device, engines) {
     eq(device.compat,COMPAT_1_5) ||
     eq(device.compat,withoutSamples(COMPAT_1_5)) ||
     COMPAT_1_5_NAMED.some(compat=>eq(device.compat,compat));
+  // Embedded patches retain their own values. Referenced factory sounds
+  // still have to match the destination bytes before any writes.
+  if(knownTarget && COMPAT_1_5_NAMED.some(c=>eq(bundle.compat,c)) &&
+     device.compat[8]===0 && bundle.compat[8]===0 && eq(bundle.engines,engines))return true;
   if(!(eq(bundle.compat,COMPAT_1_2)||eq(bundle.compat,SHIPPED_COMPAT))||
      !knownTarget)return false;
   if(bundle.engines.length!==engines.length||bundle.engines.some((name,i)=>name!==engines[i]&&!(i===4&&name==='-'&&engines[i]==='SAMPLE')))return false;
@@ -295,11 +292,6 @@ export async function prepareProjectImport(request,info,input,slot) {
     await d.begin();
     if(!compatibleProject(bundle,d,info.engines))fail('Project requires matching firmware sounds and stored layouts. Update both devices to the same firmware.');
     for(const [key,data] of bundle.factories) {const [e,p]=key.split(':').map(Number);if(!eq(data,await d.factory(e,p)))fail('Factory sounds differ from the exported project.');}
-    const sampleWrites=[];
-    for(const [id,data] of bundle.samples) {
-      if(d.sampleUsed){if(!eq(data,await d.read(4,id)))fail('USR1 already contains a different sample bank. Export it or clear it before importing this project.');}
-      else sampleWrites.push({id,data});
-    }
     const existingUsers=new Map(),existingPatterns=new Map();
     for(let i=0;i<32;i++)if(d.users[i]===1)existingUsers.set(i,await d.read(3,i));
     if(d.localProjects){await d.call(9,[slot]);d.patterns=new Array(64).fill(0);}
@@ -328,21 +320,19 @@ export async function prepareProjectImport(request,info,input,slot) {
     const patternPlan=d.localProjects?allocateLocal(patternItems):allocate(patternItems,d.patterns,existingPatterns,data=>data);
     for(const ref of refs)project[ref.at]=patternPlan.map.get(ref.key)+1;
     project.fill(0,2976,3052);checksum(project);parseProject(project,d.compat);
-    // Firmware dry-runs the project, sounds and patterns; sample bytes were checked above.
     for(const s of userPlan.writes)await d.write(3,s.id,s.data,()=>{},true);
     for(const p of patternPlan.writes)await d.write(1,p.id,p.data,()=>{},true);
     await d.write(0,slot,project,()=>{},true);
     // All validation and capacity planning above is read-only. Keep lease through confirmation.
     let used=false;
-    return {name:g.name,slot,patterns:patternPlan.writes.length,sounds:userPlan.writes.length,samples:sampleWrites.length,
+    return {name:g.name,slot,patterns:patternPlan.writes.length,sounds:userPlan.writes.length,
       cancel:()=>d.close(),
       async commit(progress=()=>{}) {
         if(used)fail('This import plan has already been used.');used=true;
-        let done=0;const total=sampleWrites.length+userPlan.writes.length+patternPlan.writes.length+1;
+        let done=0;const total=userPlan.writes.length+patternPlan.writes.length+1;
         const tick=f=>progress((done+f)/total);
         try {
 
-          for(const sample of sampleWrites){await d.write(4,sample.id,sample.data,tick);done++;}
           for(const s of userPlan.writes){await d.write(3,s.id,s.data,tick);done++;}
           for(const p of patternPlan.writes){await d.write(1,p.id,p.data,tick);done++;}
           await d.write(0,slot,project,tick);done++;tick(0);

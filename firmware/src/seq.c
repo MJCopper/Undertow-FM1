@@ -302,7 +302,7 @@ static void arp_pat_get(uint32_t k, const uint8_t *b)
 /* (custom) the arp's RATE: N_DIV's ten, then 4T and 32T */
 static uint32_t arp_period(uint32_t r)
 {
-    return r == 10u ? div_samples(0) * 2u / 3u : r == 11u ? div_samples(0) / 12u : div_samples(r);
+    return div_samples(r);
 }
 
 /* Live recording keeps the last pass of each event. When stopped, only the
@@ -670,14 +670,14 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
                 profile = arp_seq_profile[k];
             sp = arp_spos[k] % arp_len(k);
             st = arp_pat[k].st[sp];
-            tr = arp_pat[k].tr[sp];
+            tr = arp_pat[k].tr[sp] + arp_live.transpose[k];
             arp_spos[k] = (uint8_t)(sp + 1u);
         }
     }
     if (t->arp_note)
         arp_off(t);
     arp_event_t event = {{0}};
-    if (st != AS_OFF && (rng() & 127u) <= (uint32_t)t->p[P_APROB] &&
+    if (st != AS_OFF && t->p[P_APROB] && (rng() & 127u) <= (uint32_t)t->p[P_APROB] &&
         (!profile || rng() % 100u < arp_profile_density[profile - AM_CHORD - 1u])) {
         uint32_t count = 0, n = 1;
         if (t->p[P_AMODE] == AM_CHORD) {
@@ -737,6 +737,83 @@ static __attribute__((noinline)) void arp_onto_grid(track_t *t, uint32_t period,
         arp_fire(t, period);
 }
 
+/* A shorter clock must never replay a long step's accumulated time. */
+static void arp_clock_change(track_t *t, unsigned before, unsigned after)
+{
+    if (before == after) return;
+    t->rat_left = t->nud = 0;
+    if (song.playing && t->seq_pos != 0x7fffffffu) {
+        unsigned period = div_samples(after);
+        t->seq_pos = period; /* enter exactly one step on the next audio tick */
+    }
+    arp_live.started = 0;
+}
+
+/* UI prepares complete patterns. Clock boundaries only publish a bounded copy. */
+static __attribute__((noinline)) void arp_boundary(unsigned edge)
+{
+    if (arp_preview.active != 1 || arp_preview_steps(&trk[arp_preview.track]) != eu_from)
+        return;
+    if (arp_live.pending && arp_live.pending <= edge) {
+        memcpy(eu_from, arp_live.next, sizeof eu_from);
+        arp_clock_change(&trk[arp_preview.track],arp_live.div,arp_live.next_div);
+        arp_live.div = arp_live.next_div;
+        if (arp_live.gate)
+            trk[arp_preview.track].p[P_AGATE] = arp_live.gate;
+        arp_live.pending = arp_live.gate = 0;
+        arp_live.revision++;
+    }
+    if (edge == ARP_BAR && arp_live.left && !--arp_live.left) {
+        if (arp_live.ready) {
+            memcpy(eu_from, arp_live.evolved, sizeof eu_from);
+            memcpy(arp_live.order,arp_live.evolved_order,sizeof arp_live.order);
+            arp_live.ready = 0;
+            arp_live.revision++;
+        }
+        arp_live.left = arp_live.evolve;
+    }
+}
+
+/* Audition the same grid without advancing the song or recording a second voice. */
+static __attribute__((noinline)) void arp_audition(track_t *t, uint32_t n)
+{
+    uint32_t grid = div_samples(arp_live.div);
+    if (!arp_live.started) {
+        arp_live.started = 1;
+        arp_live.pos = arp_live.cursor = arp_live.part = 0;
+    } else {
+        arp_live.pos += n;
+        if (arp_live.pos >= grid) {
+            arp_live.pos -= grid;
+            arp_live.cursor = (arp_live.cursor + 1u) % arp_preview.len;
+            arp_live.part = 0;
+        }
+    }
+    const step_t *s = &eu_from[arp_live.cursor];
+    unsigned hits = step_ratchet(s), interval = grid / hits;
+    if (arp_live.part >= hits || arp_live.pos < interval * arp_live.part + (unsigned)clamp(s->nudge,0,31)*(grid/64u))
+        return;
+    arp_live.part++;
+    if (s->time == ST_TIE)
+        return;
+    if (t->arp_note) arp_off(t);
+    if (s->time != ST_NOTE || !s->n) return;
+    unsigned vel = s->flags & SF_ACCENT ? 127 : s->vel ? s->vel : 96;
+    memset(t->arp_ch, 0, sizeof t->arp_ch);
+    for (unsigned j=0; j<s->n && j<4; j++) {
+        unsigned note = s->note[j];
+        if (t->p[P_QUANT] == QN_SEQ || t->p[P_QUANT] == QN_SEQT)
+            note = clamp(scale_snap(t, note + (t->p[P_QUANT] == QN_SEQT ? t->p[P_TRANS] : 0)),0,127);
+        if (j) t->arp_ch[j-1] = note+1;
+        else t->arp_note = note+1;
+        trk_note_on(t,note,vel);
+    }
+    t->arp_off = interval * t->p[P_AGATE] / 128u;
+    if (s->probability == STEP_STACC) t->arp_off = t->arp_off/4u + 1u;
+    for (unsigned i=1; hits==1 && i<arp_preview.len && eu_from[(arp_live.cursor+i)%arp_preview.len].time==ST_TIE; i++)
+        t->arp_off += grid;
+}
+
 static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
 {
     uint32_t period, len;
@@ -746,6 +823,15 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
             arp_off(t);
         else
             t->arp_off -= gate_n;
+    }
+    if (arp_preview.active && arp_preview_steps(t) == eu_from) {
+        if (!song.playing && arp_live.audition)
+            arp_audition(t, n);
+        else {
+            arp_live.started = 0;
+            if (t->arp_note) arp_off(t);
+        }
+        return;
     }
     if (!t->p[P_AMODE] || !t->nheld) {
         if (!t->nheld && t->arp_note)
@@ -1406,7 +1492,7 @@ static __attribute__((noinline)) void keyboard_block(void)
             continue;
         if ((cur >> k) & 1u) {                    /* the selected track; the key-up goes to the same one */
             /* Performance owns new presses; the shared release path still owns existing notes. */
-            if (route == KEY_PERFORMANCE) { kb_note[k] = KB_SILENT; continue; }
+            if ((route == KEY_PLAY && arp_keys_page && (ARP_SLOT_MASK >> k & 1u)) || route == KEY_PERFORMANCE) { kb_note[k] = KB_SILENT; continue; }
             kb_again(k);
             kb_trk[k] = song.sel;
             if (route == KEY_WAKE) {                      /* (SCREEN OFF: the wake press is swallowed) */
@@ -1617,7 +1703,7 @@ static __attribute__((noinline)) void seq_locate_at(const uint32_t *at, uint32_t
         track_t *t = &trk[i];
         if (!at[i])
             continue;
-        u = DIV_48[(uint32_t)t->p[P_SDIV] % 10u];
+        u = DIV_48[(uint32_t)t->p[P_SDIV] % 12u];
         len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u;
         k = at[i] / u;
         rem = at[i] % u;
@@ -1685,7 +1771,7 @@ static uint32_t flam_at(const track_t *t, uint32_t period)
 }
 static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t *s, uint32_t period, uint32_t skip)
 {
-    int gate_param = s == &eu_from[t->fire_idx] ? t->p[P_AGATE] : t->p[P_SGATE];
+    int gate_param = arp_preview.active && arp_preview_steps(t) == eu_from ? t->p[P_AGATE] : t->p[P_SGATE];
     uint32_t sgate=(uint32_t)gen_gate(t,gate_param);
     unsigned ornament=s->flags&GEN_ORNAMENT;
     uint32_t i, j, gate = period * (ornament&&sgate>32u?32u:sgate) / 128u;
@@ -1753,6 +1839,7 @@ static __attribute__((noinline,minsize)) void seq_step(track_t *t, const step_t 
         gate = flam_at(t, period);
         t->rat_left = 1;
     }
+    if (s->probability == STEP_STACC) gate = gate/4u + 1u;
     for (i = 0; i < s->n && i < 4u; i++) {
         uint32_t x = s->note[i];
         if (qseq) {                                 /* QNT SEQ: onto the scale now; two notes snapping */
@@ -1913,7 +2000,7 @@ static __attribute__((noinline,minsize)) void seq_fire(track_t *t, uint32_t idx,
     uint32_t skip = SEQ_ROLLED, i, k;
     t->fire_idx = (uint8_t)idx;
     if (t == &trk[arp_preview.track] &&
-        (arp_preview.active == 2u || (arp_preview.active && arp_keys_page && t == TSEL && t->nheld)))
+        (arp_preview.active == 2u || (!song.playing && arp_preview.active && t == TSEL && t->nheld)))
         return;
     /* the chance first (the one roll, as seq_step made it): a step that does not play applies no lock; the
      * automation and the locks before the notes, so a note-on reads them (eng_drum's KIT, ..) */
@@ -1963,6 +2050,8 @@ static __attribute__((noinline)) uint32_t seq_time(track_t *t, uint32_t idx, uin
 }
 static __attribute__((noinline,minsize)) void seq_enter(track_t *t, uint32_t period, uint32_t len)
 {
+    if (arp_live.pending == ARP_STEP && t == &trk[arp_preview.track])
+        arp_boundary(ARP_STEP);
     uint32_t i = t->seq_idx, cur = step_samples(t, period, i), h;
     int32_t d = clamp(step_nudge(&arp_preview_steps(t)[i])+gen_nudge(t,i),-31,31);
     if ((t->nud & NUD_DONE) && t->early_idx == i) {
@@ -2019,7 +2108,8 @@ static __attribute__((noinline)) void seq_tick(track_t *t, uint32_t n)
     }
     if (!song.playing)
         return;
-    period = div_samples((uint32_t)t->p[P_SDIV]);
+    period = div_samples(arp_preview.active && arp_preview_steps(t) == eu_from ?
+                         arp_live.div : (unsigned)t->p[P_SDIV]);
     len = (uint32_t)t->p[P_SLEN];
     t->seq_pos += n;
     t->rat_pos += n;
@@ -2311,6 +2401,9 @@ static __attribute__((noinline)) void events_block(uint32_t n)
 {
     uint32_t i, pr, ord, seq_n = n, pulse;
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
+#if UNDERTOW_USB_HOST
+    if (clock_mode == MIDI_SOURCE_HOST && !uh.on) clock_mode = 0;
+#endif
     CAST_BLOCK();                                     /* (Undertow Studio: the block count the cast's stamps use) */
     if (midi_clock.mode != clock_mode) {
         seq_stop();
@@ -2329,6 +2422,9 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         arp_qread = arp_qwrite;
     if (midi_in_overflow) {                            /* a lost note-off must never leave a held note */
         CAST(cast_ev('o'));
+#if UNDERTOW_USB_HOST
+        host_midi_pedal = 0;
+#endif
         mi_r = mi_w;
         memset(midi_sel_on, 0, sizeof midi_sel_on);
         memset(midi_ch, 0, sizeof midi_ch);
@@ -2388,9 +2484,19 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         } else if (status == 0xF2u) {                 /* ((2.2) Song Position, from the clock's source) */
             if (clock_mode == source)
                 midi_clock_spp(d1 | d2 << 7);
-        } else
+        } else {
             midi_event(st, ch, d1, d2);
+#if UNDERTOW_USB_HOST
+            undertow_host_midi_owner(source, st, ch, d1, d2);
+#endif
+        }
     }
+#if UNDERTOW_USB_HOST
+    if (undertow_host_lost) {
+        undertow_host_lost = 0;
+        undertow_host_release();
+    }
+#endif
     if (clock_mode)
         seq_n = clock_ext_block();
     if (song.playing)
@@ -2417,6 +2523,8 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         beat_pos -= beat_samples();
         beat_pos = beat_pos < beat_samples() ? beat_pos : 0u;
         beat_n = (beat_n + 1u) & 3u;
+        if (song.playing && (arp_live.pending || arp_live.left))
+            arp_boundary(beat_n ? ARP_BEAT : ARP_BAR);
     }
     if (song.playing) {
         song.tick++;

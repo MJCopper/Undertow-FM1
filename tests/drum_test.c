@@ -1389,12 +1389,6 @@ static void retired(void)
             bad += v != ORDER[i];
             v = param_turn(d, v, 1);
         }
-        for (i = 0; UNDERTOW_USER_KITS && i < SMP_SHOWN; i++) {   /* ((2.0, #35) the user slots USR1.., held at the last;
-                                                         * (custom) with the sampler only: else STD's aliases, skipped) */
-            bad += v != DK_USR1 + i;
-            v = param_turn(d, v, 1);
-        }
-        if (SMP_SHOWN == SMP_USER_SLOTS)                /* ((custom) then the MD kits, held at the last) */
             for (i = 0; i < MD_NKIT + 2; i++) {         /* (and the DX kits: DX, DX+) */
                 bad += v != DK_MD808 + i;
                 v = param_turn(d, v, 1);

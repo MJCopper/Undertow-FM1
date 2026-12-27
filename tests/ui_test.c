@@ -36,8 +36,6 @@
 #endif
 #include <stddef.h>
 #include <stdint.h>
-static uint32_t host_slots[3u * 0x14000u / 4u];          /* USR1..3 (zero: empty), as the flash at 0xA0000 */
-#define SMP_USER_XIP(k) ((const uint8_t *)host_slots + (k) * SMP_USER_SIZE)
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -169,14 +167,12 @@ static void ui_power_on(void)
     thr_out = thr_on = 0;
     memset(&mom, 0, sizeof mom);                  /* ((2.0, D 2A) nothing held or on its way back: ui.c mom_*) */
     thr_beats = 4u;
-#if UNDERTOW_SLICE
-    memset(&sp, 0, sizeof sp);                    /* (SLICES: the marker, ui_slice.c) */
-#endif
     undo_clear();
     lists_clear();                                /* (Undertow phase 5: no lists, no patterns on the tracks) */
     motion_lost = 0;
     memset(&sg, 0, sizeof sg);                    /* (.. SONG's entry A, no pick) */
     memset(proj_slot, 0, sizeof proj_slot);
+    project_slots_generation++;
     memset(up_bank, 0, sizeof up_bank);
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
@@ -220,7 +216,6 @@ static void ui_power_on(void)
     memset(motion_active, 0, sizeof motion_active);
     memset(motion_locked, 0, sizeof motion_locked);
     motion_base_valid = motion_full = 0;
-    memset(snd_said, 0, sizeof snd_said);               /* (.bss at power-on: nothing said yet) */
     memset(&scrn, 0, sizeof scrn);                        /* MENU > SCREEN OFF: on, idle from now (main.c) */
     scrn.idle = fm1_ms;
     kb_asleep = 0;
@@ -357,7 +352,7 @@ static int same_sound(const track_t *a, const track_t *b)
     return a->eng_req == b->eng_req && a->preset == b->preset;
 }
 
-/* the track's E values are DRUM's default kit (core.h DRUM_KIT_E: what a SAMPLE PERC sound loads as) */
+/* the track's E values are DRUM's default kit (core.h DRUM_KIT_E: what a SYNTH R PERC sound loads as) */
 static int perc_kit(const track_t *t)
 {
     static const int16_t KIT[8] = DRUM_KIT_E;
@@ -504,12 +499,11 @@ static int test_sound_loads(void)
         bad += check("(2.0, #20) a user sound's name over a save and a load; its slot erased since: none", ok20);
     }
     ui_power_on();
-#if UNDERTOW_SAMPLER                            /* ((custom) SAMPLE with the sampler only (retire.c) */
-    bad += check("SAMPLE factory browsing: PIANO .. SAX, (phase 9) PERC's slot a hidden PIANO, the variations after",
+    bad += check("SYNTH R factory browsing: PIANO .. SAX, (phase 9) PERC's slot a hidden PIANO, the variations after",
                  ENGINES[4]->npresets == 10u && str_eq(ENGINES[4]->presets[0].name, "PIANO") &&
                  str_eq(ENGINES[4]->presets[3].name, "SAX") && str_eq(ENGINES[4]->presets[4].name, "PIANO") &&
                  str_eq(ENGINES[4]->presets[5].name, "LOFI PIANO") && preset_shown(4) == 8u &&
-                 preset_orig(ENGINES[4], SMP_SET_PERC) == 0u && preset_orig(ENGINES[4], 5u) == 5u);
+                 preset_orig(ENGINES[4], RS_SET_PERC) == 0u && preset_orig(ENGINES[4], 5u) == 5u);
     {   /* TRANH (SET 1, preset 1) is gone: both are PIANO aliases, kept for old data, never offered */
         const param_desc_t *sd = &ENGINES[4]->edit[0];
         uint32_t all, pos, k, e, pos0, shown = 0;
@@ -523,26 +517,20 @@ static int test_sound_loads(void)
                 shown++;
         e = preset_all_at(pos0 + 1u, &k);
         apply_preset_to(TSEL, 1);
-        bad += check("SAMPLE: old SET 1 / preset 1 (TRANH) play PIANO; browsing and knobs skip them",
-                     SMP_SETS[1].z0 == SMP_SETS[0].z0 && SMP_SETS[1].nz == SMP_SETS[0].nz && pos == pos0 &&
+        bad += check("SYNTH R: old SET 1 / preset 1 (TRANH) play PIANO; browsing and knobs skip them",
+                     RS_SETS[1].z0 == RS_SETS[0].z0 && RS_SETS[1].nz == RS_SETS[0].nz && pos == pos0 &&
                      shown == 8u && e == 4u && k == 2u && TSEL->preset == 0u && TSEL->p[P_E0] == 0 &&
                      str_eq(sd->names[1], "PIANO") && enum_step(sd, 0, 1) == 2 && enum_step(sd, 2, 1) == 0 &&
                      enum_step(sd, 1, 2) == 2 && enum_orig(sd, 1) == 0 && enum_orig(sd, 5) == 5 &&
                      enum_orig(&ENGINES[8]->edit[0], 1) == 0);
-        bad += check("SAMPLE / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it",
-                     str_eq(sd->names[SMP_SET_PERC], "PIANO") && enum_orig(sd, SMP_SET_PERC) == 0 &&
-                     enum_orig(&ENGINES[8]->edit[0], SMP_SET_PERC) == 0 && SMP_SETS[SMP_SET_PERC].z0 == SMP_SETS[0].z0);
-#if UNDERTOW_USER_SAMPLES
-        bad += check("SAMPLE: USR1 remains selectable", enum_step(sd, 3, 4) == 5 &&
-                     enum_step(sd, 5, 4) == 3 && str_eq(sd->names[5], "USR1") && sd->max == 5);
-#else
-        bad += check("SAMPLE: FM-1 stops before the retired user bank",
+        bad += check("SYNTH R / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it",
+                     str_eq(sd->names[RS_SET_PERC], "PIANO") && enum_orig(sd, RS_SET_PERC) == 0 &&
+                     enum_orig(&ENGINES[8]->edit[0], RS_SET_PERC) == 0 && RS_SETS[RS_SET_PERC].z0 == RS_SETS[0].z0);
+        bad += check("SYNTH R: FM-1 stops before the retired user bank",
                      sd->max == 4 && enum_step(sd, 3, 4) == 3);
-#endif
     }
-#endif
     set_engine_of(t, ENGI_SYNTH);
-    apply_preset_to(t, SMP_SET_PERC);             /* ((custom) SYNTH preset 4, not PERC) */
+    apply_preset_to(t, RS_SET_PERC);             /* ((custom) SYNTH preset 4, not PERC) */
     bad += check("factory preset 4 of another engine stays that engine's", t->eng_req == ENGI_SYNTH && t->preset == 4u);
     printf("ui: undo copy %u bytes\n", (unsigned)sizeof undo);
     return bad;
@@ -2255,24 +2243,6 @@ static int test_product_ux(void)
         ok &= changed;
     }
     bad += check("all palettes: active column is subtle, stable-size, no zoom over graph", ok);
-    ui_power_on(); set_engine_of(TSEL, 4); open_family(FAM_EDIT);
-    memset(&sample_wave, 0, sizeof sample_wave); last_note = 60;
-    voice_t voices[NVOICE]; memcpy(voices, TSEL->v, sizeof voices);
-    ok = 1;
-    for (i = 0; i < 2000u && !sample_wave.ready; i++) {
-        uint32_t old = sample_wave.pos; sample_wave_tick(TSEL);
-        ok &= sample_wave.pos - old <= 512u;
-    }
-    ok &= sample_wave.ready && !memcmp(voices, TSEL->v, sizeof voices);
-    int16_t lo[SAMPLE_WAVE_COLS] = {0}, hi[SAMPLE_WAVE_COLS] = {0};
-    voice_t probe = {0}; const smp_zone_t *zone = sample_wave.zone;
-    if (zone) for (i = 0; i < zone->n; i++) {
-        int32_t v = sample_next(zone, &probe, 0); uint32_t col = i * SAMPLE_WAVE_COLS / zone->n;
-        if (v < lo[col]) lo[col] = (int16_t)v;
-        if (v > hi[col]) hi[col] = (int16_t)v;
-    }
-    ok &= !memcmp(lo, sample_wave.lo, sizeof lo) && !memcmp(hi, sample_wave.hi, sizeof hi);
-    bad += check("sample waveform is bounded, matches audio IMA decode and leaves voices intact", !SMP_FACTORY || (ok));
     ui_power_on(); return bad;
 }
 
@@ -2912,79 +2882,6 @@ static int test_fm6_lab(void)
     return bad;
 }
 
-/* a missing sample (an empty user slot; a set this build lacks): it plays a sine (eng_sample.c smp_sine) and the UI
- * says NO SAMPLE, led by the no-file icon (ui.c MSG_NO_SAMPLE), once per track and source (ui_input.c
- * sample_notice): when it is chosen, not on its notes; again for another source; after a project load (behind
- * LOADED); the icon and the words fit the header */
-static int test_sample_alert(void)
-{
-    const char *nf = MSG_NO_SAMPLE;
-    int bad = 0, ok, seen;
-    uint32_t i;
-    char b[48];
-    ui_power_on();
-    frames(100);
-    bad += check("missing sample: the power-on sounds have their samples (no alert)", !snd_missing(&trk[0], &i) &&
-                 !snd_missing(&trk[1], &i) && !snd_missing(&trk[2], &i) && !snd_missing(&trk[3], &i) &&
-                 !str_eq(ui.msg, nf));
-    set_engine_of(TSEL, ENGI_SAMPLE);
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);      /* SET USR1: empty */
-    frame();
-    ok = msg_is(nf);
-    frames(1500);
-    trk_note_on(TSEL, 60, 100);
-    frames(100);
-    trk_note_off(TSEL, 60);
-    frames(100);
-    ok &= !ui.msg_t;
-    bad += check("SAMPLE on an empty USR1: NO SAMPLE once (not again on a note)", ok);
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);      /* USR1: said for it */
-    frame();
-    ok = msg_is(nf);
-    TSEL->p[P_E0] = 0;                              /* PIANO: nothing; then USR1 again: said again */
-    frames(1500);
-    ok &= !ui.msg_t;
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);
-    frame();
-    ok &= msg_is(nf);
-    bad += check("SAMPLE: another empty slot is said; back to it after a sample: said again", !SMP_FACTORY || (ok));
-    frames(1500);
-    set_engine_of(TSEL, 8u);                         /* GRAIN, SRC USR1 */
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);
-    frame();
-    bad += check("GRAIN on an empty USR1: said", msg_is(nf));
-    frames(1500);
-#if UNDERTOW_SLICE
-    set_engine_of(TSEL, 13u);                        /* SLICE, SRC USR1 */
-    TSEL->p[P_E0] = 3;
-    frame();
-    ok = msg_is(nf);
-    frames(1500);
-    TSEL->p[P_E0] = 4;                               /* PIANO: there (the CC0 build) */
-    frame();
-    ok &= !ui.msg_t && !snd_missing(TSEL, &i) == (SLC_PIANO.len != 0u);
-    bad += check("SLICE on an empty USR1: said; PIANO: not (it has its sample)", !SMP_FACTORY || (ok));
-    frames(1500);
-#endif
-    /* a project with an empty slot: said after LOADED */
-    set_engine_of(TSEL, ENGI_SAMPLE);
-    TSEL->p[P_E0] = (int16_t)(SMP_NSETS);
-    frames(1500);
-    project_save(2);
-    frames(1500);
-    project_load(2);
-    frame();
-    ok = msg_is("LOADED") && str_eq(ui.msg2, nf);
-    for (seen = 0, i = 0; i < 200u && !seen; i++) {
-        frame();
-        seen = msg_is(nf);
-    }
-    bad += check("a project load with an empty slot: LOADED, then NO SAMPLE", ok && seen);
-    bad += check("missing sample: the icon and NO SAMPLE fit the header",
-                 nf[0] == MSG_NOFILE[0] && !text_fit(b, sizeof b, nf + 1, &AF_S, 236 - 106 - 16 - KH_GAP));
-    ui_power_on();
-    return bad;
-}
 
 
 
@@ -3206,10 +3103,9 @@ static int test_quick_layers(void)
     ok = TSEL->eng_req == eng_step(0, 1);
     btn_up(B_EDIT); frame();
     bad += check("  KNOB 1: the next engine", ok);
-#if UNDERTOW_SAMPLER
-    {                                                   /* #124: SAMPLE's alias (1 = PIANO) is not a stop on KNOB 2 */
+    {                                                   /* #124: SYNTH R's alias (1 = PIANO) is not a stop on KNOB 2 */
         uint32_t tot, n, c0, c1, c2, seen = 0, alias = 0;
-        set_engine_of(TSEL, ENGI_SAMPLE); go_home(); frame();
+        set_engine_of(TSEL, ENGI_ACOUSTIC); go_home(); frame();
         eng_list_pos(&tot);
         btn_down(B_EDIT); frame();
         c0 = eng_list_pos(&tot);
@@ -3219,7 +3115,7 @@ static int test_quick_layers(void)
         turn(EN_K2, 1);
         ok &= TSEL->preset == 3u;
         c2 = eng_list_pos(&tot);
-        ok &= c0 == 0u && c1 == 1u && c2 == 2u && tot >= SMP_NPRESETS - SMP_NALIAS;
+        ok &= c0 == 0u && c1 == 1u && c2 == 2u && tot >= RS_NPRESETS - RS_NALIAS;
         apply_preset(0);
         for (n = 0; n < tot; n++) {                     /* right: every sound once, back to the first */
             turn(EN_K2, 1);
@@ -3235,9 +3131,8 @@ static int test_quick_layers(void)
         }
         ok &= seen == (1u << tot) - 1u && TSEL->preset == 0u && !alias;
         btn_up(B_EDIT); frame();
-        bad += check("  #124 SAMPLE: KNOB 2 right PIANO, FLUTE, SAX (No. 1 2 3), both ways round the list, never the alias", ok);
+        bad += check("  #124 SYNTH R: KNOB 2 right PIANO, FLUTE, SAX (No. 1 2 3), both ways round the list, never the alias", ok);
     }
-#endif
     song.playing = 0;
     lay_combo(B_EDIT, white(LY_INIT));
     ok = ui.confirm == CF_INIT_SOUND;
@@ -6296,8 +6191,8 @@ static int test_div_order(void)
     }
     ok &= str_eq(N_DIV[2], "1/16") && str_eq(N_DIV[4], "8T") && str_eq(N_DIV[9], "4BAR") && TP[P_SDIV].def == 2;
     ok &= param_turn(&TP[P_SDIV], 2, 1) == 5 && param_turn(&TP[P_SDIV], 2, -1) == 4 &&   /* 1/16: right 16T, left 8T */
-          param_turn(&TP[P_SDIV], 3, 1) == 3 && param_turn(&TP[P_SDIV], 9, -1) == 9 &&   /* the ends hold */
-          param_turn(&TP[P_SDIV], 2, -6) == 8 && param_turn(&TP[P_SDIV], 2, 40) == 3;    /* 6 left: 2BAR; far: clamped */
+          param_turn(&TP[P_SDIV], 3, 1) == 11 && param_turn(&TP[P_SDIV], 9, -1) == 9 &&   /* the ends hold */
+          param_turn(&TP[P_SDIV], 2, -7) == 8 && param_turn(&TP[P_SDIV], 2, 40) == 11;    /* 7 left: 2BAR; far: clamped */
     bad += check("#48 DIV / RATE / TIME / SLICER RATE step longest -> shortest, every value once, the ends hold", ok);
     ok = 1;                                         /* the real knob on the pages that show them, the gauge follows */
     for (id = 0; id < NPAGES; id++)
@@ -7667,7 +7562,7 @@ static int test_u4(void)
 {
     static const char *const M[] = {"SAVE > PATTERNS: CLEAR", "AUTOMATION: DELETE ONE", "GLO + SELECT: TEMPO",
         "UNDO NEEDS PATTERN 07", "DISARM REC FOR A TAKE", "PLAY ONE LOOP FIRST", "NOTHING BEFORE TO JOIN", "STOP TO RENAME",
-        "TAP: CLOCK IS EXTERNAL", "RESTART: CLOCK EXTERNAL", "SLICES NOW MANUAL", "PICK A USR SAMPLE FIRST",
+        "TAP: CLOCK IS EXTERNAL", "RESTART: CLOCK EXTERNAL", "PULSE CURRENT", "PULSE RESET",
         "SAVED UNTIL POWER OFF", "RENAMED UNTIL POWER OFF", "ERASED UNTIL POWER OFF", "STORAGE ERROR", "KEYS RECORD LANES",
         "HOLD [GLO]: SHORTCUTS", "HOLD [EDIT]: SHORTCUTS", "SOUND INITIALIZED", "PATTERN 06 CLEARED", "UNDONE: SEQUENCE",
         "SESSION NOT RESTORED", "IT STOPPED BEFORE", "HOLD [SAVE]: UNDO", "PICK WITH A KNOB FIRST", "ONE LAYER AT A TIME",
@@ -7945,28 +7840,35 @@ static int test_u3(void)
     press(B_OCTDN);
     bad += check("U3 A2: the project's letter (C) after a save or load, a dot while changed; LOAD asks only over a change", ok);
     ui_power_on();                                      /* V2: KNOB 1's throw, a tone on every engine */
-#if UNDERTOW_SAMPLER
-    set_engine_of(TSEL, ENGI_SAMPLE);
+    set_engine_of(TSEL, ENGI_ACOUSTIC);
     ok = throw_id(TSEL, 0) == P_E4 && throw_id(TSEL, 1) == P_REV;
-#else
-    set_engine_of(TSEL, ENGI_GRAIN);                    /* ((custom) no SAMPLE without the sampler: GRAIN's */
-    ok = throw_id(TSEL, 1) == P_REV;
-#endif
     set_engine_of(TSEL, 3);
     ok &= throw_id(TSEL, 0) == P_E7;
     set_engine_of(TSEL, ENGI_FM6);
     ok &= throw_id(TSEL, 0) == ENGINES[ENGI_FM6]->knob[0];
-    bad += check("U3 V2: PERFORM's KNOB 1 throws SAMPLE's CUT, LOFI's TONE; FM6 its HOME KNOB 1 (MLVL) as before", ok);
+    bad += check("U3 V2: PERFORM's KNOB 1 throws SYNTH R's CUT, LOFI's TONE; FM6 its HOME KNOB 1 (MLVL) as before", ok);
     ui_power_on();                                      /* N1: HOME, all six tracks and the focus edge */
     go_home(); ui.force = 1; frame();
-    ok = swap16(host_screen[(Y_GRAPH + 16u) * 240u + 3u]) == T_TEXT &&
-         swap16(host_screen[(Y_GRAPH + 16u) * 240u + 234u]) == T_RAISE &&
-         swap16(host_screen[(Y_GRAPH + 128u) * 240u + 234u]) == T_SURF;
+    unsigned first = (Y_GRAPH + 12u) * 240u, last = first + (NTRK - 1u) * HOME_ROW_H * 240u;
+    ok = swap16(host_screen[first + 4]) == T_TRK(0) && swap16(host_screen[last + 4]) == T_SURF;
     track_select(NTRK - 1u); ui.force = 1; frame();
-    ok &= swap16(host_screen[(Y_GRAPH + 16u) * 240u + 234u]) == T_SURF &&
-          swap16(host_screen[(Y_GRAPH + 128u) * 240u + 3u]) == T_TEXT &&
-          swap16(host_screen[(Y_GRAPH + 128u) * 240u + 234u]) == T_RAISE;
-    bad += check("U3 N1: HOME moves the focus edge from the first track to the sixth", ok);
+    ok &= swap16(host_screen[first + 4]) == T_SURF && swap16(host_screen[last + 4]) == T_TRK(NTRK - 1u);
+    bad += check("HOME: selection frame moves from track one to six", ok);
+    trk[0].p[P_SLEN] = 32;
+    trk[0].step[17] = (step_t){.time=ST_NOTE,.n=1,.note={60},.vel=100};
+    trk[0].seq_idx = 17;
+    song.playing = 1;
+    ui_draw();
+    ok = swap16(host_screen[first + 91]) == T_TRK(0) && swap16(host_screen[first - 10*240 + 91]) == T_RAISE;
+    trk[0].step[17].acc = 1;
+    ui_draw();
+    ok &= swap16(host_screen[first + 91]) == T_TRK(0) && swap16(host_screen[first - 3*240 + 91]) == T_RAISE;
+    trk[0].step[17].acc = 0;
+    trk[0].p[P_MUTE] = 1;
+    song.playing = 0;
+    ui_draw();
+    ok &= swap16(host_screen[first + 88]) == T_DIM && swap16(host_screen[first + 91]) == T_SURF;
+    bad += check("HOME: second bar, playhead, tie, mute and stop update the note grid", ok);
     ui_power_on();
     return bad;
 }
@@ -9325,7 +9227,7 @@ static int test_undo_levels(void)
 
 /* (Undertow phase 6) six tracks on the layers: GLO's SOLO T5 and T6 on C4 and D4 (#11) and their MUTEs on D#4 and F#4; T5
  * selected, KNOB 4 its LEVEL (the four shown: T2 .. T5), OCT- every track's mute and level back; PERFORM's black keys 5
- * and 6; EDIT on T5: PHYS's key says why, KNOB 1 never lands on PHYS or GRAIN */
+ * and 6; EDIT on T5: PHYS selection */
 static int test_six_tracks(void)
 {
     int bad = 0, ok;
@@ -9383,14 +9285,14 @@ static int test_six_tracks(void)
         ;
     btn_down(B_EDIT); frame();
     ly_tap(white(p));                                 /* PHYS's key */
-    ok = p < NENG_SHOWN && TSEL->eng_req == e0 && msg_is("PHYS: T1-T4 ONLY");
+    ok = p < NENG_SHOWN && TSEL->eng_req == ENGI_PHYS;
     for (i = 0; i < 2u * NENG_SHOWN; i++) {           /* KNOB 1 up through every engine, then down */
         turn(EN_K1, i < NENG_SHOWN ? 1 : -1);
         ok &= eng_allowed(4, TSEL->eng_req);
         n += TSEL->eng_req != e0;
     }
     btn_up(B_EDIT); frame();
-    bad += check("  EDIT on T5: PHYS's key says why (the engine stays); KNOB 1 never lands on PHYS or GRAIN", ok && n);
+    bad += check("EDIT on T5 can select PHYS and cycle all banks", ok && n);
     return bad;
 }
 
@@ -9588,12 +9490,6 @@ int main(void)
     bad += test_browse_no_pattern();
     bad += test_name();
     bad += test_fm6_lab();
-#if UNDERTOW_SLICE
-
-#endif
-#if UNDERTOW_SAMPLER                                 /* ((custom) SAMPLE, SLICE: with the sampler only */
-    bad += test_sample_alert();
-#endif
     bad += test_quick_layers();
     bad += test_chord_page();
     bad += test_bughunt_ui();

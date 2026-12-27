@@ -68,15 +68,16 @@ static inline int32_t osc_tri(uint32_t ph)
 
 /* tanh(x / 32768) * 32767, linearly interpolated (a plain lookup gives
  * 256-unit steps, audible on quiet signals) */
-static inline int32_t softclip(int32_t x)
+/* The low word holds the ordinate, the high word the next step.
+ * The final segment is flat. Q15 and Q22 share the same curve. */
+static inline __attribute__((always_inline)) int32_t clip_segment(int32_t x)
 {
-    int32_t a = x < 0 ? -x : x, i = a >> 8, y;
-    if (i >= 256)
-        y = TANH_Q15[256];                           /* continuous with the table */
-    else
-        y = TANH_Q15[i] + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (a & 255)) >> 8);
+    uint32_t a = x < 0 ? 0u - (uint32_t)x : (uint32_t)x;
+    uint32_t point = TANH_SEGMENT[a >= 65536u ? 256u : a >> 8];
+    int32_t y = (int32_t)((point & 65535u) + (((point >> 16) * (a & 255u)) >> 8));
     return x < 0 ? -y : y;
 }
+static inline int32_t softclip(int32_t x) { return clip_segment(x); }
 
 /* xorshift32 */
 static inline uint32_t noise32(int32_t *st)
@@ -152,7 +153,7 @@ static inline int32_t voice_amp2(int32_t s, const vmod_t *m, uint32_t i)
 }
 
 /* a level lv (0..127, square law: 127 as it is, 64 a quarter) on the block's amplitude ramp, not per sample: m itself
- * at 127 (and out of range), else its copy in *ml. DRUM's lane LEVELs (#97), (Undertow, #21) a user sample's sounds' */
+ * at 127 (and out of range), else its copy in *ml. DRUM's lane LEVELs (#97) */
 static const vmod_t *vmod_level(const vmod_t *m, vmod_t *ml, int32_t lv)
 {
     int32_t gl = lv * lv * 2 + (lv * lv >> 6);           /* Q15, 64: 8256 */

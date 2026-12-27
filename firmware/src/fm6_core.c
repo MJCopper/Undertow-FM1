@@ -343,6 +343,15 @@ static __attribute__((noinline)) void fm6_op_steady(int32_t *out, int32_t phase,
     }
 }
 
+/* Settled carriers can also accumulate directly onto an existing bus. */
+static __attribute__((noinline)) void fm6_op_steady_add(int32_t *out, int32_t phase, int32_t freq, int32_t gain)
+{
+    for (unsigned i = 0; i < FM6_N; i++) {
+        out[i] += (int32_t)(((int64_t)fm6_sin(phase) * gain) >> 15);
+        phase = (int32_t)((uint32_t)phase + (uint32_t)freq);
+    }
+}
+
 static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
                                                  int32_t g1, int32_t g2, int add)
 {
@@ -352,6 +361,8 @@ static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in
         FM6_OP_LOOP(phase + in[i], +=)
     else if (in)
         FM6_OP_LOOP(phase + in[i], =)
+    else if (add && !dg)
+        fm6_op_steady_add(out, phase, freq, g1);
     else if (add)
         FM6_OP_LOOP(phase, +=)
     else if (!dg)

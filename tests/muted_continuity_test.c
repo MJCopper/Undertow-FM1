@@ -6,8 +6,8 @@
 static int render(unsigned engine,unsigned spread){
  host_tracks_init();gen_enter();gn.running=1;gn.cue=GN_MAIN;gn.targets=63;
  for(unsigned k=0;k<NTRK;k++){
-  unsigned e=(engine==ENGI_PHYS||engine==ENGI_GRAIN)&&k>=NHEAVY?ENGI_SYNTH:engine;
-  host_preset(&trk[k],e,e==ENGI_SAMPLE?1:0);trk[k].p[P_AMODE]=0;
+  unsigned e=engine;
+  host_preset(&trk[k],e,e==ENGI_ACOUSTIC?1:0);trk[k].p[P_AMODE]=0;
   trk[k].p[P_SPRD]=spread?80:0;trk[k].p[P_ITYPE]=1;trk[k].p[P_IA]=35;
   gn.gain[k]=32768;trk_note_on(&trk[k],48+k,90);
  }
@@ -24,7 +24,7 @@ static int render(unsigned engine,unsigned spread){
  return 0;
 }
 int main(void){
- const unsigned engines[]={ENGI_SYNTH,ENGI_FM6,ENGI_PHYS,ENGI_GRAIN,ENGI_FMINI,ENGI_SAMPLE,ENGI_DRUM,2,3,5};
+ const unsigned engines[]={ENGI_SYNTH,ENGI_FM6,ENGI_PHYS,ENGI_CLOUD,ENGI_FMINI,ENGI_ACOUSTIC,ENGI_DRUM,2,3,5};
  for(unsigned i=0;i<NELEM(engines);i++)for(unsigned spread=0;spread<2;spread++){
   fflush(stdout);pid_t p=fork();if(p<0)return 1;if(!p){render(engines[i],spread);fflush(stdout);_exit(0);}
   int status;if(waitpid(p,&status,0)<0||!WIFEXITED(status)||WEXITSTATUS(status))return 1;

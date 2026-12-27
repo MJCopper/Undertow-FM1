@@ -112,7 +112,11 @@ static struct { const aafont_t *const *f; const uint8_t (*cap)[2]; } uf = {UF_FA
 #define AL_N(n) ((uint32_t)(n) << 8)
 
 /* Grow the FM-1 canvas within its reserved RAM headroom. SMK-37 has less spare pool memory. */
-#define UI_GRAPH_EXTRA (BOARD_SMK37 ? 0u : 7u)
+#if BOARD_SMK37
+#define UI_GRAPH_EXTRA 0u
+#else
+#define UI_GRAPH_EXTRA 7u
+#endif
 #define CV_MAX (240u * (138u + UI_GRAPH_EXTRA))
 static uint16_t cv_px[CV_MAX] __attribute__((section(".pool")));
 static uint32_t cv_w, cv_h;

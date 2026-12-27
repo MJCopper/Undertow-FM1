@@ -71,13 +71,13 @@ assert.equal(readProjectFile({...exported,format:'skiff-project'}).graph.name,pa
 
 assert.equal(parsed.graph.name,''); // current unsaved music has no name in this fixture
 assert.equal(exported.live.length,1);assert.equal(exported.live[0].pattern,64);assert.equal(parsed.patterns.size,2);
-assert.equal(parsed.users.size,1);assert.equal(parsed.samples.size,0);assert(!source.active);assert.equal(source.writes.length,0);
+assert.equal(parsed.users.size,1);assert.equal(parsed.samples.length,0);assert(!source.active);assert.equal(source.writes.length,0);
 assert.equal(sourceState,JSON.stringify({slots:[...source.slots],patterns:[...source.patterns],users:[...source.users]}));
 console.log('project: current music exports working edits and only required dependencies without writes');
 const saved=await exportProject(source.request,source.info,1);assert.equal(saved.live.length,0);assert.equal(saved.patterns.length,1);assert.equal(readProjectFile(saved).graph.name,'PORTABLE');
 console.log('project: saved slots export without loading or changing current music');
 const target=new Device(),oldPattern=target.patterns.get(0).slice(),oldUser=target.users.get(3).slice(),oldSlot=target.slots.get(1).slice(),oldLive=target.current.slice();
-const plan=await prepareProjectImport(target.request,target.info,exported,1);assert.equal(target.writes.length,0);assert.equal(plan.patterns,2);assert.equal(plan.sounds,1);assert.equal(plan.samples,0);
+const plan=await prepareProjectImport(target.request,target.info,exported,1);assert.equal(target.writes.length,0);assert.equal(plan.patterns,2);assert.equal(plan.sounds,1);
 await plan.commit();assert(!target.active);assert.equal(target.writes.at(-1).kind,0);assert.equal(target.writes.at(-1).id,1);
 assert(eq(oldPattern,target.patterns.get(0)));assert(eq(oldUser,target.users.get(3)));assert(eq(oldSlot,target.slots.get(1)));assert(eq(oldLive,target.current));
 const imported=target.slots.get(2),g=parseProject(imported,fixture.compat);
@@ -91,13 +91,13 @@ await (await prepareProjectImport(third.request,third.info,again,0)).commit();
 const thirdGraph=parseProject(third.slots.get(1),fixture.compat);assert.equal(thirdGraph.tracks[0].value,2);assert.equal(third.patterns.get(thirdGraph.entries[0][0].pattern)[8],62);
 console.log('project: exported imported project is portable to a third device');
 const identical=new Device({identical:true}),reuse=await prepareProjectImport(identical.request,identical.info,exported,3);
-assert.equal(reuse.samples,0);assert.equal(reuse.sounds,0);assert.equal(reuse.patterns,1);await reuse.cancel();assert.equal(identical.writes.length,0);assert(!identical.active);
+assert.equal(reuse.sounds,0);assert.equal(reuse.patterns,1);await reuse.cancel();assert.equal(identical.writes.length,0);assert(!identical.active);
 console.log('project: identical dependencies are reused and cancelling preview performs no writes');
 const full=new Device();for(let i=1;i<64;i++)full.patterns.set(i,bytes(fixture.pattern));
 await assert.rejects(()=>prepareProjectImport(full.request,full.info,exported,0),/unused storage/);assert.equal(full.writes.length,0);assert(!full.active);
 const corrupt=structuredClone(exported);corrupt.patterns[0].blob.data='AAAA'+corrupt.patterns[0].blob.data.slice(4);
 assert.throws(()=>readProjectFile(corrupt),/checksum/);
-const missing=structuredClone(exported);missing.samples=[{id:0}];assert.throws(()=>readProjectFile(missing),/sample|blob|object/i);
+const missing=structuredClone(exported);missing.samples=[{id:0}];assert.throws(()=>readProjectFile(missing),/dependencies/i);
 const incompatible=new Device(),wrong=structuredClone(exported);wrong.compat[9]^=1;
 await assert.rejects(()=>prepareProjectImport(incompatible.request,incompatible.info,wrong,0),/matching firmware/);assert.equal(incompatible.writes.length,0);assert(!incompatible.active);
 console.log('project: full storage, corrupted files, missing dependencies and incompatible firmware fail before writes');
@@ -134,30 +134,3 @@ const highKey=await exportProject(owned.request,owned.info,20);
 assert(highKey.pool.includes(63));assert(readProjectFile(highKey).patterns.has(63));
 console.log('project: unused pattern with a nine-bit key exports');
 console.log('project web tests passed');
-
-// Samples are real project dependencies: export, preflight capacity, reuse and commit ordering.
-fixture.compat[8]=1; // Exercise a sample-capable source and target independently of the FM-1 fixture.
-const sampleBytes=new Uint8Array(16128).fill(255),sv=new DataView(sampleBytes.buffer);
-sampleBytes.fill(0,0,480);sv.setUint32(0,0x504d5346,true);sv.setUint16(4,1,true);sampleBytes[6]=1;
-sv.setUint32(16,256,true);sv.setUint32(36,512,true);sv.setUint32(44,511,true);sv.setUint32(48,32768,true);
-sv.setInt16(52,60*16,true);sampleBytes[57]=0;sampleBytes[58]=127;sampleBytes.fill(0x12,512,768);sv.setUint32(20,crc32(sampleBytes.slice(512,768)),true);
-const sampleSource=new Device({source:true,clean:true}),sp=parseProject(sampleSource.current,fixture.compat),st=sp.tracks[0];
-sampleSource.current[st.userAt-2]=fixture.engines.indexOf('SAMPLE');sampleSource.current[st.at]=fixture.compat[7]+64;seal(sampleSource.current);
-sampleSource.samples.set(0,sampleBytes);
-const withSample=await exportProject(sampleSource.request,sampleSource.info,0);
-assert.equal(readProjectFile(withSample).samples.size,1);
-const noSampleCompat=fixture.compat.map((v,i)=>i===8?0:v),retiredTarget=new Device({clean:true,compat:noSampleCompat});
-await assert.rejects(()=>prepareProjectImport(retiredTarget.request,retiredTarget.info,withSample,0),/matching firmware/);
-assert.equal(retiredTarget.writes.length,0);assert(!retiredTarget.active);
-const sampleTarget=new Device({clean:true}),samplePlan=await prepareProjectImport(sampleTarget.request,sampleTarget.info,withSample,0);
-assert.equal(samplePlan.samples,1);assert.equal(sampleTarget.writes.length,0);await samplePlan.commit();
-assert.equal(sampleTarget.writes[0].kind,4);assert.equal(sampleTarget.writes.at(-1).kind,0);assert(eq(sampleTarget.samples.get(0),sampleBytes));
-assert.equal(readProjectFile(await exportProject(sampleTarget.request,sampleTarget.info,1)).samples.size,1);
-const reuseTarget=new Device({clean:true});reuseTarget.samples.set(0,sampleBytes);
-const samePlan=await prepareProjectImport(reuseTarget.request,reuseTarget.info,withSample,0);assert.equal(samePlan.samples,0);await samePlan.cancel();
-const occupiedSample=new Device({clean:true});occupiedSample.samples.set(0,sampleBytes.map((b,i)=>i===512?b^1:b));
-await assert.rejects(()=>prepareProjectImport(occupiedSample.request,occupiedSample.info,withSample,0),/different sample bank/);assert.equal(occupiedSample.writes.length,0);
-const malformedSample=structuredClone(withSample),badSample=sampleBytes.slice();new DataView(badSample.buffer).setUint32(32,20000,true);
-malformedSample.samples[0].blob={size:badSample.length,crc:crc32(badSample),data:Buffer.from(badSample).toString('base64')};
-assert.throws(()=>readProjectFile(malformedSample),/zone/);
-console.log('project samples: portable audio, empty-bank allocation, identical reuse, occupied-bank refusal, preflight validation and header/project ordering passed');

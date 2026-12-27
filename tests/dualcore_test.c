@@ -2,7 +2,7 @@
  * Copyright (C) 2026 gospodindilly-ops (Felucca 1.6.1's tests/dualcore_test.c); Skiff 1.3: six tracks, Skiff's own state */
 /* The second core (fx.c mix_block, hal/fm1_cpu1.h) on the host, after Jangada's tests/dualcore_test.c
  * (github.com/zednaked/jangada, GPL-3.0) and Undertow 1.6.1's. Six tracks of the same engine at once (every preset of
- * every engine; PHYS and GRAIN on the four heavy tracks, ANALOG on T5 and T6), and mixes of different engines; every
+ * every engine; all six tracks use the selected bank), and mixes of different engines; every
  * track with something that keeps state of its own while it renders: DRIVE's types (track_dist), the SLICER (T2), the
  * DUCK under T1's hits (T3), the matrix with an LFO S&H, which draws from the shared generator (T1, T4), a per-block
  * destination (T4), VOICE's breath noise and PHYS's model changed under a sounding note. Each scene is rendered on one
@@ -143,7 +143,6 @@ static uint64_t render_fork(const scen_t *sc, int dual, const char *mask, uint32
     return h;
 }
 
-static int heavy_only(uint32_t e) { return e == ENGI_PHYS || e == ENGI_GRAIN; }   /* (not on T5, T6: NHEAVY) */
 
 /* (Undertow 1.3) the voice budget (core.h VOICE_BUDGET): VOICES_1CORE (8) across the tracks on one core, VOICES_2CORE
  * ((2.5) 16) while the second core runs; six POLY tracks of three notes each (18). Run with BUDGET=1, built without
@@ -259,29 +258,22 @@ int main(void)
             continue;
         uint8_t available[256];unsigned count=0;
         for(unsigned pi=0;pi<ENGINES[e]->npresets;pi++){
-            if(e==ENGI_SAMPLE&&smp_set_missing((unsigned)ENGINES[e]->presets[pi].e[0])){
-                printf("dualcore: fixture skip SAMPLE preset %u: material absent in this build\n",pi);continue;
-            }
             available[count++]=(uint8_t)pi;
         }
         for (g = 0; g * NPART < count; g++) {
             snprintf(names[n], sizeof names[n], "6 x %s %u..%u", ENGINES[e]->name, g * NPART, g * NPART + NPART - 1u);
             sc[n].name = names[n];
             for (k = 0; k < NPART; k++) {
-                int light = heavy_only(e) && k >= NHEAVY;
-                sc[n].eng[k] = (uint8_t)(light ? ENGI_SYNTH : e);
-                sc[n].pre[k] = (uint8_t)(light ? k : available[(g * NPART + k) % count]);
+                sc[n].eng[k] = (uint8_t)e;
+                sc[n].pre[k] = available[(g * NPART + k) % count];
             }
             sc[n++].morph = 0;
         }
     }
     sc[n++] = (scen_t){"mix: PHYS FM6 SYNTH DRUM VOICE FM6", {ENGI_PHYS, ENGI_FM6, ENGI_SYNTH, ENGI_DRUM, 5, ENGI_FM6}, {1, 4, 7, 0, 2, 6}, 0};
-    sc[n++] = (scen_t){"mix: GRAIN FMINI VOICE LOFI VOICE DRUM", {ENGI_GRAIN, ENGI_FMINI, 5, 3, 5, ENGI_DRUM}, {1, 4, 7, 2, 3, 0}, 0};
-    sc[n++] = (scen_t){"mix: SYNTH FMINI PHASE FM6 SYNTH SAMPLE", {ENGI_SYNTH, ENGI_FMINI, 2, ENGI_FM6, ENGI_SYNTH, ENGI_SAMPLE}, {1, 4, 5, 3, 2, 1}, 0};
-    sc[n++] = (scen_t){"mix: PHYS morph + DRUM GRAIN ..", {ENGI_PHYS, ENGI_DRUM, ENGI_GRAIN, ENGI_SYNTH, ENGI_DRUM, 3}, {2, 1, 3, 5, 0, 1}, 1};
-#if UNDERTOW_SLICE
-    sc[n++] = (scen_t){"mix: SAMPLE SLICE GRAIN PHASE SLICE", {ENGI_SAMPLE, ENGI_SLICE, ENGI_GRAIN, 2, ENGI_SLICE, ENGI_DRUM}, {2, 1, 3, 5, 0, 1}, 0};
-#endif
+    sc[n++] = (scen_t){"mix: CLOUD FMINI VOICE LOFI VOICE DRUM", {ENGI_CLOUD, ENGI_FMINI, 5, 3, 5, ENGI_DRUM}, {1, 4, 7, 2, 3, 0}, 0};
+    sc[n++] = (scen_t){"mix: SYNTH FMINI PHASE FM6 SYNTH ACOUSTIC", {ENGI_SYNTH, ENGI_FMINI, 2, ENGI_FM6, ENGI_SYNTH, ENGI_ACOUSTIC}, {1, 4, 5, 3, 2, 1}, 0};
+    sc[n++] = (scen_t){"mix: PHYS morph + DRUM CLOUD ..", {ENGI_PHYS, ENGI_DRUM, ENGI_CLOUD, ENGI_SYNTH, ENGI_DRUM, 3}, {2, 1, 3, 5, 0, 1}, 1};
     for (i = 0; i < n; i++) {
         uint64_t ref;
         uint32_t m, bad = 0, quiet = 0, taken = 0, took = 0;

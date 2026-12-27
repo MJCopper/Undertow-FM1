@@ -18,7 +18,7 @@ Files: `tests/run_tests.sh`, `tests/dualcore_test.c`, `tests/c1_host.h`, `tests/
 1. Record the source state, compiler/build flags, firmware hash, memory map and current test results. Preserve the current installable firmware.
 2. Update dual-core scenes to use current selectable engines and valid presets. Remove misleading retired-engine names; reject accidentally silent fixtures rather than counting them as coverage.
 3. Fix filtered reporting: show scenes actually executed, split strategies exercised and skipped scenarios. Fail if the filter selects nothing.
-4. Add a short real-threaded dual-core test to routine host checks. Cover a mixed-engine scene, expensive synth/physical voices, drum/user-sample activity and automatic/fixed splits. Keep the existing recovery test.
+4. Add a short real-threaded dual-core test to routine host checks. Cover a mixed-engine scene, expensive synth/physical voices, drum activity and automatic/fixed splits. Keep the existing recovery test.
 5. Add an extended matrix covering current engine/model families, changing polyphony, modulation, inserts, stereo spread, lane pan and Generative Performance. Exercise rotating masks and scheduler-selected masks.
 6. Compare one and two cores at the **same eight-voice budget** for PCM equivalence. Test the actual sixteen-voice worker capacity separately; it is not an equivalent workload to eight voices on one core.
 7. Enable ThreadSanitizer in an explicit supported extended configuration. Report unavailable sanitizer support as skipped, not passed. Keep synchronous worker tests, but label their limits.
@@ -78,7 +78,7 @@ Files: track rendering/mixing, voice/envelope handling, generative fades and eng
 4. For each engine family, assess a cheap state-advance path for envelopes, phase, sample position, modulation, sequencer state and pending note events. Engines that cannot preserve resume behavior cheaply retain normal rendering.
 5. Skip eligible inserts/filters only after their internal state is silent and any transitions have finished. Avoid allocating special state buffers for every muted voice.
 6. Ensure unmute resumes with valid state and the existing one-second ramp. Handle unmute during any fade or tail without clicks or stale sample positions.
-7. Run mono/poly/unison, long-held notes, uploaded SAMPLE/GRAIN/drum kits, repeats, ties, filters, spread/lane pan, Break overlays and core-failure recovery tests. Compare output before mute and throughout unmute; exercise silence during the muted interval.
+7. Run mono/poly/unison, long-held notes, uploaded SAMPLE/SYNTH C/drum kits, repeats, ties, filters, spread/lane pan, Break overlays and core-failure recovery tests. Compare output before mute and throughout unmute; exercise silence during the muted interval.
 
 Exit: useful measured savings on eligible muted workloads, preserved resume behavior and no fade/tail regression. Document engines which intentionally retain full processing. Do not claim every muted effect can be suspended safely.
 

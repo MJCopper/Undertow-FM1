@@ -123,14 +123,6 @@ console.log('Web: current INFO, parameter descriptors, wide IDs, library and FM6
 
 
 
-// The FM-1 mock reports no sample storage and refuses old upload commands.
-const sampleInfo=await read(E.CMD.SMP_INFO,E.req.smpInfo());
-assert.equal(sampleInfo.nslots,0);assert.equal(sampleInfo.slotKiB,0);
-assert.equal((await read(E.CMD.SMP_BEGIN,E.req.smpBegin(0))).rc,5);
-assert.equal((await read(E.CMD.SMP_WRITE,E.req.smpWrite(0,512,new Uint8Array([0])))).rc,5);
-assert.equal((await read(E.CMD.SMP_END,E.req.smpEnd(0,new Uint8Array([0])))).rc,5);
-assert.equal((await read(E.CMD.SMP_ERASE,E.req.smpErase(0))).rc,5);
-console.log('Web editor: sample tab removed and FM-1 mock rejects sample uploads');
 
 const {storeSectors,restoreSectors}=await import('./emu/worklet.js');
 const nor=new Uint8Array(1048576).fill(255);nor[0x93000]=42;nor[0x97000]=43;nor[0xfcf00]=85;nor[0xfdf00]=85;

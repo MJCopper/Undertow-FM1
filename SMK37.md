@@ -144,7 +144,6 @@ loader 7,859 B (the limit: 7,936 B, below).
 - **Button LEDs:** on or off. The FM-1's glow, breath and mid levels have no SMK hardware: lit or breathing shows
   on, and the glow and the mid level show dark. MENU > LEDS is hidden. KNOB BANK is lit while held, and FADER BANK
   while its bank isn't LEVEL.
-- **Sample slots:** USR1 only (layout A, below). SAMPLE's SET, GRAIN's SOURCE and SLICE's source stop at USR1, and
   the editor lists one slot.
 - **Screen:** the SMK's pins and SPI group, with no backlight pin. SCREEN OFF only puts the panel to sleep.
 - **The editor's Screen tab** (2.7, #142 by Mewsse): the SMK's screen in the Undertow Editor, its keys, pads, faders,
@@ -220,7 +219,7 @@ The SMK lets Undertow write only:
 - the update staging area, 0xBB000..0xBFFFF.
 
 It must never write 0x0..0x3FFF, 0xC0000..0xC1FFF (pairing and the factory calibration), 0xF4000..0xFDFFF or
-0xFF000 and up. Undertow on the FM-1 keeps about 152 KiB besides its samples: nine A/B pairs (72 KiB) plus the 20-sector
+0xFF000 and up. Undertow on the FM-1 keeps about 152 KiB : nine A/B pairs (72 KiB) plus the 20-sector
 pattern pool (80 KiB). That is more than the store window holds.
 
 | What | FM-1 | SMK-37 (built) |
@@ -233,21 +232,10 @@ pattern pool (80 KiB). That is more than the store window holds.
 | 16-byte owner tag `SMK37DATAUNDERTO` | none | 0xAF000 |
 | spare | | 0xB0000..0xBAFFF (11 sectors) |
 | update staging + record | 0xE0000..0xE4FFF | 0xBB000..0xBFFFF |
-| user sample slots | USR1..3, 0xA0000..0xDBFFF | **USR1 only**, 0xC2000..0xD5FFF |
 | pattern pool (64 patterns, 20 sectors) | 0xE7000..0xE8FFF + 0xEA000..0xFBFFF | 0xD6000..0xE9FFF |
 
 **Picked (2026-10-19): A**, the layout built.
 
-- **A: the pool moves into USRFLASH, and the SMK keeps one user sample slot.** Everything else keeps its size:
-  four projects, the presets, the autosave, and all 64 patterns. USR2 and USR3 exist only on the FM-1; on the SMK
-  they aren't offered, and the editor refuses to load them. 11 store sectors stay spare, for example for five more
-  project slots later.
-
-The alternatives not taken:
-- **B: two sample slots, a smaller pool.** The spare 11 sectors would hold 7 to 10 chunks, so 28 to 40 patterns instead
-  of 64. The pool's ids (track x 16 + slot) and its page would have to change.
-- **C: two sample slots and the full pool**, by also using 0xEB000..0xF3FFF. That area isn't in the stock region table,
-  but nothing shows that the stock firmware never uses it, and it lies outside the windows the port allows. It could
   only be considered after a verified flash backup shows that area erased, and after an explicit decision to widen
   the allow-list.
 - **D: A, with the 80 KiB slot split in two** (two slots of 40 KiB, about 3.7 s each). This would need the editor to

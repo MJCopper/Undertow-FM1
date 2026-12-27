@@ -7,7 +7,7 @@
 
 Outputs in build/: undertow.bin (app), loader/ota.bin (update loader),
 undertow.X.Y.fwsc (versioned package). A release build (--release X.Y) writes undertow.X.Y.fwsc and a folder
-release-X.Y/ with the package, the app, SHA256SUMS, the samples' attributions and the licence files.
+release-X.Y/ with the package, the app, SHA256SUMS, the licence files.
 Every build leaves the serial console out ((Undertow 2.0) a release's, (2.7) every one's: UNDERTOW_CDC=0), so the unit
 is a plain audio + MIDI device (macOS 13-15 see its USB audio input) and MENU has no USB SERIAL. --console (a
 developer tool) builds it in (UNDERTOW_CDC=1) and leaves the Undertow Editor's Screen tab out (UNDERTOW_CAST=0), so the
@@ -21,7 +21,7 @@ BOARD=smk37 (or --board smk37) builds Undertow for the M-VAVE SMK-37 Pro (after 
 (identity, loader, update record; -DSMK_MODEL), so the stock updater still takes that unit's factory package:
 undertow-smk37-elite.fwsc, -mke.fwsc, -starry.fwsc. STARRYKEY-37 PLAY's package identity drops its hyphens
 (STARRYKEY37 PLAY_7xx: the package's marker string keeps 20 characters); the firmware keeps the true name.
-The default stays the FM-1; its release build disables user samples and reads FM6 user patches on demand.
+The default stays the FM-1; its release build reads FM6 user patches on demand.
 
 The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it; on
 macOS (or with JIELI_DOCKER=1) each tool runs in a linux/amd64 container.
@@ -72,7 +72,7 @@ PRODUCT = "FM-1_74200"              # package identity ((custom) undertow's own:
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
 BOARD_PRODUCT = {"fm1": "FM-1_74200", "smk37": "SMK-37 Pro_74200"}   # a dev build's identity
 BOARD_PREFIX = {"fm1": "FM-1_742", "smk37": "SMK-37 Pro_742"}        # a release build's: prefix + X + Y
-BOARD_DEFS = {"fm1": ["-DUNDERTOW_USER_SAMPLES=0", "-DUNDERTOW_ONDEMAND_FM6=1"],
+BOARD_DEFS = {"fm1": ["-DUNDERTOW_ONDEMAND_FM6=1"],
               "smk37": ["-DBOARD_SMK37=1"]}
 BOARD_STEM = {"fm1": "undertow", "smk37": "undertow-smk37"}            # a release package: STEM.X.Y.fwsc
 # smk37: the keyboard's model name (MODEL env or --model); one hardware, four names. pro adds no flag
@@ -122,7 +122,7 @@ def tc_all(*cmds):
 
 
 def generate():
-    """generated headers (UI fonts, icons, keycaps, palettes, sprites, tables, samples)"""
+    """generated headers (UI fonts, icons, keycaps, palettes, sprites, tables)"""
     GEN.mkdir(parents=True, exist_ok=True)
     for old in ("undertow_font.h", "undertow_icons.h"):     # headers of the bitmap font and icon atlas
         (GEN / old).unlink(missing_ok=True)
@@ -133,8 +133,7 @@ def generate():
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
             [tools / "gen_sprites.py", GEN / "ui_sprites.h"],
             [tools / "gen_tables.py", GEN / "undertow_tables.h"],
-            [tools / "gen_fm6_patches.py", GEN / "undertow_fm6.h"],
-            [tools / "gen_samples.py", GEN / "undertow_samples.h"]]
+            [tools / "gen_fm6_patches.py", GEN / "undertow_fm6.h"]]
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []
@@ -185,7 +184,7 @@ def build_loader():
     tc_all(("cc", "-c", src / "crt0_ldr.S", "-o", LDR / "crt0_ldr.o"),
            ("cc", *flags, "-c", src / "loader.c", "-o", LDR / "loader.o"))
     elf = LDR / "loader.elf"
-    tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld",
+    tc("pi32v2/bin/ld", "-e", "_start", "-T", src / "loader.ld",
        LDR / "crt0_ldr.o", LDR / "loader.o", "-o", elf)
     _, dis, hdr, syms = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, LDR / "loader.bin"),
                                ("common/bin/objdump", "-d", elf),
@@ -468,9 +467,6 @@ def main():
         raise SystemExit("build: checks failed")
     pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY), ota, PRODUCT)
     (OUT / name).write_bytes(pkg)
-    att = SRC / "assets" / "samples-cc0" / "ATTRIBUTION.txt"
-    if att.exists():
-        shutil.copy(att, OUT / "ATTRIBUTION.txt")
     print(f"app      {OUT / 'undertow.bin'}  {len(img)} B")
     print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
     print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}" + (f", board {BOARD}" if BOARD != "fm1" else ""))
@@ -487,9 +483,6 @@ def main():
             shutil.copy(f, rel / "LICENSES" / f.name)
         for doc in ("LICENSE", "LICENSING.md"):
             shutil.copy(SRC / doc, rel / doc)
-        if att.exists():
-            shutil.copy(att, rel / "ATTRIBUTION.txt")
-        shutil.copy(SRC / "assets" / "breaks" / "ATTRIBUTION.txt", rel / "ATTRIBUTION-BREAKS.txt")   # (Undertow phase 9)
         print(f"release  {rel}/")
     return 0
 

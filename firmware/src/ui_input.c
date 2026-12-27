@@ -1295,13 +1295,6 @@ static void edit_param(uint32_t slot, int32_t steps)
         tracks_edit(slot, steps);
         return;
     }
-#if UNDERTOW_SLICE
-    if (pg->graph == GR_SLICES && slot < 2u) {           /* SLICES: KNOB 1 the marker, 2 moves it (ui_slice.c) */
-        if (slice_page_ok())                              /* (the engine changed before ui_draw left the page) */
-            slice_knob(slot, steps);
-        return;
-    }
-#endif
     if ((pg->graph == GR_USER && slot == 2u) || (pg->graph == GR_SLOTS && slot == 1u)) {   /* (Undertow U2) USER's KNOB 3:
                                                            * ERASE, one step further NAME; (1.2.1, #6) PROJECT's KNOB 2:
                                                            * DELETE, then NAME */
@@ -1441,13 +1434,6 @@ static void act_do(void)
         song_oct();
         return;
     }
-#if UNDERTOW_SLICE
-    if (cur_page()->graph == GR_SLICES) {                 /* SPLIT / JOIN: stays picked (split again, join again) */
-        if (slice_page_ok())
-            slice_act(c);
-        return;
-    }
-#endif
     if (cur_page()->graph == GR_BANK) {                   /* (Undertow phase 5) the pool view: CLEAR the pattern picked,
                                                          * after its dialog, when nothing uses it (bank.c pool_clear);
                                                          * ((2.0, #46) KNOB 4's ACTION: or EMPTY it, or CLEAR UNUSED) */
@@ -1720,10 +1706,6 @@ static void presets_turn(int32_t s)
     } else if (sheet && sheet->pick) {
         sheet->pick(s);                                    /* DRUM-X sound or FM6 operator */
     } else if (g == GR_SLICES) {                          /* ((Undertow U4, F7) SLICES: KNOB 1's, the slice; was nothing) */
-#if UNDERTOW_SLICE
-        if (slice_page_ok())
-            slice_knob(0, s);
-#endif
     } else {
         pb_turn(s);
     }
@@ -1841,34 +1823,10 @@ static int page_tap(uint32_t b)
     return 0;
 }
 
-/* a track whose sound's sample is missing (engines.c snd_missing: an empty user slot, a built-in set this build lacks;
- * it plays a sine): the no-file icon and NO SAMPLE (ui.c MSG_NO_SAMPLE). Once per track and source: at power-on, a sound
- * or project load, SRC / SET turned, a slot erased; again after another source or a project load. One a frame; after
- * a message already showing (LOADED) as the second message. Not on notes: nothing in the audio path */
-static void sample_notice(void)
-{
-    uint32_t k, code;
-    for (k = 0; k < NTRK; k++) {
-        code = 0;
-        if (!snd_missing(&trk[k], &code)) {
-            snd_said[k] = 0;
-            continue;
-        }
-        if (snd_said[k] == code)
-            continue;
-        snd_said[k] = (uint8_t)code;
-        if (ui.msg_t)
-            str_cpy(ui.msg2, MSG_NO_SAMPLE, sizeof ui.msg2);
-        else
-            ui_message(MSG_NO_SAMPLE);
-        return;
-    }
-}
 
 /* messages of things that happened elsewhere (a load, the editor, MIDI in): after this frame's own */
 static void ui_notices(void)
 {
-    sample_notice();
     if (motion_full) { motion_full = 0; ui_way("AUTOMATION FULL", WAY_MOTION); }
     if (midi_hint) {                                    /* MIDI notes into a track that is not selected: ((Undertow U4,
                                                          * F4) its number marked on HOME, ui.c midi_at) */
@@ -1927,8 +1885,6 @@ static void ui_input(void)
     static uint8_t home_long;                           /* Undertow: HOME held past 0.7 s, the menu closed: MENU when let go */
     control_frame_t input = control_begin();
     uint32_t pressed = input.buttons, notes = input.notes, now = input.ticks, k;
-    if (arp_preview.active && (pressed & layer_bits_all()))
-        arp_seq_close(0);
     arp_seq_poll();
     if (project_transfer_busy) {
         pb_close(0);
@@ -2209,6 +2165,15 @@ static void ui_input(void)
                 song_wipe();
             } else if (kind == CF_CLEAR_TRKS) {
                 tracks_wipe();
+#if UNDERTOW_USB_HOST
+            } else if (kind == CF_USB_HOST) {
+                if (transport_busy() || project_transfer_busy) {
+                    ui_message("STOP TO SWITCH USB");
+                } else {
+                    undertow_host_target = ui.confirm_trk != 0;
+                    undertow_host_reboot = 1;
+                }
+#endif
             } else if (kind == CF_RESET_SET) {          /* ((Undertow U4, A3) MENU > SYSTEM > RESET SETTINGS) */
                 settings_reset();
                 ui_message("SETTINGS RESET");
@@ -2273,10 +2238,6 @@ static void ui_input(void)
         ml_oct(oct);
     }
     song.grid = (uint8_t)keys_mode();                 /* (seq.c: the keys are the grid's) */
-#if UNDERTOW_SLICE
-    if (notes && slice_page_on())                       /* SLICES: a key picks the slice it plays */
-        slice_keys_pick(notes);
-#endif
     lock_keys();                                        /* (a grid key on a hit let go: the hit goes) */
     if (song.grid) {
         grid_keys(notes);

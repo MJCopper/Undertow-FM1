@@ -7,9 +7,9 @@
 #define NENGINES 9u
 #define UP_SLOTS 32u
 #define ENGI_DIGITAL 1u                          /* (core.h: DIGITAL, retired: its row MIDI LEARN's; SAMPLE, DRUM, the retired PERC set) */
-#define ENGI_SAMPLE 4u
+#define ENGI_ACOUSTIC 4u
 #define ENGI_DRUM 10u
-#define SMP_SET_PERC 4u
+#define RS_SET_PERC 4u
 static uint8_t fx_lowcut;
 static void fm1_led_key(unsigned k, int on) { (void)k; (void)on; }
 static int fm1_enc_take(unsigned k) { (void)k; return 0; }

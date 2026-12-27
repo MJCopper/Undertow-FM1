@@ -490,10 +490,6 @@ static int up_load(uint32_t k)
     uint8_t patch[FP_SIZE + 1u];
     if (!up_used(k))
         return 1;
-    if (!eng_allowed(song.sel, up_engine(k))) {
-        eng_refused(up_engine(k));
-        return 2;
-    }
     up_prepare_patch(k, patch);
     if (up_storage_error()) {
         ui_message("SOUND READ ERROR");
@@ -516,7 +512,7 @@ static uint32_t up_engine(uint32_t k)
 }
 
 /* the PRESETS list's user presets (ui.c preset_all_*): the used slots, (Undertow phase 6) those the selected track may
- * play (engines.c eng_allowed: no PHYS or GRAIN sound on a light track) */
+ * play (engines.c eng_allowed: no PHYS sound on a light track) */
 static int up_listed(uint32_t k) { return up_used(k) && eng_allowed(song.sel, up_engine(k)); }
 static uint32_t up_count(void)                 /* listed slots */
 {

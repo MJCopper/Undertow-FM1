@@ -8,6 +8,13 @@
 #include <assert.h>
 int main(void)
 {
+    assert(lvl_mul(INT32_MAX, 16384, lvl_limit(16384), 2u * lvl_limit(16384)) == 524287);
+    assert(lvl_mul(INT32_MIN, 16384, lvl_limit(16384), 2u * lvl_limit(16384)) == -524287);
+    assert(lvl_mul(-12345, 3072, lvl_limit(3072), 2u * lvl_limit(3072)) == -9259);
+    assert(!lvl_mul(INT32_MIN, 0, lvl_limit(0), UINT32_MAX));
+    assert(pan_q6(1048574, 64) == 1048574);
+    assert(pan_q6(-1048574, 64) == -1048574);
+    assert(pan_q6(1048574, 32) == 524287);
     const uint8_t *cfg=CFG_DESC_PLAIN;
     unsigned terminal=0,format=0,endpoint=0;
     for(unsigned i=0;i<sizeof CFG_DESC_PLAIN;i+=cfg[i]) {
@@ -48,7 +55,9 @@ int main(void)
     puts("stereo: six-track master including effects preserved to USB dither precision; inactive reader writes nothing");
 
     memset(&uac,0,sizeof uac);usb.up=usb.config=uac.alt=uac.flowing=1;
-    uac_render_start();assert(uac.go && ua_w-ua_r==UA_PRIME);
+    uac.last = 0x12345678u;
+    uac.starved = 1;
+    uac_render_start();assert(uac.go && ua_w-ua_r==UA_PRIME && !uac.last && !uac.starved);
     ua_r=ua_w=UA_N-20;uac.acc=0;uac.fill_min=UA_PRIME;
     int32_t input[88];static const uint8_t lo[88];uint32_t packet[UA_MAXF];
     for(unsigned i=0;i<44;i++) { input[2*i]=100+i;input[2*i+1]=-100-(int32_t)i; }
@@ -57,8 +66,13 @@ int main(void)
     uint32_t last=packet[43],under=uac.underruns;
     unsigned n=uac_packet(packet);assert(uac.underruns==under+1);
     for(unsigned i=0;i<n;i++) assert(packet[i]==last);
+    uac_tap(input, lo, 44, 256);
+    assert(uac_packet(packet) == 44);
+    assert((int16_t)packet[0] == 137 && (int16_t)(packet[0] >> 16) == -138);
+    assert((int16_t)packet[7] == 107 && (int16_t)(packet[7] >> 16) == -107);
+    assert(!uac.starved);
     ua_w=ua_r+UA_N;before=ua_w;uac_tap(input,lo,44,256);
     assert(ua_w==before && uac.overruns==1);
-    puts("stereo: priming, wrapped stereo packets, underrun repetition and bounded overflow passed");
+    puts("stereo: priming, wrapped stereo packets, underrun hold, recovery and bounded overflow passed");
     return 0;
 }

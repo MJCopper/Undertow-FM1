@@ -4,7 +4,7 @@
 static const char *const N_LWAVE[] = {"SIN", "TRI", "SAW", "SQR", "S&H"};
 static const char *const N_AMODE[] = {"OFF", "UP", "DN", "UPDN", "RND", "ORD", "REPEAT",   /* (append-only: seq.c AM_*) */
                                        "DNUP", "UP+8", "CONV", "DIVG", "PINKY", "THUMB", "WALK", "CHORD"};
-static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR"};
+#define N_DIV N_ARATE
 static const char *const N_ARATE[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR", "4T",
                                       "32T"};   /* ((custom) the arp's RATE: N_DIV's, then the triplets 4T 32T: seq.c arp_period) */
 /* (Undertow 1.3, from Undertow 1.5.1) the delay's TIME (G_DTIME): N_DIV's ten (their values kept), then the dotted ones
@@ -77,7 +77,11 @@ static const char *const N_IRATE[] = {"689", "919", "1.1k", "1.4k", "1.8k", "2.2
 #if BOARD_SMK37
 static const char *const N_CLOCK[] = {"INT", "USB"};   /* (SMK-37: no TRS MIDI IN; a saved TRS loads clamped, as USB) */
 #else
-static const char *const N_CLOCK[] = {"INT", "USB", "TRS"};
+static const char *const N_CLOCK[] = {"INT", "USB", "TRS"
+#if UNDERTOW_USB_HOST
+    , "USB HOST"
+#endif
+};
 #endif
 static const char *const N_MIDI_INPUT[] = {"USB", "TRS"};
 static const char *const N_ROUTE[] = {"CH1-" TRK_STR(NTRK), "SEL"};   /* MIDI IN (seq.c): 1..NTRK -> parts, the rest
@@ -97,13 +101,9 @@ static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", 
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8",
                                      "DEPTH", "VEL", "TIME", "FCUT"};   /* ((1.3) the LFO's depth; at a note: VEL, TIME) */
-static const char *const N_ENGNAME[] = {"-", 0 ? "DIGITAL" : "-", "PHASE", "LOFI", UNDERTOW_SAMPLER ? "SAMPLE" : "-", "VOICE", "-", "-", "GRAIN", "PHYS",
+static const char *const N_ENGNAME[] = {"-", 0 ? "DIGITAL" : "-", "PHASE", "LOFI", "SYNTH R", "VOICE", "-", "-", "SYNTH C", "PHYS",
                                              "DRUM", "-", "FM6",   /* ((custom) ANALOG TRIO WHEEL NOISE DRUM-X retired: "-") */
-#if UNDERTOW_SLICE
-                                             "SLICE",
-#else
                                              "-",
-#endif
                                              "-", "SYNTH", "FMINI",   /* ((custom) SYNTH 15, FMINI 16) */
 };
 
@@ -357,7 +357,7 @@ static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
 
 /* a retired F_ENUM value kept as an alias, so stored values stay valid: SAMPLE SET and GRAIN SRC 1, once
  * TRANH, and 4, once PERC (a SAMPLE sound of it loads as DRUM: core.h drum_from_perc), play PIANO
- * (tools/gen_samples.py SMP_SET_ORIG); DRUM KIT 1..3, once HAND CYM H+CYM, play 66 10 77 (eng_drum.c DK_PLAYS).
+ * (RS_SET_ORIG); DRUM KIT 1..3, once HAND CYM H+CYM, play 66 10 77 (eng_drum.c DK_PLAYS).
  * It shows the original's name; knobs step over it and the editor's SET lands on the original. -> the value v
  * stands for */
 static int unit_g_id(uint32_t id) { return id == G_CLOCK || id == G_ROUTE || id == G_TUNE; }
@@ -375,7 +375,7 @@ static int32_t enum_orig(const param_desc_t *d, int32_t v)
         return v >= 0 && v < DK_COUNT ? (int32_t)DK_PLAYS[v] : v;
     if (d->names == N_ENGNAME)                        /* ((custom) the reserved numbers, "-": one, the first) */
         return v > 0 && v < (int32_t)NENGINES && N_ENGNAME[v][0] == '-' && !N_ENGNAME[v][1] ? 0 : v;
-    return d->names == SMP_ALL_NAMES && v >= 0 && v < SMP_NSETS ? SMP_SET_ORIG[v] : v;
+    return d->names == RS_ALL_NAMES && v >= 0 && v < RS_NSETS ? RS_SET_ORIG[v] : v;
 }
 
 /* a stored value as the parameter takes it (projects, user presets, motion): inside d's range, and a retired
@@ -417,7 +417,7 @@ static int32_t enum_step(const param_desc_t *d, int32_t from, int32_t v)
 /* #48: the note divisions in the order of their length, longest first (triplets between their neighbours), on the
  * knobs and the gauges; the stored values (N_DIV, N_SLDIV indices: projects, presets, the editor protocol) stay.
  * -> the shown order of d's values (index: position, entry: value), 0 = the values' own order */
-static const uint8_t DIV_ORDER[10] = {9, 8, 7, 6, 0, 1, 4, 2, 5, 3};   /* 4BAR 2BAR 1/1 1/2 1/4 1/8 8T 1/16 16T 1/32 */
+
 static const uint8_t SLDIV_ORDER[6] = {0, 3, 1, 4, 2, 5};              /* 1/8 8T 1/16 16T 1/32 32T */
 static const uint8_t ARATE_ORDER[12] = {9, 8, 7, 6, 0, 10, 1, 4, 2, 5, 3, 11};   /* ((custom) 4BAR 2BAR 1/1 1/2 1/4 4T 1/8
                                                                                   * 8T 1/16 16T 1/32 32T) */
@@ -425,7 +425,7 @@ static const uint8_t DTIME_ORDER[13] = {9, 8, 7, 6, 12, 0, 10, 1, 11, 4, 2, 5, 3
                                                                                       * 1/8 1/16D 8T 1/16 16T 1/32 */
 static const uint8_t *enum_order(const param_desc_t *d)
 {
-    return d->names == N_DIV ? DIV_ORDER : d->names == N_SLDIV ? SLDIV_ORDER : d->names == N_DTIME ? DTIME_ORDER :
+    return d->names == N_SLDIV ? SLDIV_ORDER : d->names == N_DTIME ? DTIME_ORDER :
            d->names == N_ARATE ? ARATE_ORDER : 0;
 }
 static int32_t enum_rank(const param_desc_t *d, int32_t v)   /* v's place in the shown order (+ min): the gauges */

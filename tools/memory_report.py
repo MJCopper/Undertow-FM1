@@ -40,8 +40,8 @@ def report(path):
             [('main','_ustack_lo','_ustack_top','_guard0'),('interrupt','_sstack_lo','_sstack_top','_guard1')]}
     sections={name:sorted([dict(name=k,bytes=x['bytes']) for k,x in s.items() if x['section']==name and x['bytes']],key=lambda x:x['bytes'],reverse=True)[:12]
               for name in ['.ramx','.bss','.pool','.noinit','.ram_text']}
-    protected={name:{k:s[name][k] for k in ['bytes','section']} for name in ['take_ev','undo_ring','drum_pv','drum_pv_v','dly_buf','cv_px','eng_mem','sl_buf']}
-    return {'regions':regions,'stacks':stacks,'largest_symbols':sections,'protected_allocations':protected}
+    protected={name:{k:s[name][k] for k in ['bytes','section']} for name in ['take_ev','undo_ring','drum_pv','drum_pv_v','dly_buf','cv_px','sl_buf']}
+    return {'engine_state_bytes':sum(s[n]['bytes'] for n in ('eng_mem','eng_lite','phys_pool','phys_owner') if n in s),'regions':regions,'stacks':stacks,'largest_symbols':sections,'protected_allocations':protected}
 
 
 def main():
@@ -49,12 +49,14 @@ def main():
     r=report(a.elf)
     if a.baseline:
         old=report(a.baseline);assert r['stacks']==old['stacks'];r['baseline_regions']=old['regions'];r['used_delta']={k:r['regions'][k]['used']-v['used'] for k,v in old['regions'].items()}
+        assert r['engine_state_bytes'] <= old['engine_state_bytes']
         # These optimizations must preserve recording, undo and effect capacities.
         for name,before in old['protected_allocations'].items():assert r['protected_allocations'][name]['bytes']==before['bytes'],name
     if a.check:
         for key,reserve in [('ram_code_and_data',2048),('general_ram',256),('buffer_pool',1536)]:
             assert r['regions'][key]['free']>=reserve,(key,r['regions'][key],reserve)
         assert r['regions']['flash_application']['free']>=0
+        assert 0 < r['engine_state_bytes'] <= 43000
         assert r['protected_allocations']['take_ev']=={'bytes':2048,'section':'.pool'}
         assert r['protected_allocations']['drum_pv']['section']=='.pool'
         assert r['protected_allocations']['drum_pv_v']['section']=='.pool'
